@@ -818,7 +818,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     const flying = ms.filter((g) => !g.resting);
     if (flying.length) {
       const stop = Math.max(...flying.map(({ mover: m }) => stopOf(m, fr * m.pace, aim * m.aimK, ROUTE.still)));
-      // 正在飞的其实已经停了（剩下不到一帧），没有可迁就的：按平常走。
+      // 正在飞的其实已经停了（不到 1/120 秒就只剩不到 1 像素，120Hz 屏上也就一帧），没有可迁就的：按平常走。
       if (stop < 1 / 120) continue;
       for (const { mover: m, resting } of ms) {
         if (resting) m.pace = paceTo(left(m), stop, ROUTE.still, fr, aim, ROUTE.hurry);
