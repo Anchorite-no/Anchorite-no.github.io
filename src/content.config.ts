@@ -3,8 +3,8 @@ import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 
 const posts = defineCollection({
-  // 下划线开头的文件不算文章（留给模板、草稿片段）。
-  loader: glob({ pattern: "**/[^_]*.md", base: "./src/content/posts" }),
+  // .md 和 .mdx 都算文章。下划线开头的文件不算（留给模板、草稿片段）。
+  loader: glob({ pattern: "**/[^_]*.{md,mdx}", base: "./src/content/posts" }),
   schema: z.object({
     title: z.string(),
     description: z.string().optional(),
