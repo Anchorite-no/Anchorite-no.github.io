@@ -60,20 +60,19 @@ function init(): void {
 
   // 滚动：亮的那一横跟着走；窄屏上醒过来，停下一会儿再淡掉（淡入淡出是 CSS）。手指按在轴上也算醒着。
   // 看得见就点得到：淡掉的半路还点得到（data-lit），淡完了才点不到。
+  // 淡完了没有，等淡出的过渡结束时看一眼（不逐帧去读）；键盘焦点在轴上时 CSS 让它亮着，不会淡，也就一直点得到。
   let sleep = 0;
-  const dim = (): boolean => {
-    if (rail.hasAttribute("data-awake")) return false;
-    if (parseFloat(getComputedStyle(inner).opacity) > 0.02) return true;
-    rail.removeAttribute("data-lit");
-    return false;
+  const unlit = () => {
+    if (!rail.hasAttribute("data-awake") && parseFloat(getComputedStyle(inner).opacity) < 0.02) rail.removeAttribute("data-lit");
   };
+  inner.addEventListener("transitionend", unlit, on);
   const wake = () => {
     rail.setAttribute("data-awake", "");
     rail.setAttribute("data-lit", "");
     clearTimeout(sleep);
     sleep = window.setTimeout(() => {
       rail.removeAttribute("data-awake");
-      run(dim);
+      unlit();
     }, RAIL.idle * 1000);
   };
   addEventListener(
@@ -159,22 +158,30 @@ function init(): void {
 let arriving: { head: HTMLElement; still: number; waited: number; last: number } | null = null;
 
 /**
- * 滚动停下了（连着 RAIL.still 帧不动），而且确实停在那个小标题的落点上，它亮一下，过一会儿退掉（颜色的变化是 CSS）。
- * 停的地方不对（被别的滚动带走了），或者等了 RAIL.wait 秒还在动，就不亮。
+ * 滚动在那个小标题的落点上停下了（差不到 1 像素、连着 RAIL.still 帧不动），它亮一下，过一会儿退掉（颜色的变化是 CSS）。
+ * 停了但不在落点（平滑滚动起步的头一两帧几乎不动）就接着等；用户自己接管了由那几个输入作废，拖滚动条这类没有
+ * 输入事件的，等满 RAIL.wait 秒还没到就不等了。
  */
 const arrive = (dt: number): boolean => {
   const a = arriving;
   if (!a) return false;
+  if (!a.head.isConnected) {
+    arriving = null;
+    return false;
+  }
   a.waited += dt;
-  a.still = Math.abs(scrollY - a.last) < 0.5 ? a.still + 1 : 0;
+  const there = Math.abs(scrollY - targetOf(a.head)) <= 1;
+  a.still = there && Math.abs(scrollY - a.last) < 0.5 ? a.still + 1 : 0;
   a.last = scrollY;
-  if (a.still < RAIL.still) return a.waited < RAIL.wait;
+  if (a.still < RAIL.still) {
+    if (a.waited < RAIL.wait) return true;
+    arriving = null;
+    return false;
+  }
   arriving = null;
   const head = a.head;
-  if (head.isConnected && Math.abs(scrollY - targetOf(head)) <= 1) {
-    head.setAttribute("data-arrived", "");
-    setTimeout(() => head.removeAttribute("data-arrived"), RAIL.hold * 1000);
-  }
+  head.setAttribute("data-arrived", "");
+  setTimeout(() => head.removeAttribute("data-arrived"), RAIL.hold * 1000);
   return false;
 };
 

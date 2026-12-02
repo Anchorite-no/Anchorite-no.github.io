@@ -884,9 +884,13 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     appear(newMain, back.o);
     slideTo(newMain, 0, shiftOf(newMain));
   } else {
-    // 没有东西变过去（比如从一篇点到另一年的一篇，标题、日期都不是同一个）：没有标题可以跟着卷，要卷开的也照旧升上来。
-    for (const el of newMain.querySelectorAll<HTMLElement>(moved.length ? "[data-enter]" : "[data-enter], [data-unroll]")) {
+    // 没有东西变过去（比如从一篇点到另一年的一篇，标题、日期都不是同一个）：没有标题可以跟着卷，这一页里本来要变过去的、
+    // 要卷开的，都和 data-enter 一样升上来，整页一个样子，不是正文升上来、标题和日期原地冒出来。
+    // 平时就看不见的（窄屏上淡着的轴）不动：一动反而闪出来一下。
+    const sel = moved.length ? "[data-enter]" : "[data-enter], [data-unroll], [data-morph]";
+    for (const el of newMain.querySelectorAll<HTMLElement>(sel)) {
       if (moved.some((m) => el === m || el.contains(m))) continue;
+      if (getComputedStyle(el).opacity === "0") continue;
       enter(el);
     }
   }

@@ -320,11 +320,11 @@
   }
 
   .rail[data-awake] .rail-inner,
-  .rail:focus-within .rail-inner {
+  .rail:has(:focus-visible) .rail-inner {
     opacity: 1;
   }
 
-  .rail:is([data-awake], [data-lit], :focus-within) .rail-inner {
+  .rail:is([data-awake], [data-lit], :has(:focus-visible)) .rail-inner {
     pointer-events: auto;
   }
 
