@@ -48,7 +48,7 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: min(100% - 40px, 720px);
+    width: min(100% - 40px, var(--column));
     height: 100%;
     margin: 0 auto;
     padding: 28px 0 20px;
@@ -129,7 +129,7 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     display: flow-root;
     position: relative;
     z-index: 1;
-    width: min(100% - 40px, 720px);
+    width: min(100% - 40px, var(--column));
     margin: 24px auto 120px;
   }
 </style>

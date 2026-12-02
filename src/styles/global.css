@@ -27,6 +27,8 @@
 
   /* 顶栏的高：它吸在最上面，跳到锚点、吸顶的东西都要让开它（src/layouts/Site.astro）。 */
   --head: 86px;
+  /* 站点那一条栏最宽多少：顶栏和每一页的内容都在这条栏里，文章的左右边和站名、顶栏最后一项对齐。 */
+  --column: 800px;
 }
 
 @media (prefers-color-scheme: dark) {
