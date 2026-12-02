@@ -17,7 +17,9 @@ interface Props {
 }
 
 const { post } = Astro.props;
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
+// 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的）。
+const marks = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
 
 <Site title={`${post.data.title} - Anchorite`} description={post.data.description}>
@@ -42,9 +44,35 @@ const { Content } = await render(post);
         {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
       </span>
     </h1>
-    {/* data-unroll：打开文章时正文从标题底下往下卷开（字不动，看得见的范围往下展开），进度跟着标题；回去时卷回去。 */}
-    <div class="prose" data-unroll>
-      <Content />
+    <div class="post-body">
+      {/* data-unroll：打开文章时正文从标题底下往下卷开（字不动，看得见的范围往下展开），进度跟着标题；回去时卷回去。 */}
+      <div class="prose" data-unroll>
+        <Content />
+      </div>
+      {
+        marks.length >= 2 && (
+          <nav class="rail" aria-label="这一篇的小标题" data-rail style={`--n: ${marks.length}`}>
+            {/* 轴是这一篇的缩影：和正文一起、按同一个进度从上往下卷开（data-unroll）。 */}
+            <div class="rail-inner" data-rail-inner data-unroll>
+              <ol>
+                {marks.map((h) => (
+                  <li>
+                    <a href={`#${h.slug}`} data-rail-tick data-level={h.depth}>
+                      <span class="tick" aria-hidden="true" />
+                      <span class="label">{h.text}</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <span class="here" data-rail-here aria-hidden="true" />
+            </div>
+          </nav>
+        )
+      }
     </div>
   </article>
 </Site>
+
+<script>
+  import "../../site/rail.ts";
+</script>

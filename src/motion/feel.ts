@@ -93,6 +93,15 @@ export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1, sharp: 0.01, sla
  */
 export const UNROLL = { soft: 48 };
 
+/**
+ * 文章侧边的轴（src/site/rail.ts）。
+ * reach：手离轴多近（像素）算靠近了；sigma：手附近多大范围的横鼓起来（像素，一行 28，正对着的那一行鼓足，
+ * 上下相邻的鼓三成多）；grow：正对着手的那一横长出多少（像素）；idle：窄屏上滚动停下多久（秒）轴淡掉；
+ * hold：滚到的那个小标题亮着停多久（秒）再退；edge：字离屏幕左边至少留多少（像素）；
+ * fit：左边空白放得下多宽的字（像素，六个字上下）才往左长，不然往右长、盖在正文开头上。
+ */
+export const RAIL = { reach: 24, sigma: 28, grow: 10, idle: 1, hold: 0.6, edge: 8, fit: 96 };
+
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
 
