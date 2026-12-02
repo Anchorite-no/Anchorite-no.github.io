@@ -736,10 +736,15 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
   const moved: HTMLElement[] = [];
   const moving: { mover: Mover; resting: boolean }[] = [];
+  // 新页面里没配上对的（旧页面没有这个东西，比如去同一年的另一篇，年份配上了，标题和月日是新的）：到第 5 步升上来。
+  const lone: HTMLElement[] = [];
   for (const slot of newMain.querySelectorAll<HTMLElement>("[data-morph]")) {
     const id = slot.dataset.morph ?? "";
     const el = olds.get(id);
-    if (!el) continue;
+    if (!el) {
+      lone.push(slot);
+      continue;
+    }
     // 拐角是两页各自声明的：属性换成新页面的之前先记下旧页面那一份。
     const bend: [string | undefined, string | undefined] = [el.dataset.corner, slot.dataset.corner];
     // 谁慢半拍由要去的那一页定：打开文章时标题后到，回列表时年份和月日后到（倒过来放，最后到的最先走）。
@@ -884,12 +889,24 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     appear(newMain, back.o);
     slideTo(newMain, 0, shiftOf(newMain));
   } else {
-    // 没有东西变过去（比如从一篇点到另一年的一篇，标题、日期都不是同一个）：没有标题可以跟着卷，这一页里本来要变过去的、
-    // 要卷开的，都和 data-enter 一样升上来，整页一个样子，不是正文升上来、标题和日期原地冒出来。
-    // 平时就看不见的（窄屏上淡着的轴）不动：一动反而闪出来一下。
-    const sel = moved.length ? "[data-enter]" : "[data-enter], [data-unroll], [data-morph]";
-    for (const el of newMain.querySelectorAll<HTMLElement>(sel)) {
-      if (moved.some((m) => el === m || el.contains(m))) continue;
+    // 要出来的：标了 data-enter 的；没配上对的 data-morph（这一页新有的标题、日期），有没有别的东西变过去都一样；
+    // 什么都没变过去时（比如从一篇点到另一年的一篇），没有标题可以跟着卷，要卷开的也升上来。不能有一部分原地冒出来。
+    // 行内的东西不能升，换成包着它、又不包着变过去的东西的那一块（标题就是整个 h1 升上来，和正文一样）；
+    // 找不到这样的一块（月日和飞过去的年份在同一行里）就只淡入。父子两层都选上的只动外面那层：不然里面那层透明度
+    // 乘了两次，同一行里慢一截。平时就看不见的（窄屏上淡着的轴）不动：一动反而闪出来一下。
+    const holds = (el: HTMLElement) => moved.some((m) => el === m || el.contains(m));
+    const picked = new Set<HTMLElement>();
+    const sel = moved.length ? "[data-enter]" : "[data-enter], [data-unroll]";
+    for (const el of [...newMain.querySelectorAll<HTMLElement>(sel), ...lone]) {
+      if (!el.isConnected || holds(el)) continue;
+      let box = el;
+      while (getComputedStyle(box).display === "inline" && box.parentElement && box.parentElement !== newMain && !holds(box.parentElement)) {
+        box = box.parentElement;
+      }
+      picked.add(box);
+    }
+    for (const el of picked) {
+      if ([...picked].some((p) => p !== el && p.contains(el))) continue;
       if (getComputedStyle(el).opacity === "0") continue;
       enter(el);
     }

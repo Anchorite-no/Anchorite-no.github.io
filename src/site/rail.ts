@@ -66,6 +66,8 @@ function init(): void {
     if (!rail.hasAttribute("data-awake") && parseFloat(getComputedStyle(inner).opacity) < 0.02) rail.removeAttribute("data-lit");
   };
   inner.addEventListener("transitionend", unlit, on);
+  // 转屏、拖窗口跨过窄屏的断点时淡出的过渡会被取消，等不到 transitionend：窗口一变就再看一眼，不留一块看不见却点得到的地方。
+  addEventListener("resize", unlit, on);
   const wake = () => {
     rail.setAttribute("data-awake", "");
     rail.setAttribute("data-lit", "");
