@@ -16,7 +16,11 @@ const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: 
     groups.map(([year, list]) => (
       <section class="year" aria-label={`${year} 年`}>
         <h2 data-enter>
-          <span data-morph={yearMorph(year)}>{year} 年</span>
+          {/*
+            data-lag：回到列表时，年份和月日一起慢半拍（标题先回到那一行，倒着放打开时的先后）。
+            data-whole：年份和月日是一串日期，看着要同时到（路短的年份实际晚一点到，见 src/motion/morph.ts）。
+          */}
+          <span data-morph={yearMorph(year)} data-lag data-whole="date">{year} 年</span>
         </h2>
         <ol>
           {list.map((p) => (
@@ -26,7 +30,8 @@ const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: 
                   {titleSegments(p.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
                 </span>
                 <time datetime={ymd(p.date)} data-enter>
-                  <span data-morph={dateMorph(p.id)}>{monthDay(p.date)}</span>
+                  {/* 月日在这一行标题的右边，文章页里在标题上面：换页时绕过标题的右上角走，拐角的横坐标取这里。 */}
+                  <span data-morph={dateMorph(p.id)} data-corner="x" data-lag data-whole="date">{monthDay(p.date)}</span>
                 </time>
               </a>
             </li>
@@ -83,11 +88,16 @@ const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: 
     line-height: 1.5;
   }
 
+  /*
+   * 日期不从中间断开：窄屏上不会折成「12 月 / 2 日」。换页时日期这一块锁成最后的宽度，从文章页回来的月日字号
+   * 还大一点，不折行就只是稍微探出去，不会变成两行再跳回一行。
+   */
   .row time {
     flex: none;
     color: var(--muted);
     font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   @media (hover: hover) {

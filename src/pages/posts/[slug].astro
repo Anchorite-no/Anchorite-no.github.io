@@ -22,19 +22,27 @@ const { Content } = await render(post);
 
 <Site title={`${post.data.title} - Anchorite`} description={post.data.description}>
   <article class="post">
-    <h1 class="post-title">
-      <span data-morph={titleMorph(post.id)}>
-        {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
-      </span>
-    </h1>
+    {/*
+      日期在标题上面：列表里年份（分组标题）在这一行标题的上面，换页时两者一起往上走，次序不翻、不互相穿过。
+      月日在列表里是在标题右边，到这里换到了上面：它绕过标题的右上角走，拐角的纵坐标取这里（data-corner）。
+      年份和月日是一串日期（data-whole）：看着要同时到，路短的年份实际晚一点到。
+    */}
     <p class="post-meta">
       <time datetime={ymd(post.data.date)}>
-        <span data-morph={yearMorph(post.data.date.getUTCFullYear())}>{post.data.date.getUTCFullYear()} 年</span>{" "}<span
-          data-morph={dateMorph(post.id)}>{monthDay(post.data.date)}</span
+        <span data-morph={yearMorph(post.data.date.getUTCFullYear())} data-whole="date">{post.data.date.getUTCFullYear()} 年</span>{" "}<span
+          data-morph={dateMorph(post.id)}
+          data-corner="y"
+          data-whole="date">{monthDay(post.data.date)}</span
         >
       </time>
       {post.data.draft && <span class="draft" data-enter>草稿，不会发布</span>}
     </p>
+    {/* data-lag：打开文章时，年份和月日一起先在上面拼好，标题慢半拍再上来：看得出日期是一个整体，标题是另一个。 */}
+    <h1 class="post-title">
+      <span data-morph={titleMorph(post.id)} data-lag>
+        {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+      </span>
+    </h1>
     <div class="prose" data-enter>
       <Content />
     </div>

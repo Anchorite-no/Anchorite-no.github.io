@@ -6,20 +6,26 @@
 
 /* 字重、字距和首页列表里的标题一样：变过去的时候只变大小和位置。 */
 .post-title {
-  margin: 0 0 10px;
+  margin: 0 0 40px;
   font-size: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
   font-weight: 600;
   line-height: 1.3;
 }
 
+/* 日期在标题上面，离标题近、离正文远：它属于标题这一块。 */
 .post-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin: 0 0 40px;
+  margin: 0 0 10px;
   color: var(--muted);
   font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* 日期不从中间断开；换页时月日从列表飞来、字号还小一点时也一样是一行。 */
+.post-meta time {
+  white-space: nowrap;
 }
 
 .post-meta .draft {
