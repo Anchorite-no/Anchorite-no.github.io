@@ -618,8 +618,8 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
     .panel {
       align-self: start;
       position: sticky;
-      top: 32px;
-      max-height: calc(100vh - 64px);
+      top: calc(var(--head) + 32px);
+      max-height: calc(100vh - var(--head) - 64px);
       overflow-y: auto;
       scrollbar-width: thin;
     }

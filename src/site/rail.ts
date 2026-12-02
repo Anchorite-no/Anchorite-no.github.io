@@ -12,16 +12,15 @@
 import { hereAt, swell } from "../motion/axis.ts";
 import { boost, feel, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
-import { jumpTo } from "../motion/route.ts";
+import { anchorTop, jumpTo } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
 let stop: (() => void) | null = null;
 
-/** 点这个小标题会滚到哪：它的顶停在离屏幕顶 scroll-margin-top 的地方（滚不了那么远就滚到底）。 */
+/** 点这个小标题会滚到哪：让开顶栏、它的顶再往下留 scroll-margin-top（滚不了那么远就滚到底）。 */
 function targetOf(head: HTMLElement): number {
-  const margin = parseFloat(getComputedStyle(head).scrollMarginTop) || 0;
   const max = document.documentElement.scrollHeight - innerHeight;
-  return Math.min(Math.max(0, head.getBoundingClientRect().top + scrollY - margin), Math.max(max, 0));
+  return Math.min(Math.max(0, anchorTop(head)), Math.max(max, 0));
 }
 
 function init(): void {

@@ -35,9 +35,12 @@ const onLab = Astro.url.pathname.startsWith("/lab");
 </script>
 
 <style>
+  /* 顶栏吸在最上面、压在所有东西上面：滚动时只有下面的文章在动。高是 --head（global.css），跳锚点、吸顶的东西都让开它。 */
   .site-head {
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 2;
+    height: var(--head);
     background: var(--paper);
   }
 
@@ -46,6 +49,7 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     align-items: center;
     justify-content: space-between;
     width: min(100% - 40px, 720px);
+    height: 100%;
     margin: 0 auto;
     padding: 28px 0 20px;
   }

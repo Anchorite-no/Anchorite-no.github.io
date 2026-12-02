@@ -359,7 +359,7 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
     side: sideOf(order, main.dataset.section, next.dataset.section),
     scroll: () => {
       const anchor = how.push && url.hash ? document.getElementById(hashId(url.hash)) : null;
-      return anchor ? anchor.getBoundingClientRect().top + scrollY : (how.scroll ?? 0);
+      return anchor ? anchorTop(anchor) : (how.scroll ?? 0);
     },
   });
 
@@ -416,6 +416,16 @@ function updateMeta(doc: Document): void {
   if (desc && mine) mine.content = desc.content;
   else if (desc) document.head.append(document.importNode(desc, true));
   else mine?.remove();
+}
+
+/**
+ * 跳到这个锚点要滚到哪：和浏览器自己跳锚点一样，让开吸顶的顶栏（html 的 scroll-padding-top）和它自己的
+ * scroll-margin-top，不停在顶栏底下。
+ */
+export function anchorTop(el: Element): number {
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  return el.getBoundingClientRect().top + scrollY - pad - margin;
 }
 
 /**

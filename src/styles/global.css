@@ -24,6 +24,9 @@
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
     "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+
+  /* 顶栏的高：它吸在最上面，跳到锚点、吸顶的东西都要让开它（src/layouts/Site.astro）。 */
+  --head: 86px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -55,6 +58,8 @@ html {
   text-size-adjust: 100%;
   /* 滚动条一直留着位置：在长短不同的页面之间换页时，居中的内容和顶栏不会横着跳半个滚动条宽。 */
   scrollbar-gutter: stable;
+  /* 跳到锚点（浏览器自己跳也一样）时让开吸顶的顶栏，不停在它底下。 */
+  scroll-padding-top: var(--head);
 }
 
 body {
