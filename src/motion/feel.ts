@@ -1,0 +1,92 @@
+// 手感：全站唯一的来源。组件里不写魔法数字，都从这里取。
+//
+// 初始值是位置 3.0 Hz、颜色 2.6 Hz，在 /lab 里按浏览器的观感重调，定稿后改这里的 DEFAULTS。
+
+export interface Feel {
+  /** 位置、尺寸的弹簧频率（Hz）。 */
+  move: number;
+  /** 颜色、透明度的弹簧频率（Hz）。 */
+  calm: number;
+  /** 按下那一下的频率（Hz）：按下要比别的都快。 */
+  tap: number;
+  /** 瞄准点的时间常数（秒）。 */
+  aim: number;
+  /** 按下时鼓起的比例（按钮那么大的东西）。 */
+  swell: number;
+  /** 按钮那么大的东西落定时的阻尼比（小于 1 会冲过头一点）。 */
+  bounce: number;
+  /** 橡皮筋系数。 */
+  rubber: number;
+  /** 甩出去的减速率（每毫秒）。 */
+  decel: number;
+  /** 悬停跟手：指针快于这个速度（像素每秒）才加快。 */
+  paceFrom: number;
+  /** 悬停跟手：最多加快几倍。 */
+  paceMax: number;
+}
+
+export const DEFAULTS: Feel = {
+  move: 3.0,
+  calm: 2.6,
+  tap: 6.0,
+  aim: 0.05,
+  swell: 1.04,
+  bounce: 0.55,
+  rubber: 0.55,
+  decel: 0.998,
+  paceFrom: 140,
+  paceMax: 24,
+};
+
+/** 能落定时冲过头的最大尺寸（像素）：按钮那么大。整行、卡片、面板不晃。 */
+export const BOUNCY_MAX = 72;
+
+/** 整行那么宽的东西按下时只鼓这么多（相对按钮的鼓起）。 */
+export const WIDE_SWELL = 0.25;
+
+/** 不能用的东西被点时轻摇一下：一脚踢出去的速度（像素每秒）、频率、阻尼比。 */
+export const SHAKE = { kick: 240, freq: 7, zeta: 0.2 };
+
+/** 键盘推到边界、推不动的东西时，朝墙踢一脚的速度（像素每秒）：被顶一下再回来。 */
+export const NUDGE = 600;
+
+/** 橡皮筋能拉的空间 d 占容器的比例。 */
+export const ROOM = 0.5;
+
+/** 滚轮拨橡皮筋：拨着的时候用多快的弹簧抹平一格一格的滚轮（Hz）；停手多久算松手（秒）。 */
+export const WHEEL = { follow: 14, idle: 0.14 };
+
+/** 悬停跟手：指针速度的低通、指针不动以后速度的衰减、倍数自己的低通（都是秒）。 */
+export const HOVER = { speedTau: 0.05, speedDecay: 0.1, paceTau: 0.05 };
+
+/**
+ * 换页：离开的那一页原地淡掉的快慢（Hz，比颜色快，免得新旧两页叠在一起太久）；
+ * 进来的内容从下面多远升上来（像素）。
+ */
+export const ROUTE = { leave: 6, rise: 12 };
+
+let current: Feel = { ...DEFAULTS };
+const subs = new Set<(f: Feel) => void>();
+
+export function feel(): Feel {
+  return current;
+}
+
+export function setFeel(patch: Partial<Feel>): void {
+  current = { ...current, ...patch };
+  for (const fn of subs) fn(current);
+}
+
+export function onFeel(fn: (f: Feel) => void): () => void {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+
+/**
+ * 系统开了「减少动态效果」时，大的空间移动更快到位（频率乘这个数）。不改成淡入淡出：那等于换人。
+ * 按下、颜色这些小反馈不受影响。
+ */
+export function boost(): number {
+  if (typeof matchMedia === "undefined") return 1;
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 3 : 1;
+}

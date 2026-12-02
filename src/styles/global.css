@@ -1,0 +1,170 @@
+/*
+ * 视觉还没定：先用中性、朴素的黑白灰和系统字体，不带任何色相。
+ * 以后定了方向，只改这一块变量（和 prose.css 里的排版）。
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: #ffffff;
+  --well: #f2f2f2;
+  --object: #ffffff;
+  --ink: #141414;
+  --muted: #6e6e6e;
+  --line: #e0e0e0;
+  --accent: #141414;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(0 0 0 / 0.06);
+  --hover: rgb(0 0 0 / 0.04);
+  --hover-strong: rgb(0 0 0 / 0.08);
+  --shadow-rest: 0 0 0 1px rgb(0 0 0 / 0.08);
+  --shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.1), 0 8px 24px rgb(0 0 0 / 0.1);
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #181818;
+    --well: #222222;
+    --object: #262626;
+    --ink: #ececec;
+    --muted: #9a9a9a;
+    --line: #333333;
+    --accent: #ececec;
+    --accent-ink: #181818;
+    --accent-soft: rgb(255 255 255 / 0.08);
+    --hover: rgb(255 255 255 / 0.05);
+    --hover-strong: rgb(255 255 255 / 0.1);
+    --shadow-rest: 0 0 0 1px rgb(255 255 255 / 0.1);
+    --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.12), 0 8px 24px rgb(0 0 0 / 0.4);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* 滚动条一直留着位置：在长短不同的页面之间换页时，居中的内容和顶栏不会横着跳半个滚动条宽。 */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: clamp(1rem, 0.94rem + 0.25vw, 1.0625rem);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 程序挪过去的焦点（换页以后落在标题上）不画框。 */
+[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * 标题切成的每一段（src/lib/segments.ts）：普通的行内元素（Ctrl F 能跨段搜到，读屏连着念），
+ * 换页时各自用相对定位和字号挪动（src/motion/morph.ts）。段里面不折行，段与段之间照常可以折行。
+ */
+[data-seg] {
+  white-space: nowrap;
+}
+
+/* 点下去、在等新页面的链接（src/motion/route.ts）。各处再按自己的样子加底色或下划线。 */
+a[data-pending] {
+  cursor: progress;
+}
+
+/* 换页时离开的那一页：留在屏幕上原来的地方淡掉，不挡点击。 */
+.route-leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/*
+ * 按下的样子（src/motion/press.ts 管什么时候算按着）。
+ * 按下用「按下」那根弹簧，松手用「位置」那根；按钮那么大的东西松手时冲过头一点，整行不晃。
+ * 过渡取的是目标状态上写的那一条，所以按下和松开各写各的。
+ */
+[data-press] {
+  scale: 1;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    border-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm),
+    box-shadow var(--ms-calm) var(--ease-calm);
+}
+
+[data-press][data-wide] {
+  transition:
+    scale var(--ms-settle) var(--ease-settle),
+    background-color var(--ms-calm) var(--ease-calm),
+    border-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm),
+    box-shadow var(--ms-calm) var(--ease-calm);
+}
+
+[data-press][data-pressed] {
+  scale: var(--swell);
+  transition:
+    scale var(--ms-tap) var(--ease-tap),
+    background-color var(--ms-tap) var(--ease-tap),
+    border-color var(--ms-tap) var(--ease-tap),
+    color var(--ms-tap) var(--ease-tap),
+    box-shadow var(--ms-tap) var(--ease-tap);
+}
+
+[data-press][data-wide][data-pressed] {
+  scale: var(--swell-wide);
+}
+
+/* src/motion/press.ts 接管之前（没有 JS，或者脚本还在下载）退回 :active。 */
+html:not([data-press-ready]) [data-press]:active {
+  scale: var(--swell);
+}
+
+html:not([data-press-ready]) [data-press][data-wide]:active {
+  scale: var(--swell-wide);
+}

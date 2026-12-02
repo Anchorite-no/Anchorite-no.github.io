@@ -1,0 +1,42 @@
+---
+import "katex/dist/katex.min.css";
+import { render } from "astro:content";
+import Site from "../../layouts/Site.astro";
+import { monthDay, ymd } from "../../lib/date.ts";
+import { dateMorph, getPosts, titleMorph, type Post } from "../../lib/posts.ts";
+import { titleSegments } from "../../lib/segments.ts";
+import "../../styles/prose.css";
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+---
+
+<Site title={`${post.data.title} - anchorite-no`} description={post.data.description}>
+  <article class="post">
+    <h1 class="post-title">
+      <span data-morph={titleMorph(post.id)}>
+        {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+      </span>
+    </h1>
+    <p class="post-meta">
+      <time datetime={ymd(post.data.date)}>
+        <span data-enter>{post.data.date.getUTCFullYear()} 年&nbsp;</span><span data-morph={dateMorph(post.id)}
+          >{monthDay(post.data.date)}</span
+        >
+      </time>
+      {post.data.draft && <span class="draft" data-enter>草稿，不会发布</span>}
+    </p>
+    <div class="prose" data-enter>
+      <Content />
+    </div>
+  </article>
+</Site>

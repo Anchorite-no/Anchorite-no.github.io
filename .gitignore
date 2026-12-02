@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+*.log
+.DS_Store
+
+# 规划、原则和方法论只留在本地，不进公开仓库。
+PLAN.md
+CLAUDE.md
+.claude/

@@ -1,0 +1,28 @@
+---
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/global.css";
+import { feelCss } from "../motion/css.ts";
+import { DEFAULTS } from "../motion/feel.ts";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const feelRoot = `:root{${feelCss(DEFAULTS)}}`;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    <style is:inline set:html={feelRoot}></style>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,28 @@
+import { Follower } from "../motion/follow.ts";
+import { initPress } from "../motion/press.ts";
+import { initRouter } from "../motion/route.ts";
+
+initPress();
+initRouter();
+
+// 当前栏目下面的那条线：换栏目时是同一条线滑过去。
+const nav = document.querySelector<HTMLElement>("[data-nav]");
+const ul = nav?.querySelector<HTMLElement>("[data-nav-ul]");
+if (nav && ul) {
+  const items = [...nav.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
+  const line = new Follower(ul, nav);
+  const sectionOf = (path: string) => (path.startsWith("/lab") ? "lab" : "posts");
+  const current = () => items.find((a) => a.dataset.section === sectionOf(location.pathname)) ?? items[0];
+  line.place(current());
+  addEventListener("route", () => {
+    const now = current();
+    for (const a of items) {
+      if (a === now) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
+    line.to(now);
+  });
+}
+
+// 换进来的新内容里，按下的样子也要接上。
+addEventListener("route", () => initPress());

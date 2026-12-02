@@ -1,0 +1,29 @@
+---
+import Site from "../layouts/Site.astro";
+---
+
+<Site title="没有这一页 - anchorite-no">
+  <h1 class="title" data-enter>没有这一页</h1>
+  <p class="text" data-enter>地址可能写错了，或者这篇文章已经挪走。<a href="/" data-press>回到文章列表</a>。</p>
+</Site>
+
+<style>
+  .title {
+    margin: 0 0 12px;
+    font-size: 1.75rem;
+    font-weight: 650;
+  }
+
+  .text {
+    color: var(--muted);
+  }
+
+  a {
+    color: var(--ink);
+    text-underline-offset: 0.25em;
+  }
+
+  a[data-pending] {
+    text-decoration-thickness: 2px;
+  }
+</style>

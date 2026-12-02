@@ -1,0 +1,120 @@
+---
+// 博客页面的布局：顶上一条（站名、栏目），下面是 main[data-swap]。换页时只换 main，顶上那条一直是同一个。
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const onLab = Astro.url.pathname.startsWith("/lab");
+---
+
+<Base title={title} description={description}>
+  <header class="site-head">
+    <div class="site-bar">
+      <a class="site-name" href="/" data-press>anchorite-no</a>
+      <nav class="site-nav" aria-label="栏目" data-nav>
+        <span class="nav-ul" data-nav-ul aria-hidden="true"></span>
+        <a href="/" data-press data-section="posts" aria-current={onLab ? undefined : "true"}>文章</a>
+        <a href="/lab" data-press data-section="lab" aria-current={onLab ? "true" : undefined}>实验室</a>
+      </nav>
+    </div>
+  </header>
+  <main class="site-main" data-swap>
+    <slot />
+  </main>
+</Base>
+
+<script>
+  import "../site/main.ts";
+</script>
+
+<style>
+  .site-head {
+    position: relative;
+    z-index: 2;
+    background: var(--paper);
+  }
+
+  .site-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: min(100% - 40px, 720px);
+    margin: 0 auto;
+    padding: 28px 0 20px;
+  }
+
+  .site-name {
+    margin-left: -8px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    color: var(--ink);
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  .site-nav {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    margin-right: -10px;
+  }
+
+  .site-nav a {
+    position: relative;
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    text-decoration: none;
+  }
+
+  .site-nav a[aria-current] {
+    color: var(--ink);
+  }
+
+  @media (hover: hover) {
+    .site-name:hover,
+    .site-nav a:hover {
+      background: var(--hover);
+    }
+  }
+
+  .site-name[data-pressed],
+  .site-nav a[data-pressed],
+  .site-name[data-pending],
+  .site-nav a[data-pending] {
+    background: var(--hover-strong);
+  }
+
+  /* 当前栏目下面的那条线：同一条线，换栏目时滑过去（src/site/main.ts）。 */
+  .nav-ul {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  .nav-ul::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 1px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+
+  /* flow-root：里面第一个元素的上外边距不穿出来。换页时离开的那一页变成绝对定位，也不会因为外边距不再折叠而跳。 */
+  .site-main {
+    display: flow-root;
+    position: relative;
+    z-index: 1;
+    width: min(100% - 40px, 720px);
+    margin: 24px auto 120px;
+  }
+</style>

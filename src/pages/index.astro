@@ -1,0 +1,105 @@
+---
+import Site from "../layouts/Site.astro";
+import { byYear, monthDay, ymd } from "../lib/date.ts";
+import { dateMorph, getPosts, postUrl, titleMorph } from "../lib/posts.ts";
+import { titleSegments } from "../lib/segments.ts";
+
+const posts = await getPosts();
+const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: p.data.draft, date: p.data.date })));
+---
+
+<Site title="anchorite-no" description="关于界面、动效和计算机的笔记。">
+  <h1 class="visually-hidden">文章</h1>
+  <p class="intro" data-enter>关于界面、动效和计算机的笔记。</p>
+  {groups.length === 0 && <p class="empty" data-enter>还没有文章。</p>}
+  {
+    groups.map(([year, list]) => (
+      <section class="year" aria-label={`${year} 年`}>
+        <h2 data-enter>{year}</h2>
+        <ol>
+          {list.map((p) => (
+            <li>
+              <a class="row" href={postUrl(p.id)} data-press data-wide>
+                <span class="row-title" data-morph={titleMorph(p.id)} data-enter>
+                  {titleSegments(p.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+                </span>
+                <time datetime={ymd(p.date)} data-enter>
+                  <span data-morph={dateMorph(p.id)}>{monthDay(p.date)}</span>
+                </time>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))
+  }
+</Site>
+
+<style>
+  .intro {
+    margin: 0 0 48px;
+    color: var(--muted);
+  }
+
+  .empty {
+    color: var(--muted);
+  }
+
+  .year + .year {
+    margin-top: 40px;
+  }
+
+  .year h2 {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ol {
+    margin: 0 -12px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  /* 和文章页标题同样的字重：变过去的时候只变大小和位置，字重不跳。 */
+  .row-title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .row time {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (hover: hover) {
+    .row:hover {
+      background: var(--hover);
+    }
+  }
+
+  .row[data-pressed],
+  .row[data-pending] {
+    background: var(--hover-strong);
+  }
+
+  .row[data-pending] {
+    cursor: progress;
+  }
+</style>
