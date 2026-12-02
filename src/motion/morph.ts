@@ -10,8 +10,9 @@
 // 段是普通的行内元素：Ctrl F 能跨段搜到整句，读屏也连着念。
 // 换页、滚动、半路再换页，弹簧的状态都不变，只换目标（或者换坐标系），所以随时可打断、速度不断。
 //
-// 绕着走：两页里它和旁边东西的相对位置变了（列表里月日在标题右边，文章页里在标题上面），走直线会从旁边那个
-// 东西身上斜切过去。这时它走一条拐弯的路：从起点先朝拐角去，再转向终点（贝塞尔曲线）。拐角由两页各自声明
+// 绕着走（引擎留着这个能力，现在没有元素用：月日原先绕标题右上角走，用户判断动作很快，绕路只会多走一大段、
+// 和走直线的年份不像一起的，就改回了直线）：两页里它和旁边东西的相对位置变了，走直线会从旁边那个
+// 东西身上斜切过去，非绕不可时走一条拐弯的路：从起点先朝拐角去，再转向终点（贝塞尔曲线）。拐角由两页各自声明
 // （data-corner）：一页说「拐角的横坐标取我这里」，另一页说「纵坐标取我这里」，所以去和回是同一个拐角、同一条路。
 // 走到路上哪儿由一根弹簧管（进度 0 到 1），和别的东西同一个手感；半路掉头就把进度镜像过去，还在这条路上倒着走。
 // 进度按路长算：进度一半就是走了这条路的一半。和它一起走直线的东西（年份）每一帧也走完自己那段的同样几成，
@@ -148,6 +149,50 @@ export function settleTime(d: number, freq: number, aim: number, still: number):
   return 10;
 }
 
+/**
+ * 从静止起步、路长 `d` 的东西，频率乘多少才在 `stop` 秒时只剩不到 `still` 像素（瞄准点 `aim`）。
+ * 倍数在 0.05 到 `max` 之间二分。纯函数，测试用。
+ */
+export function paceTo(d: number, stop: number, still: number, freq: number, aim: number, max: number): number {
+  if (d <= still) return 1;
+  let lo = 0.05;
+  let hi = max;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    if (settleTime(d, freq * mid, aim, still) < stop) hi = mid;
+    else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点，频率和瞄准点按它这一程的）往下走，多久以后只剩不到
+ * `still` 像素（秒）。用弹簧的副本算，不动它本身。
+ */
+function stopOf(m: Mover, fr: number, aim: number, still: number): number {
+  const h = 1 / 240;
+  const P = m.path;
+  if (P) {
+    const p = new Spring(P.p.x);
+    p.v = P.p.v;
+    p.aim = P.p.aim;
+    for (let t = 0; t < 10; t += h) {
+      if ((1 - p.x) * P.len < still) return t;
+      p.step(1, fr, h, { aim });
+    }
+    return 10;
+  }
+  const copy = (s: Spring): Spring => Object.assign(new Spring(s.x), { v: s.v, aim: s.aim });
+  const x = copy(m.x);
+  const y = copy(m.y);
+  for (let t = 0; t < 10; t += h) {
+    if (Math.hypot(m.lx - x.x, m.ly - y.x) < still) return t;
+    x.step(m.lx, fr, h, { aim });
+    y.step(m.ly, fr, h, { aim });
+  }
+  return 10;
+}
+
 /** 从静止起步、路长 `d` 的东西多久以后动了超过 `still` 像素（秒）。和 settleTime 一样一步步算。纯函数，测试用。 */
 export function startTime(d: number, freq: number, aim: number, still: number): number {
   if (d <= still) return 0;
@@ -172,16 +217,7 @@ export function matchPart(d: number, far: number, still: number, freq: number, a
   if (d <= still || far <= d) return [1, aim];
   const start = startTime(far, freq, aim, still);
   const stop = settleTime(far, freq, aim, still);
-  const paceAt = (tau: number): number => {
-    let lo = 0.05;
-    let hi = 1;
-    for (let i = 0; i < 22; i++) {
-      const mid = (lo + hi) / 2;
-      if (settleTime(d, freq * mid, tau, still) < stop) hi = mid;
-      else lo = mid;
-    }
-    return (lo + hi) / 2;
-  };
+  const paceAt = (tau: number): number => paceTo(d, stop, still, freq, tau, 1);
   const startsBy = (tau: number): number => startTime(d, freq * paceAt(tau), tau, still);
   let lo = Math.min(floor, aim);
   let hi = aim;
@@ -756,8 +792,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   measureTargets(list);
   const f = feel();
   const fr = f.move * boost();
-  // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻（matchPart）。只在整个整体都从静止起步时算；
-  // 半路被打断的保留原来的频率和瞄准点，从此刻的状态接着走。
+  // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻（matchPart）。整个整体都从静止起步时两刻都对齐；
+  // 有的部分正在飞（比如年份正在回列表，又点开了同一年的另一篇，新的月日从静止起步）：正在飞的保留原来的频率和
+  // 瞄准点（速度连续），从静止起步的去迁就它，按它还要多久「剩下不到 1 像素」求自己的频率；起步不用对齐，正在飞的已经在动了。
   const wholes = new Map<string, { mover: Mover; resting: boolean }[]>();
   for (const got of moving) {
     if (!got.mover.whole) continue;
@@ -767,11 +804,19 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
   const tuned = new Map<Mover, [number, number]>();
   for (const ms of wholes.values()) {
-    if (!ms.every((g) => g.resting)) continue;
-    const far = ms.map(({ mover: m }) => Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
-    const most = Math.max(...far);
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
     const aim = (ms[0].mover.lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    const flying = ms.filter((g) => !g.resting);
+    if (flying.length) {
+      const stop = Math.max(...flying.map(({ mover: m }) => stopOf(m, fr * m.pace, aim * m.aimK, ROUTE.still)));
+      for (const { mover: m, resting } of ms) {
+        if (!resting) continue;
+        tuned.set(m, [paceTo(Math.hypot(m.lx - m.x.x, m.ly - m.y.x), stop, ROUTE.still, fr, aim, 2), 1]);
+      }
+      continue;
+    }
+    const far = ms.map(({ mover: m }) => Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
+    const most = Math.max(...far);
     ms.forEach(({ mover: m }, i) => {
       const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
       tuned.set(m, [k, aim > 0 ? tau / aim : 1]);

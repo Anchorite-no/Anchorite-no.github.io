@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, ROUTE } from "./feel.ts";
-import { arcOf, backward, matchPart, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
+import { arcOf, backward, matchPart, paceTo, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
 import { Spring } from "./spring.ts";
 
 test("换页交接：离开的淡出加上进来的淡入，任何时刻都不少于 1（页面不会空一下）", () => {
@@ -277,4 +277,16 @@ test("看着同时出发、同时到：路短的部分起步干脆、频率调�
 test("看着同时出发、同时到：路最长的那部分、和已经只剩不到 1 像素的，都不用调", () => {
   assert.deepEqual(matchPart(650, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
   assert.deepEqual(matchPart(0.5, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
+});
+
+test("迁就别人的停住时刻：从静止起步的那部分求出频率，正好在那一刻只剩不到 1 像素（快一点、慢一点都行）", () => {
+  for (const [d, stop] of [
+    [600, 0.5],
+    [600, 0.9],
+    [77, 0.3],
+  ] as const) {
+    const k = paceTo(d, stop, 1, DEFAULTS.move, DEFAULTS.aim, 2);
+    const t = settleTime(d, DEFAULTS.move * k, DEFAULTS.aim, 1);
+    assert.ok(Math.abs(t - stop) < 1 / 120, `路长 ${d}、要在 ${stop}s 停住，实际 ${t.toFixed(3)}s`);
+  }
 });
