@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, ROUTE } from "./feel.ts";
-import { arcOf, backward, paceFor, settleTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
+import { arcOf, backward, matchPart, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
 import { Spring } from "./spring.ts";
 
 test("换页交接：离开的淡出加上进来的淡入，任何时刻都不少于 1（页面不会空一下）", () => {
@@ -247,30 +247,34 @@ test("多久只剩不到 1 像素：路越长越久，频率越高越快", () =>
   assert.ok(t(77, 2) > t(77, 3));
 });
 
-test("看着同时到：路短的部分频率调低，和路长的部分在同一帧只剩下不到 1 像素", () => {
+test("多久动了超过 1 像素：路越长越早看得出在动", () => {
+  const t = (d: number) => startTime(d, DEFAULTS.move, DEFAULTS.aim, 1);
+  assert.equal(t(0.5), 0);
+  assert.ok(t(650) < t(77));
+});
+
+test("看着同时出发、同时到：路短的部分起步干脆、频率调低，停住对齐到一帧内，起步差不到 20 毫秒（眼睛分不出先后）", () => {
   const still = 1;
   const far = 650;
   const near = 77;
+  const frame = 1 / 120;
   for (const aim of [DEFAULTS.aim, DEFAULTS.aim + ROUTE.lag]) {
-    const k = paceFor(near, far, still, DEFAULTS.move, aim);
-    assert.ok(k < 1 && k > 0.4, `频率倍数 ${k}`);
-    const when = (D: number, f: number) => {
-      const s = new Spring(0);
-      for (let i = 1; i < 600; i++) {
-        s.step(1, f, 1 / 120, { aim });
-        if ((1 - s.x) * D < still) return i;
-      }
-      return -1;
-    };
-    const a = when(far, DEFAULTS.move);
-    const b = when(near, DEFAULTS.move * k);
-    assert.ok(Math.abs(a - b) <= 1, `路长的第 ${a} 帧看着停住，路短的第 ${b} 帧`);
-    // 不调的话，路短的要早到好些帧：这正是「年份看着快一步」
-    assert.ok(a - when(near, DEFAULTS.move) > 10);
+    const [k, tau] = matchPart(near, far, still, DEFAULTS.move, aim, ROUTE.sharp);
+    assert.ok(k < 1 && k > 0.2, `频率倍数 ${k}`);
+    assert.ok(tau >= ROUTE.sharp - 1e-12 && tau <= aim, `瞄准点 ${tau}`);
+    const stopFar = settleTime(far, DEFAULTS.move, aim, still);
+    const stopNear = settleTime(near, DEFAULTS.move * k, tau, still);
+    assert.ok(Math.abs(stopFar - stopNear) < frame, `看着停住差 ${((stopNear - stopFar) * 1000).toFixed(1)}ms`);
+    const startFar = startTime(far, DEFAULTS.move, aim, still);
+    const startNear = startTime(near, DEFAULTS.move * k, tau, still);
+    assert.ok(startNear - startFar < 0.02, `看着动起来晚了 ${((startNear - startFar) * 1000).toFixed(1)}ms`);
+    // 只调频率、不调瞄准点的话，起步要晚得多：这正是「年份起步慢」
+    const onlyPace = startTime(near, DEFAULTS.move * k, aim, still);
+    assert.ok(onlyPace - startNear > frame, "起步没有变干脆");
   }
 });
 
-test("看着同时到：路最长的那部分、和已经只剩不到 1 像素的，都不用调", () => {
-  assert.equal(paceFor(650, 650, 1, DEFAULTS.move, DEFAULTS.aim), 1);
-  assert.equal(paceFor(0.5, 650, 1, DEFAULTS.move, DEFAULTS.aim), 1);
+test("看着同时出发、同时到：路最长的那部分、和已经只剩不到 1 像素的，都不用调", () => {
+  assert.deepEqual(matchPart(650, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
+  assert.deepEqual(matchPart(0.5, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
 });

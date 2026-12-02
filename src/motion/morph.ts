@@ -20,9 +20,11 @@
 // 慢半拍：一起动的东西如果节奏一模一样，看着就是一组。要去的那一页给后到的那组标 data-lag，它的瞄准点跟得慢一点
 // （同一个频率，feel.ts 的 ROUTE.lag），起步晚、到得晚。打开文章时年份和月日一起先拼好、标题后到；回列表时倒过来。
 //
-// 看着同时到：一个整体（data-whole，年份和月日）的各部分，路长不一样。同一个手感下路短的先只剩下几像素，眼睛就当它
-// 先到了；路长的还在滑。所以路短的那部分把弹簧频率按路长调低一点，让各部分「剩下不到 1 像素」的那一刻相同。
-// 这一刻按真的弹簧（连瞄准点的低通一起）算，不用闭式解：低通的拖尾在频率变了以后也跟着变，闭式解会差几帧。
+// 看着同时出发、同时到：一个整体（data-whole，年份和月日）的各部分，路长不一样。同一个手感下，路长的一起步
+// 位移就大、先看得出在动；路短的先只剩下几像素、先看着到了。所以路短的那部分调两个旋钮：瞄准点跟得快一点，
+// 起步干脆；频率低一点，收尾慢。让各部分「动了超过 1 像素」和「剩下不到 1 像素」的那两刻都相同。
+// 这两刻按真的弹簧（连瞄准点的低通一起）一步步算，不用闭式解。只在从静止起步时算；半路被打断的保留原来的，
+// 从此刻的状态接着走（按静止起步重算会把快到的那部分压到极低的频率，刹不住）。
 //
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
@@ -53,8 +55,10 @@ interface Mover {
   lag: boolean;
   /** 属于哪一个整体（要去的那一页给的 data-whole）：一个整体的各部分对齐「看着停住」的那一刻。 */
   whole: string | undefined;
-  /** 这一程的频率倍数：整体里路最长的那部分是 1，路短的小一点，晚一点到（见 paceFor）。 */
+  /** 这一程的频率倍数：整体里路最长的那部分是 1，路短的小一点，晚一点到（见 matchPart）。 */
   pace: number;
+  /** 这一程瞄准点时间常数的倍数：路短的那部分小一点，起步干脆（见 matchPart）。 */
+  aimK: number;
 }
 
 export type Pt = [number, number];
@@ -144,21 +148,51 @@ export function settleTime(d: number, freq: number, aim: number, still: number):
   return 10;
 }
 
-/**
- * 一个整体里，路长 `d` 的那部分频率乘多少，才和路最长（`far`）的那部分在同一刻只剩下不到 `still` 像素。
- * 路最长的是 1；只剩不到 `still` 的不用调。二分着找。纯函数，测试用。
- */
-export function paceFor(d: number, far: number, still: number, freq: number, aim: number): number {
-  if (d <= still || far <= d) return 1;
-  const want = settleTime(far, freq, aim, still);
-  let lo = 0.05;
-  let hi = 1;
-  for (let i = 0; i < 30; i++) {
-    const mid = (lo + hi) / 2;
-    if (settleTime(d, freq * mid, aim, still) < want) hi = mid;
-    else lo = mid;
+/** 从静止起步、路长 `d` 的东西多久以后动了超过 `still` 像素（秒）。和 settleTime 一样一步步算。纯函数，测试用。 */
+export function startTime(d: number, freq: number, aim: number, still: number): number {
+  if (d <= still) return 0;
+  const s = new Spring(0);
+  const h = 1 / 240;
+  for (let t = h; t < 10; t += h) {
+    const before = s.x * d;
+    s.step(1, freq, h, { aim });
+    const after = s.x * d;
+    if (after > still) return t - h + (h * (still - before)) / (after - before);
   }
-  return (lo + hi) / 2;
+  return 10;
+}
+
+/**
+ * 一个整体里，路长 `d` 的那部分怎么走，才和路最长（`far`）的那部分同一刻看着动起来、同一刻看着停住
+ * （动了超过、剩下不到 `still` 像素）。返回 [频率倍数, 瞄准点时间常数]：
+ * 先按「看着停住」对齐频率；再把瞄准点往小调，让它起步干脆一点去对齐「看着动起来」，最低到 `floor`，
+ * 够不着就停在 `floor`（尽量接近）。路最长的、只剩不到 `still` 的不用调。二分着找。纯函数，测试用。
+ */
+export function matchPart(d: number, far: number, still: number, freq: number, aim: number, floor: number): [number, number] {
+  if (d <= still || far <= d) return [1, aim];
+  const start = startTime(far, freq, aim, still);
+  const stop = settleTime(far, freq, aim, still);
+  const paceAt = (tau: number): number => {
+    let lo = 0.05;
+    let hi = 1;
+    for (let i = 0; i < 22; i++) {
+      const mid = (lo + hi) / 2;
+      if (settleTime(d, freq * mid, tau, still) < stop) hi = mid;
+      else lo = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  const startsBy = (tau: number): number => startTime(d, freq * paceAt(tau), tau, still);
+  let lo = Math.min(floor, aim);
+  let hi = aim;
+  if (startsBy(lo) < start) {
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      if (startsBy(mid) < start) lo = mid;
+      else hi = mid;
+    }
+  }
+  return [paceAt(lo), lo];
 }
 
 /** 量一条路的路长表。纯函数，测试用。 */
@@ -340,6 +374,7 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     lag: false,
     whole: undefined,
     pace: 1,
+    aimK: 1,
   };
   movers.set(key, mover);
   return { mover, resting: true };
@@ -405,7 +440,7 @@ const tick = (dt: number): boolean => {
     }
     // 这一程慢半拍的（要去的那一页给它标了 data-lag）：同一个频率，瞄准点跟得慢一点。
     // 「减少动态效果」时频率乘了 boost，瞄准点的时间常数也一起除掉，整程按同样的倍数变快，先后的比例不变。
-    const aim = (m.lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    const aim = ((m.lag ? f.aim + ROUTE.lag : f.aim) / boost()) * m.aimK;
     const frm = fr * m.pace;
     let there: boolean;
     if (m.path) {
@@ -721,27 +756,34 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   measureTargets(list);
   const f = feel();
   const fr = f.move * boost();
-  // 一个整体的各部分对齐「看着停住」的那一刻：按这一程各自还要走多远，路短的频率调低一点（paceFor）。
-  const wholes = new Map<string, Mover[]>();
-  for (const { mover } of moving) {
-    if (!mover.whole) continue;
-    const ms = wholes.get(mover.whole) ?? [];
-    ms.push(mover);
-    wholes.set(mover.whole, ms);
+  // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻（matchPart）。只在整个整体都从静止起步时算；
+  // 半路被打断的保留原来的频率和瞄准点，从此刻的状态接着走。
+  const wholes = new Map<string, { mover: Mover; resting: boolean }[]>();
+  for (const got of moving) {
+    if (!got.mover.whole) continue;
+    const ms = wholes.get(got.mover.whole) ?? [];
+    ms.push(got);
+    wholes.set(got.mover.whole, ms);
   }
-  const paces = new Map<Mover, number>();
+  const tuned = new Map<Mover, [number, number]>();
   for (const ms of wholes.values()) {
-    const far = ms.map((m) => Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
+    if (!ms.every((g) => g.resting)) continue;
+    const far = ms.map(({ mover: m }) => Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
     const most = Math.max(...far);
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
-    const aim = (ms[0].lag ? f.aim + ROUTE.lag : f.aim) / boost();
-    ms.forEach((m, i) => paces.set(m, paceFor(far[i], most, ROUTE.still, fr, aim)));
+    const aim = (ms[0].mover.lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    ms.forEach(({ mover: m }, i) => {
+      const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
+      tuned.set(m, [k, aim > 0 ? tau / aim : 1]);
+    });
   }
   for (const { mover, resting } of moving) {
     // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
     // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
     const was = mover.pace;
-    mover.pace = paces.get(mover) ?? 1;
+    const t = tuned.get(mover);
+    if (t) [mover.pace, mover.aimK] = t;
+    else if (resting) [mover.pace, mover.aimK] = [1, 1];
     route(mover, resting, fr * mover.pace, fr * was, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
   }
   paint(list);

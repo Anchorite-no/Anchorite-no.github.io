@@ -71,10 +71,11 @@ export const HOVER = { speedTau: 0.05, speedDecay: 0.1, paceTau: 0.05 };
  * 进来的内容从下面多远升上来（像素）；
  * lag：慢半拍的那一组（data-lag）瞄准点的时间常数多加几秒。同一个频率，只是瞄得慢一点：起步晚、到得晚，
  * 一起动的两组在时间上分开（打开文章时年份和月日一起先到、标题后到），看得出谁跟谁是一个整体。
- * still：剩下不到这么多像素，眼睛就当它到了。一个整体（data-whole）的各部分按这个对齐「看着停住」的那一刻，
- * 路短的那部分实际晚一点到（就像三色旗看着等分，实际并不等分）。
+ * still：动了不到、剩下不到这么多像素，眼睛就当它没动、已经到了。一个整体（data-whole）的各部分按这个对齐
+ * 「看着动起来」和「看着停住」的那一刻：路短的那部分起步干脆一点、实际晚一点到（就像三色旗看着等分，实际并不等分）。
+ * sharp：起步要干脆的那部分，瞄准点的时间常数最低压到这么多秒；再低，半路被打断时加速度几乎是跳的。
  */
-export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1 };
+export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1, sharp: 0.01 };
 
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
