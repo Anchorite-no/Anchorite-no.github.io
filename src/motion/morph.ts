@@ -21,11 +21,15 @@
 // 慢半拍：一起动的东西如果节奏一模一样，看着就是一组。要去的那一页给后到的那组标 data-lag，它的瞄准点跟得慢一点
 // （同一个频率，feel.ts 的 ROUTE.lag），起步晚、到得晚。打开文章时年份和月日一起先拼好、标题后到；回列表时倒过来。
 //
+// 半路被接手（掉头、又去了别处）：位置和速度原样接着，瞄准点从此刻的位置重新出发（和松手一样）。瞄准点是落后于
+// 目标、还在往原目标走的那个点；留着它，掉头以后弹簧还会把东西往原处拉一阵，看着刹不住、冲出去一大截再回来
+// （用户指出过；打开第 5 帧就返回时，月日要多冲 100 多像素）。真实的东西被叫回来的那一刻就开始刹，只靠惯性滑出去一点。
+//
 // 看着同时出发、同时到：一个整体（data-whole，年份和月日）的各部分，路长不一样。同一个手感下，路长的一起步
 // 位移就大、先看得出在动；路短的先只剩下几像素、先看着到了。所以路短的那部分调两个旋钮：瞄准点跟得快一点，
 // 起步干脆；频率低一点，收尾慢。让各部分「动了超过 1 像素」和「剩下不到 1 像素」的那两刻都相同。
-// 这两刻按真的弹簧（连瞄准点的低通一起）一步步算，不用闭式解。只在从静止起步时算；半路被打断的保留原来的，
-// 从此刻的状态接着走（按静止起步重算会把快到的那部分压到极低的频率，刹不住）。
+// 这两刻按真的弹簧（连瞄准点的低通一起）一步步算，不用闭式解。半路被打断以后，按各部分此刻的状态往下推，
+// 按平常手感最晚停住的那部分不变，别的放慢去等它（最多慢到 ROUTE.slack 倍，太软会刹不住、往外飘）。
 //
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
@@ -191,6 +195,19 @@ function stopOf(m: Mover, fr: number, aim: number, still: number): number {
     y.step(m.ly, fr, h, { aim });
   }
   return 10;
+}
+
+/** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
+function slowTo(m: Mover, stop: number, fr: number, aim: number, still: number, least: number): number {
+  if (stopOf(m, fr * least, aim, still) <= stop) return least;
+  let lo = least;
+  let hi = 1;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    if (stopOf(m, fr * mid, aim, still) > stop) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 /** 从静止起步、路长 `d` 的东西多久以后动了超过 `still` 像素（秒）。和 settleTime 一样一步步算。纯函数，测试用。 */
@@ -557,16 +574,16 @@ function goStraight(m: Mover, a: Pt, w: number): void {
  * - 正在动、却背着新终点在走（飞到一半去了别处）：沿曲线走就得原速急转一个发夹弯，不像有质量的东西；
  *   交给直线的弹簧，先减速、停住、再折回去。
  */
-function route(m: Mover, resting: boolean, fr: number, frWas: number, here: string, there: string, from?: string, to?: string): void {
+function route(m: Mover, resting: boolean, fr: number, here: string, there: string, from?: string, to?: string): void {
   const w = 2 * Math.PI * fr;
-  const wWas = 2 * Math.PI * frWas;
   const b: Pt = [m.lx, m.ly];
   const old = m.path;
   if (old && old.home === there) {
     const home = startOf(old);
     const p = new Spring(1 - old.p.x);
     p.v = -old.p.v;
-    p.aim = 1 - old.p.aim;
+    // 瞄准点从此刻的位置重新出发：不留「还想往原处去」的那股劲（见文件开头「半路被接手」）。
+    p.aim = p.x;
     // 倒过来以后，起点是原来的终点：那是正在离开的这一页上量出来的位置。
     m.path = pathOf(backward(old.segs), p, here);
     const d: Pt = [b[0] - home[0], b[1] - home[1]];
@@ -575,9 +592,13 @@ function route(m: Mover, resting: boolean, fr: number, frWas: number, here: stri
   }
   const a: Pt = [m.x.x, m.y.x];
   const c = corner(a, b, from, to);
-  const acc = resting ? ([0, 0] as Pt) : accelOf(m, wWas);
+  if (!resting) {
+    // 半路被接手：位置和速度接着，瞄准点从此刻的位置重新出发（见文件开头「半路被接手」）。
+    m.x.release(m.x.v);
+    m.y.release(m.y.v);
+    m.s.release(m.s.v);
+  }
   if (!c) {
-    if (old) goStraight(m, acc, w);
     m.path = null;
     return;
   }
@@ -590,18 +611,17 @@ function route(m: Mover, resting: boolean, fr: number, frWas: number, here: stri
   }
   const v: Pt = [m.x.v, m.y.v];
   if (v[0] * (b[0] - a[0]) + v[1] * (b[1] - a[1]) < 0) {
-    goStraight(m, acc, w);
+    // 背着新终点在走：沿曲线就得原速急转发夹弯，交给直线的弹簧先刹住再折回。
+    m.path = null;
     return;
   }
-  // 正在动、朝着新终点：路的开头顺着此刻的速度。进度的速度 = 此刻的速率 / 全长，位置的速度就接上；
-  // 瞄准点放在让沿路的加速度等于此刻沿速度方向的加速度的地方，加速度也接上。
+  // 正在动、朝着新终点：路的开头顺着此刻的速度，进度的速度 = 此刻的速率 / 全长，位置的速度就接上；
+  // 瞄准点从此刻出发。
   const [c1, c2] = controls(a, b, c, v, w);
   m.path = pathOf([segOf(a, c1, c2, b)], p, null);
   const L = m.path.len;
-  const sp = Math.hypot(v[0], v[1]);
-  const at = sp > 1e-9 ? (acc[0] * v[0] + acc[1] * v[1]) / sp : 0;
-  p.v = L > 0 ? sp / L : 0;
-  p.aim = L > 0 ? (at / L + 2 * w * p.v) / (w * w) : 0;
+  p.v = L > 0 ? Math.hypot(v[0], v[1]) / L : 0;
+  p.aim = p.x;
 }
 
 /**
@@ -806,23 +826,24 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   for (const { mover, resting } of moving) {
     // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
     // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
-    const was = mover.pace;
     if (resting) [mover.pace, mover.aimK] = [1, 1];
-    route(mover, resting, fr * mover.pace, fr * was, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
+    route(mover, resting, fr * mover.pace, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
   }
-  // 再按整体调从静止起步的那几部分（路线定了，路长按真的路算：走曲线的按路长，走直线的按直线距离）。
+  // 再按整体调（路线定了，路长按真的路算：走曲线的按路长，走直线的按直线距离）。
   const left = (m: Mover): number => (m.path ? (1 - m.path.p.x) * m.path.len : Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
   for (const ms of wholes.values()) {
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
     const aim = (ms[0].mover.lag ? f.aim + ROUTE.lag : f.aim) / boost();
-    const flying = ms.filter((g) => !g.resting);
-    if (flying.length) {
-      const stop = Math.max(...flying.map(({ mover: m }) => stopOf(m, fr * m.pace, aim * m.aimK, ROUTE.still)));
-      // 正在飞的其实已经停了（不到 1/120 秒就只剩不到 1 像素，120Hz 屏上也就一帧），没有可迁就的：按平常走。
-      if (stop < 1 / 120) continue;
-      for (const { mover: m, resting } of ms) {
-        if (resting) m.pace = paceTo(left(m), stop, ROUTE.still, fr, aim, ROUTE.hurry);
-      }
+    if (ms.some((g) => !g.resting)) {
+      // 有部分半路被接手：各部分按平常的手感（频率、瞄准点都是平常的）从此刻往下推，最晚停住的那一刻当共同的停住
+      // 时刻；别的放慢去等它（正在飞的最多慢到 slack 倍，从静止起步的只放慢）。谁都不加速。
+      for (const { mover: m } of ms) [m.pace, m.aimK] = [1, 1];
+      const own = ms.map(({ mover: m, resting }) => (resting ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
+      const stop = Math.max(...own);
+      ms.forEach(({ mover: m, resting }, i) => {
+        if (own[i] >= stop - 1 / 240) return;
+        m.pace = resting ? paceTo(left(m), stop, ROUTE.still, fr, aim, 1) : slowTo(m, stop, fr, aim, ROUTE.still, ROUTE.slack);
+      });
       continue;
     }
     const far = ms.map(({ mover: m }) => left(m));
