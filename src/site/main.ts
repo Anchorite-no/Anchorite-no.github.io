@@ -1,18 +1,22 @@
 import { Follower } from "../motion/follow.ts";
 import { initPress } from "../motion/press.ts";
 import { initRouter } from "../motion/route.ts";
+import { loadSavedFeel } from "./saved-feel.ts";
 
+loadSavedFeel();
 initPress();
 initRouter();
 
-// 当前栏目下面的那条线：换栏目时是同一条线滑过去。
+// 当前栏目下面的那条线：换栏目时是同一条线滑过去。这一页属于哪一栏，看 main 上的 data-section（Site.astro）。
 const nav = document.querySelector<HTMLElement>("[data-nav]");
 const ul = nav?.querySelector<HTMLElement>("[data-nav-ul]");
 if (nav && ul) {
   const items = [...nav.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
   const line = new Follower(ul, nav);
-  const sectionOf = (path: string) => (path.startsWith("/lab") ? "lab" : "posts");
-  const current = () => items.find((a) => a.dataset.section === sectionOf(location.pathname)) ?? items[0];
+  const current = () => {
+    const section = document.querySelector<HTMLElement>("main[data-swap]")?.dataset.section;
+    return items.find((a) => a.dataset.section === section) ?? items[0];
+  };
   line.place(current());
   addEventListener("route", () => {
     const now = current();

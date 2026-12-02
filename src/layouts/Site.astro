@@ -22,9 +22,12 @@ const onLab = Astro.url.pathname.startsWith("/lab");
       </nav>
     </div>
   </header>
-  <main class="site-main" data-swap>
-    <slot />
-  </main>
+  <div class="site-body">
+    {/* data-section：这一页属于顶栏上的哪一栏。换栏目时两页按顶栏的顺序横着挪（src/motion/slide.ts）。 */}
+    <main class="site-main" data-swap data-section={onLab ? "lab" : "posts"}>
+      <slot />
+    </main>
+  </div>
 </Base>
 
 <script>
@@ -107,6 +110,14 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     height: 1.5px;
     border-radius: 1px;
     background: var(--ink);
+  }
+
+  /*
+   * 换栏目时整页横着挪一小段，窄屏上（两边只留 20）或者宽屏挂在栏外的面板会伸出屏幕：裁掉，不撑出横向滚动。
+   * clip 只裁不滚，不是滚动容器，吸顶的东西照样贴着视口。
+   */
+  .site-body {
+    overflow-x: clip;
   }
 
   /* flow-root：里面第一个元素的上外边距不穿出来。换页时离开的那一页变成绝对定位，也不会因为外边距不再折叠而跳。 */

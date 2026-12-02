@@ -7,10 +7,10 @@ import { Follower } from "../motion/follow.ts";
 import { paceFor } from "../motion/velocity.ts";
 import { q, qa } from "./dom.ts";
 
-export function initTabs(): void {
-  const nav = q("[data-tabs]");
+export function initTabs(root: ParentNode): void {
+  const nav = q("[data-tabs]", root);
   const items = qa<HTMLButtonElement>("[data-tab]", nav);
-  const toggle = q<HTMLInputElement>("[data-pace]");
+  const toggle = q<HTMLInputElement>("[data-pace]", root);
 
   let speed = 0;
   let pace = 1;

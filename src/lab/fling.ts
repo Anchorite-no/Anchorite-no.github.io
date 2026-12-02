@@ -11,8 +11,8 @@ import { clamp, coalesced, q, qa } from "./dom.ts";
 /** 方块离房间四边的距离。 */
 const PAD = 16;
 
-export function initFling(): void {
-  const room = q("[data-room]");
+export function initFling(root: ParentNode): void {
+  const room = q("[data-room]", root);
   const tile = q("[data-tile]", room);
   const aim = q("[data-aim]", room);
   const slots = qa("[data-slot]", room);

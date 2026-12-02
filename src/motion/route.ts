@@ -50,6 +50,18 @@ export function pageKey(url: URL): string {
   return url.pathname.replace(/\/index\.html?$/i, "/") + url.search;
 }
 
+/**
+ * 要去的栏目在顶栏上在这一个的哪边：1 右边，-1 左边，0 同一个栏目（或者认不出来）。`order` 是顶栏上栏目的顺序。
+ * 纯函数，测试用。
+ */
+export function sideOf(order: string[], from?: string, to?: string): number {
+  if (!from || !to || from === to) return 0;
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return 0;
+  return Math.sign(b - a);
+}
+
 /** 锚点名：坏掉的百分号编码就用原样。 */
 export function hashId(hash: string): string {
   const raw = hash.replace(/^#/, "");
@@ -78,14 +90,14 @@ export function load(url: URL): Promise<Document | null> {
     cache.set(k, p);
     void p.then((d) => {
       if (!d) cache.delete(k);
-      else preloadStyles(d);
+      else preloadAssets(d);
     });
   }
   return p;
 }
 
-/** 预取的时候就把新页面要用的样式表一起拉下来，换页时不用再等。 */
-function preloadStyles(doc: Document): void {
+/** 预取的时候就把新页面要用的样式表和脚本一起拉下来，换页时不用再等。 */
+function preloadAssets(doc: Document): void {
   for (const l of doc.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
     const href = new URL(l.getAttribute("href") ?? "", location.href).href;
     if (preloaded.has(href) || document.head.querySelector(`link[rel="stylesheet"][href="${l.getAttribute("href")}"]`)) continue;
@@ -96,6 +108,63 @@ function preloadStyles(doc: Document): void {
     pre.href = href;
     document.head.append(pre);
   }
+  for (const src of moduleScripts(doc)) {
+    if (preloaded.has(src) || ran().has(src)) continue;
+    preloaded.add(src);
+    const pre = document.createElement("link");
+    pre.rel = "modulepreload";
+    pre.href = src;
+    document.head.append(pre);
+  }
+}
+
+/** 一页用到的模块脚本（绝对地址）。 */
+function moduleScripts(doc: Document): string[] {
+  return [...doc.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')].map(
+    (s) => new URL(s.getAttribute("src") ?? "", location.href).href,
+  );
+}
+
+/** 这个文档里已经跑过的模块脚本（绝对地址）：首屏那一页带的，加上换页时补进来的。 */
+let imported: Set<string> | null = null;
+const ran = (): Set<string> =>
+  (imported ??= new Set([...document.querySelectorAll<HTMLScriptElement>("script[src]")].map((s) => s.src)));
+
+/**
+ * 新页面用到、这个文档里还没跑过的模块脚本（比如实验室的）在换页之前跑起来：换页、派发 route 事件在同一个任务里，
+ * 脚本已经在听，换进来的东西在画出第一帧之前就摆好了，不会先露出没摆好的样子再跳过去。同一个模块在一个文档里
+ * 只执行一次，所以脚本自己要在每次换进来时（route 事件）找自己的那一页初始化，见 src/lab/main.ts。
+ * 脚本是在旧的一页还显示着的时候执行的：顶层代码不能假设自己的那一页已经在文档里，要等 route 事件再找。
+ * 取不到（断网、文件没了）就是 false：这一页在这个文档里跑不起来，交给浏览器整页打开。
+ * 等太久（最多 STYLE_WAIT）先换页，脚本到了自己初始化；之后才发现取不到、而这一页还在显示，就整页重新加载它，
+ * 不留一页点不动的演示。
+ */
+async function loadScripts(doc: Document, key: string): Promise<boolean> {
+  const todo = moduleScripts(doc).filter((src) => !ran().has(src));
+  if (!todo.length) return true;
+  let late = false;
+  const all = Promise.all(
+    todo.map((src) =>
+      import(/* @vite-ignore */ src).then(
+        () => {
+          ran().add(src);
+          return true;
+        },
+        () => false,
+      ),
+    ),
+  ).then((oks) => {
+    const ok = oks.every(Boolean);
+    if (!ok && late && shown === key) location.reload();
+    return ok;
+  });
+  const wait = new Promise<boolean>((r) =>
+    setTimeout(() => {
+      late = true;
+      r(true);
+    }, STYLE_WAIT),
+  );
+  return Promise.race([all, wait]);
 }
 
 interface State {
@@ -260,9 +329,13 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
     location.assign(url.href);
     return;
   }
-  // 新页面的样式表到了再换：不然先排出来的是没样式的样子，标题量到的目标位置也不对。
-  await loadStyles(doc);
+  // 新页面的样式表到了再换：不然先排出来的是没样式的样子，标题量到的目标位置也不对。脚本也先跑起来（见 loadScripts）。
+  const [, scripts] = await Promise.all([loadStyles(doc), loadScripts(doc, pageKey(url))]);
   if (id !== seq) return;
+  if (!scripts) {
+    location.assign(url.href);
+    return;
+  }
 
   history.scrollRestoration = "manual";
   snapshot?.();
@@ -277,9 +350,12 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
   const leaving = shown;
   shown = pageKey(url);
   updateMeta(doc);
+  // 换栏目时整页按顶栏上的方向挪：顶栏上栏目的顺序就是一张地图。
+  const order = [...document.querySelectorAll<HTMLElement>("[data-nav] [data-section]")].map((a) => a.dataset.section ?? "");
   const moved = morphSwap(main, () => document.importNode(next, true), {
     leaving,
     coming: shown,
+    side: sideOf(order, main.dataset.section, next.dataset.section),
     scroll: () => {
       const anchor = how.push && url.hash ? document.getElementById(hashId(url.hash)) : null;
       return anchor ? anchor.getBoundingClientRect().top + scrollY : (how.scroll ?? 0);
@@ -339,4 +415,19 @@ function updateMeta(doc: Document): void {
   if (desc && mine) mine.content = desc.content;
   else if (desc) document.head.append(document.importNode(desc, true));
   else mine?.remove();
+}
+
+/**
+ * 同一页里跳到锚点（比如文章侧边轴上的一横）：和浏览器跳锚点一样记一条历史，前进后退能回到跳之前的地方；
+ * 滚过去用浏览器自己的平滑滚动，看得见从哪滚到哪，用户随时能自己滚动接管。`top` 是要滚到的位置。
+ * 历史的键和滚动位置照这里的规矩记（不然跳之后的滚动会记到跳之前那一条上，后退就回不到原处）。
+ */
+export function jumpTo(id: string, top: number): void {
+  cancelWaiting();
+  positions.set(entry, scrollY);
+  history.replaceState({ ...state(), scroll: scrollY }, "");
+  entry = newKey();
+  positions.set(entry, top);
+  history.pushState({ key: entry, scroll: top } satisfies State, "", `#${encodeURIComponent(id)}`);
+  window.scrollTo({ top, behavior: "smooth" });
 }

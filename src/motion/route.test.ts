@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashId, pageKey, shouldHandle, type ClickInfo } from "./route.ts";
+import { hashId, pageKey, shouldHandle, sideOf, type ClickInfo } from "./route.ts";
 
 const here = "https://anchorite-no.github.io/";
 const plain: ClickInfo = { button: 0, meta: false, ctrl: false, shift: false, alt: false, defaultPrevented: false };
@@ -49,4 +49,17 @@ test("缓存的键：同一页不同锚点算一页，index.html 和目录算一
   assert.equal(pageKey(new URL("https://x.io/posts/a/#y")), "/posts/a/");
   assert.equal(pageKey(new URL("https://x.io/posts/a/index.html")), "/posts/a/");
   assert.equal(pageKey(new URL("https://x.io/?p=1")), "/?p=1");
+});
+
+test("换栏目的方向按顶栏的顺序：去右边是 1，回左边是 -1", () => {
+  const order = ["posts", "lab"];
+  assert.equal(sideOf(order, "posts", "lab"), 1);
+  assert.equal(sideOf(order, "lab", "posts"), -1);
+});
+
+test("同一个栏目、认不出的栏目：不横着挪", () => {
+  const order = ["posts", "lab"];
+  assert.equal(sideOf(order, "posts", "posts"), 0);
+  assert.equal(sideOf(order, "posts", "about"), 0);
+  assert.equal(sideOf(order, undefined, "lab"), 0);
 });

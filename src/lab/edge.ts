@@ -9,8 +9,8 @@ import { Spring } from "../motion/spring.ts";
 import { VelocityTracker } from "../motion/velocity.ts";
 import { coalesced, q } from "./dom.ts";
 
-export function initLocked(): void {
-  const tile = q("[data-locked]");
+export function initLocked(root: ParentNode): void {
+  const tile = q("[data-locked]", root);
   const well = tile.parentElement ?? tile;
   const sx = new Spring();
   const sy = new Spring();
@@ -97,8 +97,8 @@ function nativeBounce(): boolean {
   return /Macintosh|iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
-export function initEdge(): void {
-  const pre = q<HTMLPreElement>("[data-edge]");
+export function initEdge(root: ParentNode): void {
+  const pre = q<HTMLPreElement>("[data-edge]", root);
   const inner = q("[data-edge-inner]", pre);
   if (nativeBounce()) return;
 

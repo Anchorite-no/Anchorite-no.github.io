@@ -1,19 +1,19 @@
 ---
-import Base from "../layouts/Base.astro";
+import Site from "../layouts/Site.astro";
 import { GROUPS } from "../lab/params.ts";
 import { DEFAULTS } from "../motion/feel.ts";
 
 const tabs = ["首页", "文章", "笔记", "项目", "关于"];
 ---
 
-<Base title="动效实验室" description="博客的动效手感：按下、掉头、甩出、橡皮筋、跟手。">
-  <div class="lab">
-    <main class="bench">
-      <header class="intro">
-        <a class="home" href="/" data-press>首页</a>
-        <h1>动效实验室</h1>
-        <p>这一页上的东西都能按、拖、甩，也都能在半路打断。手感参数改了立刻生效，调到满意就复制下来，写回代码里。</p>
-      </header>
+<Site title="动效实验室 - Anchorite" description="博客的动效手感：按下、掉头、甩出、橡皮筋、跟手。">
+  {/* 「实验室」已经在顶栏上，下面那条线说明你在这儿：和首页一样，标题只留给读屏和搜索引擎，不再显示一遍。 */}
+  <h1 class="visually-hidden">动效实验室</h1>
+  <div class="lab" data-lab>
+    <div class="bench">
+      <p class="intro">
+        这一页上的东西都能按、拖、甩，也都能在半路打断。手感参数改了立刻生效，这台电脑上整个站都按它来；调到满意就复制下来，写回代码里。
+      </p>
 
       <section class="exp" id="press" aria-labelledby="press-h">
         <h2 id="press-h">按下</h2>
@@ -109,7 +109,7 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
           <span>跟手加速</span>
         </label>
       </section>
-    </main>
+    </div>
 
     <aside class="panel" data-panel aria-labelledby="panel-h">
       <h2 id="panel-h">手感</h2>
@@ -145,69 +145,40 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
       </div>
     </aside>
   </div>
-</Base>
+</Site>
 
 <script>
   import "../lab/main.ts";
 </script>
 
 <style>
+  /*
+   * 实验室就在站点那一条栏里（Site.astro 的 main，最宽 720）：左边和站名对齐，右边和顶栏的最后一项对齐。
+   * 手感面板窄屏时排在所有演示后面。
+   */
   .lab {
     display: grid;
-    grid-template-columns: minmax(0, 680px) 264px;
-    justify-content: center;
-    gap: 72px;
-    padding: 56px 32px 120px;
+    grid-template-columns: 100%;
+    row-gap: 88px;
   }
 
-  @media (max-width: 1080px) {
+  /*
+   * 宽屏：面板挂在栏右边的空白里、吸顶，边调边看演示，不占栏宽（以后文章目录在宽屏上也这样挂在旁边）。
+   * 栏外要放得下：间距 48、面板 240、离屏幕边至少 20，两边各 308，加上栏 720、滚动条约 17，
+   * 屏幕宽 1353 起才放得下，取 1360。
+   */
+  @media (min-width: 1360px) {
     .lab {
-      grid-template-columns: minmax(0, 680px);
-      gap: 56px;
+      grid-template-columns: 100% 240px;
+      column-gap: 48px;
     }
   }
 
-  @media (max-width: 560px) {
-    .lab {
-      padding: 28px 18px 96px;
-    }
-  }
+  /* ---- 开头：和首页的介绍一样 ---- */
 
-  /* ---- 开头 ---- */
-
-  .home {
-    display: inline-block;
-    margin: 0 0 40px -10px;
-    padding: 4px 10px;
-    border-radius: 8px;
-    color: var(--muted);
-    font-size: 0.9375rem;
-    text-decoration: none;
-  }
-
-  @media (hover: hover) {
-    .home:hover {
-      background: var(--hover);
-      color: var(--ink);
-    }
-  }
-
-  .home[data-pressed] {
-    background: var(--hover-strong);
-    color: var(--ink);
-  }
-
-  h1 {
-    margin: 0 0 14px;
-    font-size: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
-    font-weight: 680;
-    line-height: 1.12;
-    letter-spacing: -0.02em;
-  }
-
-  .intro p {
+  .intro {
     margin: 0;
-    max-width: 34em;
+    max-width: 36em;
     color: var(--muted);
   }
 
@@ -215,6 +186,10 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
 
   .exp {
     margin-top: 88px;
+  }
+
+  .intro + .exp {
+    margin-top: 48px;
   }
 
   .exp h2 {
@@ -633,23 +608,20 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
   /* ---- 手感面板 ---- */
 
   .panel {
-    align-self: start;
-    position: sticky;
-    top: 32px;
-    max-height: calc(100vh - 64px);
-    overflow-y: auto;
-    scrollbar-width: thin;
     padding: 22px 20px 20px;
     border-radius: 20px;
     background: var(--object);
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
-  @media (max-width: 1080px) {
+  @media (min-width: 1360px) {
     .panel {
-      position: static;
-      max-height: none;
-      overflow: visible;
+      align-self: start;
+      position: sticky;
+      top: 32px;
+      max-height: calc(100vh - 64px);
+      overflow-y: auto;
+      scrollbar-width: thin;
     }
   }
 

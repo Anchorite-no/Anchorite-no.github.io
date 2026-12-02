@@ -1,42 +1,17 @@
-// 手感面板：拖滑块立刻生效（JS 弹簧下一帧就用新值，CSS 曲线当场重新生成），存在本机，调好了复制出来。
+// 手感面板：拖滑块立刻生效（JS 弹簧下一帧就用新值，CSS 曲线当场重新生成），存在本机、全站都用（src/site/saved-feel.ts），
+// 调好了复制出来。
 
 import { applyFeelCss } from "../motion/css.ts";
 import { DEFAULTS, feel, setFeel, type Feel } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { shake } from "../motion/press.ts";
 import { Spring } from "../motion/spring.ts";
-import { clamp, q, qa } from "./dom.ts";
-import { GROUPS, type Param } from "./params.ts";
+import { store } from "../site/saved-feel.ts";
+import { q, qa } from "./dom.ts";
+import { GROUPS } from "./params.ts";
 
-const KEY = "lab-feel";
-
-/** 本机存储：浏览器禁止存数据时读写都会抛错，这里一律吞掉，存不了就只是不记住。 */
-const store = {
-  get(): string | null {
-    try {
-      return localStorage.getItem(KEY);
-    } catch {
-      return null;
-    }
-  },
-  set(v: string): void {
-    try {
-      localStorage.setItem(KEY, v);
-    } catch {
-      // 存不了就不记住。
-    }
-  },
-  clear(): void {
-    try {
-      localStorage.removeItem(KEY);
-    } catch {
-      // 同上。
-    }
-  },
-};
-
-export function initPanel(): void {
-  const panel = q("[data-panel]");
+export function initPanel(root: ParentNode): void {
+  const panel = q("[data-panel]", root);
   const inputs = qa<HTMLInputElement>("input[data-key]", panel);
   const params = new Map(GROUPS.flatMap((g) => g.params).map((p) => [p.key, p]));
   const exportWrap = q("[data-export-wrap]", panel);
@@ -85,14 +60,7 @@ export function initPanel(): void {
     run(exportTick);
   };
 
-  try {
-    const saved = JSON.parse(store.get() ?? "null") as Partial<Feel> | null;
-    if (saved) setFeel(pick(saved, params));
-  } catch {
-    store.clear();
-  }
   show(feel());
-  applyFeelCss(feel());
 
   for (const input of inputs) {
     input.addEventListener("input", () => {
@@ -169,15 +137,4 @@ async function copyText(text: string): Promise<boolean> {
   ta.remove();
   had?.focus({ preventScroll: true });
   return ok;
-}
-
-/** 只认识的键、只要数字，并且夹在滑块的范围里：本机存的东西可能是旧版本留下的。 */
-function pick(saved: Partial<Feel>, params: Map<keyof Feel, Param>): Partial<Feel> {
-  const out: Partial<Feel> = {};
-  for (const k of Object.keys(DEFAULTS) as (keyof Feel)[]) {
-    const v = saved[k];
-    const p = params.get(k);
-    if (typeof v === "number" && Number.isFinite(v)) out[k] = p ? clamp(v, p.min, p.max) : v;
-  }
-  return out;
 }

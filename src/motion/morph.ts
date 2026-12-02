@@ -34,8 +34,9 @@
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
-import { boost, feel, ROUTE, UNROLL } from "./feel.ts";
+import { boost, feel, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { run } from "./loop.ts";
+import { shiftOf, slideTo } from "./slide.ts";
 import { Spring } from "./spring.ts";
 
 interface Mover {
@@ -693,6 +694,11 @@ export interface SwapOptions {
   coming: string;
   /** 新页面该滚到哪（换好内容的同一帧里滚过去）。拿回来的页面不用它：放回它原来在屏幕上的位置。 */
   scroll: () => number;
+  /**
+   * 要去的那一页在顶栏上在这一页的哪边：1 右边，-1 左边，0 同一个栏目。换栏目时两页没有共同的东西，
+   * 整页按这个方向横着挪（src/motion/slide.ts）；有东西变过去的，方向由那些东西说，不再整页挪。
+   */
+  side?: number;
 }
 
 /**
@@ -700,6 +706,7 @@ export interface SwapOptions {
  * 两页里 data-morph 相同的元素：旧的那个节点挪进新页面占位的地方（属性照新页面的来），从此刻的样子变过去；
  * 它原来的位置留一个看不见的替身，旧页面剩下的内容不会因为少了它而重排。
  * 旧页面原地淡掉；新页面里标了 data-enter 的东西升上来（拿回来的页面从此刻的透明度接着变回来）。
+ * 换栏目（`side`）而且没有东西变过去：两页整页按顶栏的方向一起横着挪一小段，同时淡出、淡入。
  * 返回挪过去的那些元素。
  */
 export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: SwapOptions): HTMLElement[] {
@@ -768,7 +775,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
   }
 
-  // 2. 旧页面整块留在屏幕上原来的地方，原地淡掉。
+  // 2. 旧页面整块留在屏幕上原来的地方，原地淡掉。换栏目时它同时往要去的反方向让开。
+  //    量到的位置带着它此刻横着挪的那一点（还在挪进来的一页又要离开）：放的时候扣掉，挪的那一点照旧由它的弹簧画。
+  const side = moved.length ? 0 : Math.sign(opts.side ?? 0);
   const rect = oldMain.getBoundingClientRect();
   oldMain.replaceWith(newMain);
   back?.layer.remove();
@@ -779,15 +788,23 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   layer.inert = true;
   oldMain.removeAttribute("data-swap");
   oldMain.style.position = "absolute";
-  oldMain.style.left = `${rect.left}px`;
+  oldMain.style.left = `${rect.left - shiftOf(oldMain)}px`;
   oldMain.style.top = `${rect.top}px`;
   oldMain.style.width = `${rect.width}px`;
   oldMain.style.margin = "0";
   layer.append(oldMain);
   document.body.append(layer);
-  const gone: Leaving = { layer, main: oldMain, o: new Spring(1), taken: false };
+  // 它自己的透明度还在变（刚进来、刚拿回来）：交给离开的那一层从此刻接着变，连同速度，不会两处一起管、先亮一下再暗。
+  const own = showing.get(oldMain);
+  showing.delete(oldMain);
+  oldMain.style.removeProperty("opacity");
+  const o = new Spring(own ? own.x : 1);
+  if (own) o.v = own.v;
+  layer.style.opacity = String(Math.max(o.x, 0));
+  const gone: Leaving = { layer, main: oldMain, o, taken: false };
   leavingPages.set(opts.leaving, gone);
   leave(gone, opts.leaving);
+  if (side) slideTo(oldMain, -side * SIDE);
 
   // 3. 量好挪过来的东西最后排在哪、锁住它们所在的块（这样文档已经是最后的高度），再滚到新位置。
   //    拿回来的页面滚到让它留在屏幕上原来的地方。
@@ -856,8 +873,16 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   run(tick);
 
   // 5. 新页面的内容升上来；拿回来的页面从此刻的透明度接着变回来。挪过去的东西（和包着它的）不算。
-  if (back) {
+  //    换栏目：整页一起从那一边挪进来、淡进来（方向只有一个，不再各自从下面升上来）；拿回来的从此刻接着回到原处。
+  if (side && !back) {
+    const fade = new Spring(0);
+    fade.launch(1, ROUTE.leave * boost());
+    newMain.style.opacity = "0";
+    appear(newMain, fade);
+    slideTo(newMain, 0, side * SIDE);
+  } else if (back) {
     appear(newMain, back.o);
+    slideTo(newMain, 0, shiftOf(newMain));
   } else {
     for (const el of newMain.querySelectorAll<HTMLElement>("[data-enter]")) {
       if (moved.some((m) => el === m || el.contains(m))) continue;
@@ -887,12 +912,18 @@ function leave(gone: Leaving, key: string): void {
   });
 }
 
-/** 拿回来的一页：透明度从此刻（连同速度）接着变回 1。 */
+/** 每一页自己的透明度此刻由谁管（appear 的那根弹簧）：换了人，原来那个下一帧就退出，不会两个一起写。 */
+const showing = new WeakMap<HTMLElement, Spring>();
+
+/** 拿回来的一页（或者换栏目整页进来的一页）：透明度从此刻（连同速度）接着变到 1。 */
 function appear(main: HTMLElement, o: Spring): void {
+  showing.set(main, o);
   run((dt) => {
+    if (showing.get(main) !== o) return false;
     o.step(1, ROUTE.leave * boost(), dt, { aim: 0 });
     if (o.settled(1, 0.002)) {
       main.style.removeProperty("opacity");
+      showing.delete(main);
       return false;
     }
     main.style.opacity = String(Math.min(Math.max(o.x, 0), 1));

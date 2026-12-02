@@ -16,8 +16,8 @@ const PAD = 12;
 /** CSS 那一档：常见的 ease-out，时长和 3 Hz 的弹簧走到停差不多。 */
 const CSS_TRANSITION = "translate 520ms cubic-bezier(0.2, 0.8, 0.2, 1)";
 
-export function initRetarget(): void {
-  const root = q("#retarget");
+export function initRetarget(lab: ParentNode): void {
+  const root = q("#retarget", lab);
   const track = q("[data-track]", root);
   const puck = q("[data-puck]", root);
   const mark = q("[data-mark]", root);
