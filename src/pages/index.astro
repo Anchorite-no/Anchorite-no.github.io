@@ -30,8 +30,8 @@ const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: 
                   {titleSegments(p.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
                 </span>
                 <time datetime={ymd(p.date)} data-enter>
-                  {/* 月日在这一行标题的右边，文章页里在标题上面：换页时绕过标题的右上角走，拐角的横坐标取这里。 */}
-                  <span data-morph={dateMorph(p.id)} data-corner="x" data-lag data-whole="date">{monthDay(p.date)}</span>
+                  {/* 月日换页时走直线，直接往上去和年份合上：动作很快，绕开标题反而多走一大段弯路，和年份不像一起的。 */}
+                  <span data-morph={dateMorph(p.id)} data-lag data-whole="date">{monthDay(p.date)}</span>
                 </time>
               </a>
             </li>

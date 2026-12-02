@@ -24,14 +24,13 @@ const { Content } = await render(post);
   <article class="post">
     {/*
       日期在标题上面：列表里年份（分组标题）在这一行标题的上面，换页时两者一起往上走，次序不翻、不互相穿过。
-      月日在列表里是在标题右边，到这里换到了上面：它绕过标题的右上角走，拐角的纵坐标取这里（data-corner）。
+      月日从列表那一行右边走直线上来，和年份合上（不绕开标题：动作很快，绕路只会多走一大段，和年份不像一起的）。
       年份和月日是一串日期（data-whole）：看着要同时到，路短的年份实际晚一点到。
     */}
     <p class="post-meta">
       <time datetime={ymd(post.data.date)}>
         <span data-morph={yearMorph(post.data.date.getUTCFullYear())} data-whole="date">{post.data.date.getUTCFullYear()} 年</span>{" "}<span
           data-morph={dateMorph(post.id)}
-          data-corner="y"
           data-whole="date">{monthDay(post.data.date)}</span
         >
       </time>
