@@ -735,6 +735,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const oldX = scrollX;
   const oldY = scrollY;
 
+  // 上一程跟着同伴走的（还在要离开的这一页上，比如飞到一半又点了别处）：同伴马上要换目标、换一套偏移，它不再跟；
+  // 停在此刻画出来的地方（偏移留着），跟着这一页一起淡掉，不跳。
+  for (const el of [...riders.keys()]) if (oldMain.contains(el)) riders.delete(el);
+
   // 0. 要去的那一页还在淡出：拿回来。
   const back = leavingPages.get(opts.coming);
   let backTop = 0;

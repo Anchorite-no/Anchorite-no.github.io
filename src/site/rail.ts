@@ -61,6 +61,12 @@ function init(): void {
     rail.style.setProperty("--room", `${Math.max(room, 0)}px`);
     rail.toggleAttribute("data-tight", room < RAIL.fit);
     rail.setAttribute("data-placed", "");
+    // 跳到一半正文变高了（上面的图片、公式晚到，浏览器为了不让字跳会自己挪一下滚动）：按新的落点接着跳，
+    // 不当成用户接管了。
+    if (jump) {
+      window.scrollTo({ top: scrollAt(jump.r.x, stops, max), behavior: "instant" });
+      jump.set = scrollY;
+    }
     mark();
   };
   place();
