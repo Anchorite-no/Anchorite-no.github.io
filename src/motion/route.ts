@@ -298,11 +298,12 @@ export function initRouter(): void {
     const url = new URL(location.href);
     const target = positions.get(entry) ?? s.scroll;
     if (pageKey(url) === shown) {
-      // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。跳过去是平滑滚过去的（jumpTo），
-      // 回来也平滑滚回来：来去同路，看得见回到了哪。
+      // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。怎么滚过去的就怎么滚回来（来去同路）：
+      // 这一页有自己的滚法（setScroller）就交给它，没有就用浏览器的平滑滚动。
       cancelWaiting();
-      if (typeof target === "number") window.scrollTo({ top: target, behavior: "smooth" });
-      else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
+      if (typeof target === "number") {
+        if (!scroller?.(target)) window.scrollTo({ top: target, behavior: "smooth" });
+      } else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
       return;
     }
     void go(url, { push: false, scroll: target ?? 0 });
@@ -429,16 +430,24 @@ export function anchorTop(el: Element): number {
 }
 
 /**
- * 同一页里跳到锚点（比如文章侧边轴上的一横）：和浏览器跳锚点一样记一条历史，前进后退能回到跳之前的地方；
- * 滚过去用浏览器自己的平滑滚动，看得见从哪滚到哪，用户随时能自己滚动接管。`top` 是要滚到的位置。
+ * 同一页里跳到锚点（比如文章侧边轴上的一横）：和浏览器跳锚点一样记一条历史，前进后退能回到跳之前的地方。
+ * 这里只记历史，滚过去由调用的人自己画（轴上亮的那一横按行走弹簧，页面跟着它滚）。`top` 是要滚到的位置。
  * 历史的键和滚动位置照这里的规矩记（不然跳之后的滚动会记到跳之前那一条上，后退就回不到原处）。
  */
-export function jumpTo(id: string, top: number): void {
+export function pushJump(id: string, top: number): void {
   cancelWaiting();
   positions.set(entry, scrollY);
   history.replaceState({ ...state(), scroll: scrollY }, "");
   entry = newKey();
   positions.set(entry, top);
   history.pushState({ key: entry, scroll: top } satisfies State, "", `#${encodeURIComponent(id)}`);
-  window.scrollTo({ top, behavior: "smooth" });
+}
+
+/**
+ * 同一页里前进后退要滚到 `top` 时谁来滚：这一页有自己的滚法（文章侧边的轴：和点过去时同一条路滚回来）就交给它，
+ * 它接下了返回 true；没有就用浏览器自己的平滑滚动。
+ */
+let scroller: ((top: number) => boolean) | null = null;
+export function setScroller(fn: ((top: number) => boolean) | null): void {
+  scroller = fn;
 }

@@ -175,6 +175,7 @@
 .rail {
   --tick: 20px;
   --tick-small: 12px;
+  --here-more: 1px;
   --step: clamp(22px, calc((100vh - var(--head) - 64px) / var(--n, 1)), 28px);
   position: absolute;
   top: 0;
@@ -221,7 +222,7 @@
 
 .rail .tick {
   flex: none;
-  width: calc(var(--base) + var(--grow, 0) * var(--rail-grow, 10px));
+  width: calc(var(--base) + var(--grow, 0) * var(--rail-grow, 9px));
   height: 2px;
   border-radius: 1px;
   background: var(--muted);
@@ -232,7 +233,7 @@
 .rail .label {
   position: absolute;
   top: 50%;
-  right: calc(8px + var(--base) + var(--grow, 0) * var(--rail-grow, 10px) + 6px);
+  right: calc(8px + var(--base) + var(--grow, 0) * var(--rail-grow, 9px) + 6px);
   overflow: hidden;
   max-width: var(--room, 14em);
   padding: 1px 6px;
@@ -262,8 +263,8 @@
 }
 
 /*
- * 读到哪了：墨色、4 粗，长度和大标题那一横被手靠近、鼓满时一样长（同一组变量，改一处两处一起变）。
- * 第 i 行的正中是 (i + 0.5) 行高。
+ * 读到哪了：墨色、4 粗，比大标题那一横被手靠近、鼓满时（2 粗）长 --here-more：线越粗看着越短，一样长的话细的
+ * 看着反而更长；粗的多出一点，两条看着才差不多长、细的略短（同一组变量，改一处跟着变）。第 i 行的正中是 (i + 0.5) 行高。
  */
 .rail .here {
   display: none;
@@ -274,7 +275,7 @@
   position: absolute;
   top: calc(var(--at, 0) * var(--step));
   right: 8px;
-  width: calc(var(--tick) + var(--rail-grow, 10px));
+  width: calc(var(--tick) + var(--rail-grow, 9px) + var(--here-more));
   height: 4px;
   border-radius: 2px;
   background: var(--ink);
