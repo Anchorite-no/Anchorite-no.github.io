@@ -461,18 +461,7 @@ function measureTargets(ms: Mover[]): void {
   }
 }
 
-/**
- * 跟着走的：一个整体（data-whole）里没配上对的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的），
- * 每一帧跟着变过去的同伴挪一样的偏移，一边淡入，一起到。不然一串日期一半飞过来、一半原地出现。
- */
-const riders = new Map<HTMLElement, Mover>();
-
-function unride(el: HTMLElement): void {
-  for (const p of ["position", "left", "top"]) el.style.removeProperty(p);
-  riders.delete(el);
-}
-
-/** 按弹簧此刻的状态画：先写字号，再一起量排在哪，最后写偏移（跟着走的照抄同伴的偏移）。一帧只触发一次排版。 */
+/** 按弹簧此刻的状态画：先写字号，再一起量排在哪，最后写偏移。一帧只触发一次排版。 */
 function paint(ms: Mover[]): void {
   for (const m of ms) {
     m.el.style.position = "relative";
@@ -485,21 +474,11 @@ function paint(ms: Mover[]): void {
     m.el.style.left = `${m.ox.toFixed(2)}px`;
     m.el.style.top = `${m.oy.toFixed(2)}px`;
   });
-  for (const [el, m] of riders) {
-    if (!el.isConnected) {
-      riders.delete(el);
-      continue;
-    }
-    el.style.position = "relative";
-    el.style.left = `${m.ox.toFixed(2)}px`;
-    el.style.top = `${m.oy.toFixed(2)}px`;
-  }
 }
 
-/** 一段落定（或者被丢掉）：拿掉它的样式，跟着它走的也落定；它所在的那一块没有别的段还在动，就解锁。 */
+/** 一段落定（或者被丢掉）：拿掉它的样式；它所在的那一块没有别的段还在动，就解锁。 */
 function release(m: Mover): void {
   for (const p of ["position", "font-size", "left", "top"]) m.el.style.removeProperty(p);
-  for (const [el, p] of riders) if (p === m) unride(el);
   const box = m.box;
   if (box && ![...movers.values()].some((o) => o !== m && o.box === box)) unlock(box);
 }
@@ -511,7 +490,6 @@ const tick = (dt: number): boolean => {
   for (const [key, m] of movers) {
     if (!m.el.isConnected) {
       movers.delete(key);
-      for (const [el, p] of riders) if (p === m) unride(el);
       continue;
     }
     // 这一程慢半拍的（要去的那一页给它标了 data-lag）：同一个频率，瞄准点跟得慢一点。
@@ -735,10 +713,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const oldX = scrollX;
   const oldY = scrollY;
 
-  // 上一程跟着同伴走的（还在要离开的这一页上，比如飞到一半又点了别处）：同伴马上要换目标、换一套偏移，它不再跟；
-  // 停在此刻画出来的地方（偏移留着），跟着这一页一起淡掉，不跳。
-  for (const el of [...riders.keys()]) if (oldMain.contains(el)) riders.delete(el);
-
   // 0. 要去的那一页还在淡出：拿回来。
   const back = leavingPages.get(opts.coming);
   let backTop = 0;
@@ -795,11 +769,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
     slot.replaceWith(el);
     moved.push(el);
-  }
-  // 一个整体里没配上对的那部分：跟着变过去的同伴走（见 riders）。
-  for (const slot of lone) {
-    const partner = slot.dataset.whole ? moving.find((g) => g.mover.whole === slot.dataset.whole)?.mover : undefined;
-    if (partner) riders.set(slot, partner);
   }
   // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了），
   // 卷开的原因不在屏幕上，正文就和标题一起升上来。
@@ -866,6 +835,37 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
   }
   measureTargets(list);
+  // 一个整体里没配上对、这一页新有的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的）：也当一个飞的东西，
+  // 起点按同伴此刻离它目标的位移倒推（在同伴旁边它该在的地方），连同速度，和同伴一个整体一起到，一边淡入（第 5 步）。
+  // 这样一串日期不会一半飞过来、一半原地出现；之后被打断、掉头、拿回来，都和别的飞的东西一样处理。
+  // 拿回来的页面不这样：那一页上的它一直在原处看得见，不能挪开。
+  if (!back) {
+    const fresh: { mover: Mover; resting: boolean; mate: Mover }[] = [];
+    for (const slot of lone) {
+      const w = slot.dataset.whole;
+      const mate = w ? moving.find((g) => g.mover.whole === w) : undefined;
+      if (!mate) continue;
+      partsOf(slot).forEach((part, i) => {
+        const got = capture(part, `${slot.dataset.morph ?? ""}\u0000${i}`);
+        got.mover.corner = null;
+        got.mover.lag = slot.dataset.lag !== undefined;
+        got.mover.whole = w;
+        fresh.push({ mover: got.mover, resting: mate.resting, mate: mate.mover });
+      });
+    }
+    if (fresh.length) {
+      measureTargets(fresh.map((g) => g.mover));
+      for (const { mover: m, mate } of fresh) {
+        m.x.hold(m.lx + (mate.x.x - mate.lx));
+        m.y.hold(m.ly + (mate.y.x - mate.ly));
+        m.x.v = mate.x.v;
+        m.y.v = mate.y.v;
+        m.s.hold(m.ls);
+      }
+      moving.push(...fresh.map(({ mover, resting }) => ({ mover, resting })));
+      list.push(...fresh.map((g) => g.mover));
+    }
+  }
   const f = feel();
   const fr = f.move * boost();
   // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻。整个整体都从静止起步时两刻都对齐（matchPart）；
