@@ -802,34 +802,35 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     ms.push(got);
     wholes.set(got.mover.whole, ms);
   }
-  const tuned = new Map<Mover, [number, number]>();
+  // 先定每一段这一程怎么走（路线）：正在飞的保留原来的频率和瞄准点，从静止起步的先按平常的，下面再按整体调。
+  for (const { mover, resting } of moving) {
+    // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
+    // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
+    const was = mover.pace;
+    if (resting) [mover.pace, mover.aimK] = [1, 1];
+    route(mover, resting, fr * mover.pace, fr * was, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
+  }
+  // 再按整体调从静止起步的那几部分（路线定了，路长按真的路算：走曲线的按路长，走直线的按直线距离）。
+  const left = (m: Mover): number => (m.path ? (1 - m.path.p.x) * m.path.len : Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
   for (const ms of wholes.values()) {
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
     const aim = (ms[0].mover.lag ? f.aim + ROUTE.lag : f.aim) / boost();
     const flying = ms.filter((g) => !g.resting);
     if (flying.length) {
       const stop = Math.max(...flying.map(({ mover: m }) => stopOf(m, fr * m.pace, aim * m.aimK, ROUTE.still)));
+      // 正在飞的其实已经停了（剩下不到一帧），没有可迁就的：按平常走。
+      if (stop < 1 / 120) continue;
       for (const { mover: m, resting } of ms) {
-        if (!resting) continue;
-        tuned.set(m, [paceTo(Math.hypot(m.lx - m.x.x, m.ly - m.y.x), stop, ROUTE.still, fr, aim, 2), 1]);
+        if (resting) m.pace = paceTo(left(m), stop, ROUTE.still, fr, aim, ROUTE.hurry);
       }
       continue;
     }
-    const far = ms.map(({ mover: m }) => Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
+    const far = ms.map(({ mover: m }) => left(m));
     const most = Math.max(...far);
     ms.forEach(({ mover: m }, i) => {
       const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
-      tuned.set(m, [k, aim > 0 ? tau / aim : 1]);
+      [m.pace, m.aimK] = [k, aim > 0 ? tau / aim : 1];
     });
-  }
-  for (const { mover, resting } of moving) {
-    // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
-    // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
-    const was = mover.pace;
-    const t = tuned.get(mover);
-    if (t) [mover.pace, mover.aimK] = t;
-    else if (resting) [mover.pace, mover.aimK] = [1, 1];
-    route(mover, resting, fr * mover.pace, fr * was, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
   }
   paint(list);
   run(tick);

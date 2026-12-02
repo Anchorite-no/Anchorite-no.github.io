@@ -74,8 +74,10 @@ export const HOVER = { speedTau: 0.05, speedDecay: 0.1, paceTau: 0.05 };
  * still：动了不到、剩下不到这么多像素，眼睛就当它没动、已经到了。一个整体（data-whole）的各部分按这个对齐
  * 「看着动起来」和「看着停住」的那一刻：路短的那部分起步干脆一点、实际晚一点到（就像三色旗看着等分，实际并不等分）。
  * sharp：起步要干脆的那部分，瞄准点的时间常数最低压到这么多秒；再低，半路被打断时加速度几乎是跳的。
+ * hurry：整体里一部分正在飞、一部分从静止起步时，从静止起步的那部分为了和正在飞的同时停住，最多快到平时的几倍。
+ * 宁可晚一点到，也不要快得和全站别处的手感不一样。
  */
-export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1, sharp: 0.01 };
+export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1, sharp: 0.01, hurry: 1.3 };
 
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
