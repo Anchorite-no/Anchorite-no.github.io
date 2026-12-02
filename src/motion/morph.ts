@@ -563,14 +563,13 @@ function goStraight(m: Mover, a: Pt, w: number): void {
 
 /**
  * 给一段定这一程怎么走（目标 lx、ly 已经量好）。`from`、`to` 是两页声明的拐角（data-corner），没有就走直线。
- * - 正在一条路上、这一程要回到这条路的起点（半路掉头）：同一条路倒着走，进度镜像过去，位置、速度、瞄准点都接得上，
- *   就是先减速、停住、再沿原路回去。半路排版变过也一样：切过的路走过的那段还留着。掉头按页面认：路的起点就在
+ * - 正在一条路上、这一程要回到这条路的起点（半路掉头）：同一条路倒着走，进度镜像过去，位置和速度接得上，
+ *   瞄准点从此刻出发，就是先减速、停住、再沿原路回去。半路排版变过也一样：切过的路走过的那段还留着。掉头按页面认：路的起点就在
  *   要去的那一页（`there`）上，不按坐标认；那一页重新排过版、原来的起点挪了，差的那点交给 shiftEnd 挪过去。
  *   起点在半空的路（飞到一半另起的）不算，走下面「从此刻起新路」。
  * - 否则从此刻画出来的地方起一条新路。从静止起步的，路就是绕拐角的那条，进度也从静止起步：慢慢起步、中间快、
  *   到了减速（和直线走的那些同一根弹簧、同一个手感）；正在动、而且大体朝着新终点的，路的开头顺着此刻的速度，
- *   后半段照旧朝拐角，进度的速度和瞄准点按此刻的速率和沿路的加速度取：位置、速度和沿路的快慢变化接得上，
- *   新路开头的弯度由控制点定，和此刻的弯度不一定一样。
+ *   后半段照旧朝拐角，进度的速度按此刻的速率取，位置和速度接得上，瞄准点从此刻出发。
  * - 正在动、却背着新终点在走（飞到一半去了别处）：沿曲线走就得原速急转一个发夹弯，不像有质量的东西；
  *   交给直线的弹簧，先减速、停住、再折回去。
  */
@@ -578,6 +577,12 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
   const w = 2 * Math.PI * fr;
   const b: Pt = [m.lx, m.ly];
   const old = m.path;
+  if (!resting) {
+    // 半路被接手：位置和速度接着，瞄准点从此刻的位置重新出发（见文件开头「半路被接手」）。字号也一样。
+    m.x.release(m.x.v);
+    m.y.release(m.y.v);
+    m.s.release(m.s.v);
+  }
   if (old && old.home === there) {
     const home = startOf(old);
     const p = new Spring(1 - old.p.x);
@@ -592,12 +597,6 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
   }
   const a: Pt = [m.x.x, m.y.x];
   const c = corner(a, b, from, to);
-  if (!resting) {
-    // 半路被接手：位置和速度接着，瞄准点从此刻的位置重新出发（见文件开头「半路被接手」）。
-    m.x.release(m.x.v);
-    m.y.release(m.y.v);
-    m.s.release(m.s.v);
-  }
   if (!c) {
     m.path = null;
     return;
@@ -812,9 +811,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   measureTargets(list);
   const f = feel();
   const fr = f.move * boost();
-  // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻（matchPart）。整个整体都从静止起步时两刻都对齐；
-  // 有的部分正在飞（比如年份正在回列表，又点开了同一年的另一篇，新的月日从静止起步）：正在飞的保留原来的频率和
-  // 瞄准点（速度连续），从静止起步的去迁就它，按它还要多久「剩下不到 1 像素」求自己的频率；起步不用对齐，正在飞的已经在动了。
+  // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻。整个整体都从静止起步时两刻都对齐（matchPart）；
+  // 有部分半路被接手（掉头，或者年份正在回列表又点开了同一年的另一篇）：各部分按平常的手感从此刻往下推，
+  // 最晚停住的那一刻当共同时刻，别的放慢去等它，谁都不加速；起步不用对齐，正在飞的已经在动了。
   const wholes = new Map<string, { mover: Mover; resting: boolean }[]>();
   for (const got of moving) {
     if (!got.mover.whole) continue;
@@ -822,7 +821,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     ms.push(got);
     wholes.set(got.mover.whole, ms);
   }
-  // 先定每一段这一程怎么走（路线）：正在飞的保留原来的频率和瞄准点，从静止起步的先按平常的，下面再按整体调。
+  // 先定每一段这一程怎么走（路线）：从静止起步的先按平常的手感，半路被接手的在 route 里松手，下面再按整体调。
   for (const { mover, resting } of moving) {
     // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
     // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
