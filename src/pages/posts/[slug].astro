@@ -38,8 +38,11 @@ const marks = headings.filter((h) => h.depth === 2 || h.depth === 3);
       </time>
       {post.data.draft && <span class="draft" data-enter>草稿，不会发布</span>}
     </p>
-    {/* data-lag：打开文章时，年份和月日一起先在上面拼好，标题慢半拍再上来：看得出日期是一个整体，标题是另一个。 */}
-    <h1 class="post-title">
+    {/*
+      data-lag：打开文章时，年份和月日一起先在上面拼好，标题慢半拍再上来：看得出日期是一个整体，标题是另一个。
+      data-unroll-from：正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）；不然正文和标题一起升上来。
+    */}
+    <h1 class="post-title" data-unroll-from>
       <span data-morph={titleMorph(post.id)} data-lag>
         {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
       </span>

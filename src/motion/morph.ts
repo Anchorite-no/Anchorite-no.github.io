@@ -461,7 +461,18 @@ function measureTargets(ms: Mover[]): void {
   }
 }
 
-/** 按弹簧此刻的状态画：先写字号，再一起量排在哪，最后写偏移。一帧只触发一次排版。 */
+/**
+ * 跟着走的：一个整体（data-whole）里没配上对的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的），
+ * 每一帧跟着变过去的同伴挪一样的偏移，一边淡入，一起到。不然一串日期一半飞过来、一半原地出现。
+ */
+const riders = new Map<HTMLElement, Mover>();
+
+function unride(el: HTMLElement): void {
+  for (const p of ["position", "left", "top"]) el.style.removeProperty(p);
+  riders.delete(el);
+}
+
+/** 按弹簧此刻的状态画：先写字号，再一起量排在哪，最后写偏移（跟着走的照抄同伴的偏移）。一帧只触发一次排版。 */
 function paint(ms: Mover[]): void {
   for (const m of ms) {
     m.el.style.position = "relative";
@@ -474,11 +485,21 @@ function paint(ms: Mover[]): void {
     m.el.style.left = `${m.ox.toFixed(2)}px`;
     m.el.style.top = `${m.oy.toFixed(2)}px`;
   });
+  for (const [el, m] of riders) {
+    if (!el.isConnected) {
+      riders.delete(el);
+      continue;
+    }
+    el.style.position = "relative";
+    el.style.left = `${m.ox.toFixed(2)}px`;
+    el.style.top = `${m.oy.toFixed(2)}px`;
+  }
 }
 
-/** 一段落定（或者被丢掉）：拿掉它的样式；它所在的那一块没有别的段还在动，就解锁。 */
+/** 一段落定（或者被丢掉）：拿掉它的样式，跟着它走的也落定；它所在的那一块没有别的段还在动，就解锁。 */
 function release(m: Mover): void {
   for (const p of ["position", "font-size", "left", "top"]) m.el.style.removeProperty(p);
+  for (const [el, p] of riders) if (p === m) unride(el);
   const box = m.box;
   if (box && ![...movers.values()].some((o) => o !== m && o.box === box)) unlock(box);
 }
@@ -490,6 +511,7 @@ const tick = (dt: number): boolean => {
   for (const [key, m] of movers) {
     if (!m.el.isConnected) {
       movers.delete(key);
+      for (const [el, p] of riders) if (p === m) unride(el);
       continue;
     }
     // 这一程慢半拍的（要去的那一页给它标了 data-lag）：同一个频率，瞄准点跟得慢一点。
@@ -770,6 +792,15 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     slot.replaceWith(el);
     moved.push(el);
   }
+  // 一个整体里没配上对的那部分：跟着变过去的同伴走（见 riders）。
+  for (const slot of lone) {
+    const partner = slot.dataset.whole ? moving.find((g) => g.mover.whole === slot.dataset.whole)?.mover : undefined;
+    if (partner) riders.set(slot, partner);
+  }
+  // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了），
+  // 卷开的原因不在屏幕上，正文就和标题一起升上来。
+  const titled =
+    moved.some((m) => newMain.contains(m) && m.closest("[data-unroll-from]")) || !!oldMain.querySelector("[data-unroll-from] [data-ghost]");
   // 拿回来的页面里没被换掉的替身（它的真身不在这一页）：让它重新看得见，不能有标题一直隐着。
   for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) {
     g.style.removeProperty("visibility");
@@ -896,7 +927,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     // 乘了两次，同一行里慢一截。平时就看不见的（窄屏上淡着的轴）不动：一动反而闪出来一下。
     const holds = (el: HTMLElement) => moved.some((m) => el === m || el.contains(m));
     const picked = new Set<HTMLElement>();
-    const sel = moved.length ? "[data-enter]" : "[data-enter], [data-unroll]";
+    const sel = titled ? "[data-enter]" : "[data-enter], [data-unroll]";
     for (const el of [...newMain.querySelectorAll<HTMLElement>(sel), ...lone]) {
       if (!el.isConnected || holds(el)) continue;
       let box = el;
@@ -911,9 +942,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       enter(el);
     }
   }
-  // 卷开：有东西变过去（标题从那一行飞来、飞回）时，正文跟着标题从它底下卷开，回去时卷回去。
+  // 卷开：标题变过去（从那一行飞来、飞回）时，正文跟着标题从它底下卷开，回去时卷回去。
   // 去文章页：标题慢半拍，卷开也跟着慢半拍（同一个手感，进度和标题一样）；回列表：标题先走，正文跟着先卷回去。
-  if (moved.length) {
+  if (titled) {
     roll(oldMain, 0, false);
     roll(newMain, 1, true);
   }
