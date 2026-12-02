@@ -757,6 +757,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     const whole = slot.dataset.whole;
     partsOf(el).forEach((part, i) => {
       const got = capture(part, `${id}\u0000${i}`);
+      // 配上了对、作为同一个东西挪进新页面：从这一刻起它就是那一页上的它，不再是跟着同伴出现的那部分。
+      companions.delete(got.mover);
       got.mover.corner = bend;
       got.mover.lag = lag;
       got.mover.whole = whole;
