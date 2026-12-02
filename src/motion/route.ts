@@ -298,10 +298,11 @@ export function initRouter(): void {
     const url = new URL(location.href);
     const target = positions.get(entry) ?? s.scroll;
     if (pageKey(url) === shown) {
-      // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。
+      // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。跳过去是平滑滚过去的（jumpTo），
+      // 回来也平滑滚回来：来去同路，看得见回到了哪。
       cancelWaiting();
-      if (typeof target === "number") window.scrollTo(0, target);
-      else document.getElementById(hashId(url.hash))?.scrollIntoView();
+      if (typeof target === "number") window.scrollTo({ top: target, behavior: "smooth" });
+      else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
       return;
     }
     void go(url, { push: false, scroll: target ?? 0 });
