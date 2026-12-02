@@ -1,21 +1,23 @@
 ---
 import Site from "../layouts/Site.astro";
 import { byYear, monthDay, ymd } from "../lib/date.ts";
-import { dateMorph, getPosts, postUrl, titleMorph } from "../lib/posts.ts";
+import { dateMorph, getPosts, postUrl, titleMorph, yearMorph } from "../lib/posts.ts";
 import { titleSegments } from "../lib/segments.ts";
 
 const posts = await getPosts();
 const groups = byYear(posts.map((p) => ({ id: p.id, title: p.data.title, draft: p.data.draft, date: p.data.date })));
 ---
 
-<Site title="anchorite-no" description="关于界面、动效和计算机的笔记。">
+<Site title="Anchorite" description="关于界面、动效和计算机的笔记。">
   <h1 class="visually-hidden">文章</h1>
   <p class="intro" data-enter>关于界面、动效和计算机的笔记。</p>
   {groups.length === 0 && <p class="empty" data-enter>还没有文章。</p>}
   {
     groups.map(([year, list]) => (
       <section class="year" aria-label={`${year} 年`}>
-        <h2 data-enter>{year}</h2>
+        <h2 data-enter>
+          <span data-morph={yearMorph(year)}>{year} 年</span>
+        </h2>
         <ol>
           {list.map((p) => (
             <li>

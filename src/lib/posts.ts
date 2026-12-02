@@ -21,3 +21,8 @@ export function titleMorph(id: string): string {
 export function dateMorph(id: string): string {
   return `date:${id}`;
 }
+
+/** 年份：列表里那一组的年份标题「2026 年」，就是文章页日期里的「2026 年」。 */
+export function yearMorph(year: number): string {
+  return `year:${year}`;
+}
