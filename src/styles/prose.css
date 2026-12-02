@@ -252,13 +252,13 @@
     translate var(--ms-settle) var(--ease-settle);
 }
 
-.rail [data-rail-tick]:is(:hover, :focus-visible) .label {
+.rail [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
   opacity: 1;
   translate: 0 -50%;
   pointer-events: auto;
 }
 
-.rail [data-rail-tick]:is(:hover, :focus-visible) .tick {
+.rail [data-rail-tick]:is(:hover, :focus-visible, :active) .tick {
   background: var(--ink);
 }
 
@@ -295,12 +295,13 @@
   box-shadow: 0 0 0 1px var(--line);
 }
 
-.rail[data-tight] [data-rail-tick]:is(:hover, :focus-visible) .label {
+.rail[data-tight] [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
   translate: 0 -50%;
 }
 
 /*
- * 窄屏：贴在屏幕左边那条 20 像素的边里（正文的左边），吸在屏幕四分之一高处，平常淡着，滚动时出来，停下一会儿淡掉。
+ * 窄屏：贴在屏幕左边那条 20 像素的边里（正文的左边），吸在屏幕四分之一高处，平常淡着，滚动时、手指按在上面时、
+ * 键盘走进来时出来，停下一会儿淡掉；淡掉的半路还点得到（data-lit），淡完了才点不到，看得见就点得到。
  * 只点不拖（左边缘是系统返回手势的地方），不长字、不鼓（手指没有悬停）。
  */
 @media (max-width: 760px) {
@@ -318,8 +319,12 @@
     transition: opacity var(--ms-calm) var(--ease-calm);
   }
 
-  .rail[data-awake] .rail-inner {
+  .rail[data-awake] .rail-inner,
+  .rail:focus-within .rail-inner {
     opacity: 1;
+  }
+
+  .rail:is([data-awake], [data-lit], :focus-within) .rail-inner {
     pointer-events: auto;
   }
 

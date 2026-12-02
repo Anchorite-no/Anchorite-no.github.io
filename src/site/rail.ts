@@ -58,18 +58,33 @@ function init(): void {
   watch.observe(prose);
   addEventListener("resize", place, on);
 
-  // 滚动：亮的那一横跟着走；窄屏上醒过来，停下一会儿再淡掉（淡入淡出是 CSS）。
+  // 滚动：亮的那一横跟着走；窄屏上醒过来，停下一会儿再淡掉（淡入淡出是 CSS）。手指按在轴上也算醒着。
+  // 看得见就点得到：淡掉的半路还点得到（data-lit），淡完了才点不到。
   let sleep = 0;
+  const dim = (): boolean => {
+    if (rail.hasAttribute("data-awake")) return false;
+    if (parseFloat(getComputedStyle(inner).opacity) > 0.02) return true;
+    rail.removeAttribute("data-lit");
+    return false;
+  };
+  const wake = () => {
+    rail.setAttribute("data-awake", "");
+    rail.setAttribute("data-lit", "");
+    clearTimeout(sleep);
+    sleep = window.setTimeout(() => {
+      rail.removeAttribute("data-awake");
+      run(dim);
+    }, RAIL.idle * 1000);
+  };
   addEventListener(
     "scroll",
     () => {
       mark();
-      rail.setAttribute("data-awake", "");
-      clearTimeout(sleep);
-      sleep = window.setTimeout(() => rail.removeAttribute("data-awake"), RAIL.idle * 1000);
+      wake();
     },
     on,
   );
+  rail.addEventListener("pointerdown", wake, on);
 
   // 手靠近：附近几横鼓起来，照手的高度一比一地算；靠没靠近是一根弹簧。出字只看手在不在那一行上（CSS 的 :hover）。
   const close = new Spring(0);
@@ -124,37 +139,44 @@ function init(): void {
       if (!head) return;
       e.preventDefault();
       jumpTo(id, targetOf(head));
-      arrive(head, ac.signal);
+      arriving = { head, still: 0, waited: 0, last: scrollY };
+      run(arrive);
     },
     { signal: ac.signal },
   );
+  // 用户自己接管了滚动（滚轮、手指、键盘、按下）：不再是往那个小标题去，到时候也不亮。
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(type, () => (arriving = null), on);
 
   stop = () => {
     ac.abort();
     watch.disconnect();
     clearTimeout(sleep);
+    arriving = null;
   };
 }
 
-/** 滚动停下了（连着几帧不动），那个小标题亮一下，过一会儿退掉（颜色的变化是 CSS）。 */
-function arrive(head: HTMLElement, signal: AbortSignal): void {
-  let last = scrollY;
-  let still = 0;
-  let frames = 0;
-  const check = () => {
-    if (signal.aborted) return;
-    frames++;
-    still = Math.abs(scrollY - last) < 0.5 ? still + 1 : 0;
-    last = scrollY;
-    if (still < 3 && frames < 180) {
-      requestAnimationFrame(check);
-      return;
-    }
+/** 跳过去以后在等它停下的那一个小标题。同时只等一个：点了新的一行，旧的就不等了。 */
+let arriving: { head: HTMLElement; still: number; waited: number; last: number } | null = null;
+
+/**
+ * 滚动停下了（连着 RAIL.still 帧不动），而且确实停在那个小标题的落点上，它亮一下，过一会儿退掉（颜色的变化是 CSS）。
+ * 停的地方不对（被别的滚动带走了），或者等了 RAIL.wait 秒还在动，就不亮。
+ */
+const arrive = (dt: number): boolean => {
+  const a = arriving;
+  if (!a) return false;
+  a.waited += dt;
+  a.still = Math.abs(scrollY - a.last) < 0.5 ? a.still + 1 : 0;
+  a.last = scrollY;
+  if (a.still < RAIL.still) return a.waited < RAIL.wait;
+  arriving = null;
+  const head = a.head;
+  if (head.isConnected && Math.abs(scrollY - targetOf(head)) <= 1) {
     head.setAttribute("data-arrived", "");
     setTimeout(() => head.removeAttribute("data-arrived"), RAIL.hold * 1000);
-  };
-  requestAnimationFrame(check);
-}
+  }
+  return false;
+};
 
 init();
 addEventListener("route", init);

@@ -884,7 +884,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     appear(newMain, back.o);
     slideTo(newMain, 0, shiftOf(newMain));
   } else {
-    for (const el of newMain.querySelectorAll<HTMLElement>("[data-enter]")) {
+    // 没有东西变过去（比如从一篇点到另一年的一篇，标题、日期都不是同一个）：没有标题可以跟着卷，要卷开的也照旧升上来。
+    for (const el of newMain.querySelectorAll<HTMLElement>(moved.length ? "[data-enter]" : "[data-enter], [data-unroll]")) {
       if (moved.some((m) => el === m || el.contains(m))) continue;
       enter(el);
     }
@@ -944,12 +945,14 @@ const rolls = new WeakMap<HTMLElement, Roll>();
 const rolling = new Set<HTMLElement>();
 
 /**
- * 卷开那条边在哪（像素，从这块的顶上量）：进度 `p` 乘上要卷开的高度（这块在屏幕上看得见的那一段，加上软边）。
- * 纯函数，测试用。
+ * 卷开那条边在哪（像素，从这块的顶上量）：从这块在屏幕上看得见的那一段的上沿起（这块的顶在屏幕上面时，
+ * 就是屏幕的顶），往下进度 `p` 乘上要卷开的高度（看得见的那一段，加上软边）。页面已经滚到一半时（前进到
+ * 文章中间）也是从屏幕顶上往下卷，不会整个卷开过程都在屏幕外面、最后一下全冒出来。纯函数，测试用。
  */
 export function rollEdge(p: number, top: number, height: number, viewport: number, soft: number): number {
-  const reach = Math.max(0, Math.min(height, viewport - Math.max(top, 0))) + soft;
-  return Math.min(Math.max(p, 0), 1) * reach;
+  const from = Math.min(Math.max(0, -top), height);
+  const reach = Math.max(0, Math.min(height - from, viewport - Math.max(top, 0))) + soft;
+  return from + Math.min(Math.max(p, 0), 1) * reach;
 }
 
 /** 按进度画：卷开的边以上看得见，往下 soft 像素渐隐。全展开了就把遮罩拿掉。 */
