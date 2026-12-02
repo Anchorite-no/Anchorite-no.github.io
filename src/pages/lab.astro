@@ -267,10 +267,11 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
     font-weight: 560;
   }
 
+  /* 按下去贴回台面：阴影收回去，底色浓一点。悬停时才浮起来（下面）。 */
   .icon-btn[data-pressed],
   .pill[data-pressed] {
-    background: var(--object);
-    box-shadow: var(--shadow-lift);
+    background: var(--object-pressed);
+    box-shadow: var(--shadow-rest);
   }
 
   .pill[aria-disabled="true"] {
@@ -306,8 +307,10 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
     .row:hover {
       background: var(--hover);
     }
-    .icon-btn:hover,
-    .pill:not([aria-disabled="true"]):hover {
+    /* 有实体的按钮迎着指针浮起来一点：影子变大，自己也大一点。按着的时候让给按下的样子。 */
+    .icon-btn:not([data-pressed]):hover,
+    .pill:not([aria-disabled="true"], [data-pressed]):hover {
+      scale: var(--float);
       box-shadow: var(--shadow-lift);
     }
   }
@@ -467,7 +470,7 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
   }
 
   .tile[data-lifted] {
-    scale: var(--swell);
+    scale: var(--lift);
     box-shadow: var(--shadow-lift);
     cursor: grabbing;
     transition:
@@ -509,7 +512,7 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
   }
 
   .locked[data-lifted] {
-    scale: var(--swell-wide);
+    scale: var(--lift-wide);
     box-shadow: var(--shadow-lift);
     cursor: grabbing;
     transition:
@@ -709,6 +712,10 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--line);
     color: var(--muted);
+  }
+
+  .pill.quiet[data-pressed] {
+    background: var(--hover);
   }
 
   /* 文字换成「已复制」「没能复制」时按钮宽度不变，旁边的按钮不跟着挪。 */

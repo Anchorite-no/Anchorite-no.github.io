@@ -11,8 +11,13 @@ export interface Feel {
   tap: number;
   /** 瞄准点的时间常数（秒）。 */
   aim: number;
-  /** 按下时鼓起的比例（按钮那么大的东西）。 */
-  swell: number;
+  /**
+   * 远近：按下是往里推，离眼睛远了，看着就小（sink 小于 1）；悬停时有实体的按钮迎上来一点（float），
+   * 拖动时拿起来离眼睛近了（lift），都变大。按下和拿起方向相反，不共用「变大」。都是按钮那么大的东西的比例。
+   */
+  sink: number;
+  float: number;
+  lift: number;
   /** 按钮那么大的东西落定时的阻尼比（小于 1 会冲过头一点）。 */
   bounce: number;
   /** 橡皮筋系数。 */
@@ -30,7 +35,9 @@ export const DEFAULTS: Feel = {
   calm: 2.6,
   tap: 6.0,
   aim: 0.05,
-  swell: 1.04,
+  sink: 0.96,
+  float: 1.02,
+  lift: 1.04,
   bounce: 0.55,
   rubber: 0.55,
   decel: 0.998,
@@ -41,8 +48,8 @@ export const DEFAULTS: Feel = {
 /** 能落定时冲过头的最大尺寸（像素）：按钮那么大。整行、卡片、面板不晃。 */
 export const BOUNCY_MAX = 72;
 
-/** 整行那么宽的东西按下时只鼓这么多（相对按钮的鼓起）。 */
-export const WIDE_SWELL = 0.25;
+/** 整行那么宽的东西按下、拿起时只动这么多（相对按钮的幅度）。 */
+export const WIDE = 0.25;
 
 /** 不能用的东西被点时轻摇一下：一脚踢出去的速度（像素每秒）、频率、阻尼比。 */
 export const SHAKE = { kick: 240, freq: 7, zeta: 0.2 };

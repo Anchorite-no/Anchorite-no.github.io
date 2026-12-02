@@ -18,7 +18,9 @@ import Site from "../layouts/Site.astro";
     color: var(--muted);
   }
 
+  /* inline-block：行内的盒子缩放不了，不设的话按下去没有样子。 */
   a {
+    display: inline-block;
     color: var(--ink);
     text-underline-offset: 0.25em;
   }

@@ -16,6 +16,8 @@
   --accent-soft: rgb(0 0 0 / 0.06);
   --hover: rgb(0 0 0 / 0.04);
   --hover-strong: rgb(0 0 0 / 0.08);
+  /* 按下去的东西：往里沉，底色浓一点。暗色下 --object、--ink 跟着换，这一条不用重写。 */
+  --object-pressed: color-mix(in srgb, var(--object), var(--ink) 4%);
   --shadow-rest: 0 0 0 1px rgb(0 0 0 / 0.08);
   --shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.1), 0 8px 24px rgb(0 0 0 / 0.1);
 
@@ -123,9 +125,11 @@ a[data-pending] {
 }
 
 /*
- * 按下的样子（src/motion/press.ts 管什么时候算按着）。
+ * 按下的样子（src/motion/press.ts 管什么时候算按着）：往里推，离眼睛远了，缩小一点（--sink）。
+ * 变大是往外来的意思：悬停时迎上来（--float），拖动时拿起来（--lift），按下不用变大。
  * 按下用「按下」那根弹簧，松手用「位置」那根；按钮那么大的东西松手时冲过头一点，整行不晃。
  * 过渡取的是目标状态上写的那一条，所以按下和松开各写各的。
+ * 缩放只对盒子起作用（块、inline-block、弹性和网格里的项）：行内的链接要按，先设成 inline-block。
  */
 [data-press] {
   scale: 1;
@@ -147,7 +151,7 @@ a[data-pending] {
 }
 
 [data-press][data-pressed] {
-  scale: var(--swell);
+  scale: var(--sink);
   transition:
     scale var(--ms-tap) var(--ease-tap),
     background-color var(--ms-tap) var(--ease-tap),
@@ -157,14 +161,32 @@ a[data-pending] {
 }
 
 [data-press][data-wide][data-pressed] {
-  scale: var(--swell-wide);
+  scale: var(--sink-wide);
 }
 
 /* src/motion/press.ts 接管之前（没有 JS，或者脚本还在下载）退回 :active。 */
 html:not([data-press-ready]) [data-press]:active {
-  scale: var(--swell);
+  scale: var(--sink);
 }
 
 html:not([data-press-ready]) [data-press][data-wide]:active {
-  scale: var(--swell-wide);
+  scale: var(--sink-wide);
+}
+
+/*
+ * 东西沉下去就变小了，指针按在边上的话，松手时底下已经不是它：浏览器把这一下算给外面，点击就丢了。
+ * 按着的时候铺一圈看不见的边，跟着一起缩，缩到底时正好盖住按下前的范围（按下前最大是悬停迎上来的大小）。
+ * z-index -1：在自己的底色上面、字的下面，不挡选字。
+ */
+[data-press][data-pressed]::before,
+html:not([data-press-ready]) [data-press]:active::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc((1 - var(--float) / var(--sink)) * 50%);
+}
+
+[data-press][data-wide][data-pressed]::before,
+html:not([data-press-ready]) [data-press][data-wide]:active::before {
+  inset: calc((1 - 1 / var(--sink-wide)) * 50%);
 }

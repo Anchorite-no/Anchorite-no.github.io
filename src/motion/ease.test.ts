@@ -39,7 +39,7 @@ test("频率越高越快", () => {
 
 test("手感变量齐全", () => {
   const vars = feelVars(DEFAULTS);
-  for (const k of ["--swell", "--ease-tap", "--ms-tap", "--ease-release", "--ease-settle", "--ease-calm"]) {
+  for (const k of ["--sink", "--sink-wide", "--float", "--lift", "--lift-wide", "--ease-tap", "--ms-tap", "--ease-release", "--ease-settle", "--ease-calm"]) {
     assert.ok(vars[k], `缺 ${k}`);
   }
 });

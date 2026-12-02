@@ -11,6 +11,8 @@ export interface Param {
 }
 
 const hz = (v: number) => `${v.toFixed(1)} Hz`;
+/** 缩放比例写成相对原大小的增减：0.96 是 -4.0%。 */
+const pct = (v: number) => `${v >= 1 ? "+" : ""}${((v - 1) * 100).toFixed(1)}%`;
 
 export const GROUPS: { name: string; params: Param[] }[] = [
   {
@@ -23,9 +25,11 @@ export const GROUPS: { name: string; params: Param[] }[] = [
     ],
   },
   {
-    name: "鼓起与回弹",
+    name: "远近与回弹",
     params: [
-      { key: "swell", label: "鼓起", min: 1, max: 1.12, step: 0.005, fmt: (v) => `${((v - 1) * 100).toFixed(1)}%` },
+      { key: "sink", label: "按下", min: 0.88, max: 1, step: 0.005, fmt: pct },
+      { key: "float", label: "悬停", min: 1, max: 1.06, step: 0.005, fmt: pct },
+      { key: "lift", label: "拿起", min: 1, max: 1.12, step: 0.005, fmt: pct },
       { key: "bounce", label: "阻尼比", min: 0.2, max: 1, step: 0.01, fmt: (v) => v.toFixed(2) },
     ],
   },

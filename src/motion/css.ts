@@ -1,7 +1,7 @@
 // 手感变成 CSS 变量：构建时内联进页面，/lab 里调参时运行时重写。两边用同一个函数。
 
 import { springCurve } from "./ease.ts";
-import { WIDE_SWELL, type Feel } from "./feel.ts";
+import { WIDE, type Feel } from "./feel.ts";
 
 export function feelVars(f: Feel): Record<string, string> {
   const tap = springCurve(f.tap);
@@ -9,8 +9,11 @@ export function feelVars(f: Feel): Record<string, string> {
   const settle = springCurve(f.move);
   const calm = springCurve(f.calm);
   return {
-    "--swell": String(f.swell),
-    "--swell-wide": String(1 + (f.swell - 1) * WIDE_SWELL),
+    "--sink": String(f.sink),
+    "--sink-wide": String(1 - (1 - f.sink) * WIDE),
+    "--float": String(f.float),
+    "--lift": String(f.lift),
+    "--lift-wide": String(1 + (f.lift - 1) * WIDE),
     "--ease-tap": tap.easing,
     "--ms-tap": `${tap.ms}ms`,
     "--ease-release": release.easing,
