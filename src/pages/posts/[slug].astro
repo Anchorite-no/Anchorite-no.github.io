@@ -42,7 +42,8 @@ const { Content } = await render(post);
         {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
       </span>
     </h1>
-    <div class="prose" data-enter>
+    {/* data-unroll：打开文章时正文从标题底下往下卷开（字不动，看得见的范围往下展开），进度跟着标题；回去时卷回去。 */}
+    <div class="prose" data-unroll>
       <Content />
     </div>
   </article>

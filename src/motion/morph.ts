@@ -34,7 +34,7 @@
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
-import { boost, feel, ROUTE } from "./feel.ts";
+import { boost, feel, ROUTE, UNROLL } from "./feel.ts";
 import { run } from "./loop.ts";
 import { Spring } from "./spring.ts";
 
@@ -864,6 +864,12 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       enter(el);
     }
   }
+  // 卷开：有东西变过去（标题从那一行飞来、飞回）时，正文跟着标题从它底下卷开，回去时卷回去。
+  // 去文章页：标题慢半拍，卷开也跟着慢半拍（同一个手感，进度和标题一样）；回列表：标题先走，正文跟着先卷回去。
+  if (moved.length) {
+    roll(oldMain, 0, false);
+    roll(newMain, 1, true);
+  }
   return moved;
 }
 
@@ -892,6 +898,82 @@ function appear(main: HTMLElement, o: Spring): void {
     main.style.opacity = String(Math.min(Math.max(o.x, 0), 1));
     return true;
   });
+}
+
+/** 一页里要卷开的东西：进度 p（0 是全卷着，1 是全展开）是一根弹簧，和标题同一个手感。 */
+interface Roll {
+  p: Spring;
+  goal: number;
+  /** 跟着慢半拍的标题（瞄准点多 ROUTE.lag）。 */
+  lagged: boolean;
+  els: HTMLElement[];
+}
+
+const rolls = new WeakMap<HTMLElement, Roll>();
+const rolling = new Set<HTMLElement>();
+
+/**
+ * 卷开那条边在哪（像素，从这块的顶上量）：进度 `p` 乘上要卷开的高度（这块在屏幕上看得见的那一段，加上软边）。
+ * 纯函数，测试用。
+ */
+export function rollEdge(p: number, top: number, height: number, viewport: number, soft: number): number {
+  const reach = Math.max(0, Math.min(height, viewport - Math.max(top, 0))) + soft;
+  return Math.min(Math.max(p, 0), 1) * reach;
+}
+
+/** 按进度画：卷开的边以上看得见，往下 soft 像素渐隐。全展开了就把遮罩拿掉。 */
+function paintRoll(r: Roll): void {
+  const open = r.goal === 1 && r.p.settled(1, 0.001);
+  for (const el of r.els) {
+    if (open) {
+      el.style.removeProperty("mask-image");
+      el.style.removeProperty("-webkit-mask-image");
+      continue;
+    }
+    const top = el.getBoundingClientRect().top;
+    const edge = rollEdge(r.p.x, top, el.offsetHeight, innerHeight, UNROLL.soft);
+    const m = `linear-gradient(to bottom, #000 ${Math.max(0, edge - UNROLL.soft).toFixed(1)}px, transparent ${edge.toFixed(1)}px)`;
+    el.style.setProperty("mask-image", m);
+    el.style.setProperty("-webkit-mask-image", m);
+  }
+}
+
+const rollTick = (dt: number): boolean => {
+  const f = feel();
+  const fr = f.move * boost();
+  for (const main of rolling) {
+    const r = rolls.get(main);
+    if (!r || !main.isConnected) {
+      rolling.delete(main);
+      continue;
+    }
+    r.p.step(r.goal, fr, dt, { aim: (r.lagged ? f.aim + ROUTE.lag : f.aim) / boost() });
+    paintRoll(r);
+    if (r.p.settled(r.goal, 0.001)) rolling.delete(main);
+  }
+  return rolling.size > 0;
+};
+
+/**
+ * 这一页里标了 data-unroll 的东西卷向 `goal`（1 展开、0 卷回去）。第一次从全卷着起步（不出手，起步慢、中间快、
+ * 快到了减速，和标题一样）；正在卷的半路被接手，从此刻的进度和速度掉头，瞄准点从此刻出发。当场先画一遍，
+ * 不让新页面先露出全文再被盖上。
+ */
+function roll(main: HTMLElement, goal: number, lagged: boolean): void {
+  let r = rolls.get(main);
+  if (!r) {
+    const els = [...main.querySelectorAll<HTMLElement>("[data-unroll]")];
+    if (!els.length) return;
+    r = { p: new Spring(1 - goal), goal, lagged, els };
+    rolls.set(main, r);
+  } else {
+    r.p.release(r.p.v);
+    r.goal = goal;
+    r.lagged = lagged;
+  }
+  paintRoll(r);
+  rolling.add(main);
+  run(rollTick);
 }
 
 /**

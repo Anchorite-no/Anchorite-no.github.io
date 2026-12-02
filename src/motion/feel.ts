@@ -80,6 +80,12 @@ export const HOVER = { speedTau: 0.05, speedDecay: 0.1, paceTau: 0.05 };
  */
 export const ROUTE = { leave: 6, rise: 12, lag: 0.07, still: 1, sharp: 0.01, slack: 0.5 };
 
+/**
+ * 卷开（data-unroll）：打开文章时正文从标题底下往下卷开，字不动，动的是看得见的范围。soft：卷开那条边的软边有多高（像素），
+ * 一条渐隐的边比一刀切的边像「展开」，不像「擦掉」。
+ */
+export const UNROLL = { soft: 48 };
+
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
 
