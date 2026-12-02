@@ -109,6 +109,11 @@ interface Leaving {
 
 /** 正在动的每一段，按「data-morph 的值 + 第几段」认。 */
 const movers = new Map<string, Mover>();
+/**
+ * 跟着同伴一起出现的那部分（一个整体里这一页新有的，比如同一年换篇时新的月日）：它的同伴是谁，它的目标比同伴的目标
+ * 偏了多少。下一程同伴被接走、它还留在离开的那一页上时，跟着同伴一起掉头（见 morphSwap）。
+ */
+const companions = new Map<Mover, { mate: Mover; rx: number; ry: number }>();
 /** 正在离开的页面，按页面认。 */
 const leavingPages = new Map<string, Leaving>();
 
@@ -835,15 +840,30 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
   }
   measureTargets(list);
+  // 上一程跟着同伴一起出现的那部分（见下面），还在要离开的那一页上，同伴却被这一程接走了（飞到一半后退，或者又点了
+  // 同一年的另一篇）：跟着同伴一起掉头，去同伴新目标旁边它该在的地方，一边随那一页淡掉（和它出现时的叠化对称）。
+  // 不然同伴掉头了，它还自己朝原来的方向飞，一串日期在半空分成两半。
+  for (const [m, c] of companions) {
+    if (!m.el.isConnected || ![...movers.values()].includes(m)) {
+      companions.delete(m);
+      continue;
+    }
+    if (!oldMain.contains(m.el) || !moving.some((g) => g.mover === c.mate)) continue;
+    m.lx = c.mate.lx + c.rx;
+    m.ly = c.mate.ly + c.ry;
+    moving.push({ mover: m, resting: false });
+  }
   // 一个整体里没配上对、这一页新有的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的）：也当一个飞的东西，
   // 起点按同伴此刻离它目标的位移倒推（在同伴旁边它该在的地方），连同速度，和同伴一个整体一起到，一边淡入（第 5 步）。
   // 这样一串日期不会一半飞过来、一半原地出现；之后被打断、掉头、拿回来，都和别的飞的东西一样处理。
   // 拿回来的页面不这样：那一页上的它一直在原处看得见，不能挪开。
+  // 「同一串」看是不是和同伴在同一个父元素里（文章页上年份和月日都在一个 <time> 里）：data-whole 是「日期」这一类的
+  // 名字，列表上每一行的月日、每个年份标题都标着它，回列表时不能把它们全当成这一串新有的那部分飞进来。
   if (!back) {
     const fresh: { mover: Mover; resting: boolean; mate: Mover }[] = [];
     for (const slot of lone) {
       const w = slot.dataset.whole;
-      const mate = w ? moving.find((g) => g.mover.whole === w) : undefined;
+      const mate = w ? moving.find((g) => g.mover.whole === w && g.mover.el.parentElement === slot.parentElement) : undefined;
       if (!mate) continue;
       partsOf(slot).forEach((part, i) => {
         const got = capture(part, `${slot.dataset.morph ?? ""}\u0000${i}`);
@@ -861,6 +881,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
         m.x.v = mate.x.v;
         m.y.v = mate.y.v;
         m.s.hold(m.ls);
+        companions.set(m, { mate, rx: m.lx - mate.lx, ry: m.ly - mate.ly });
       }
       moving.push(...fresh.map(({ mover, resting }) => ({ mover, resting })));
       list.push(...fresh.map((g) => g.mover));
