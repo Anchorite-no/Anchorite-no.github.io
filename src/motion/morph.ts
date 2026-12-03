@@ -1168,6 +1168,13 @@ interface Roll {
   /** 跟着慢半拍的标题（瞄准点多 ROUTE.lag）。 */
   lagged: boolean;
   els: HTMLElement[];
+  /**
+   * 跟在后面卷开的（data-unroll="after"，文章左边回列表的 ‹ 和轴）：它们的进度 q 追着正文的进度 p 走，比正文晚一拍、
+   * 慢一点。刚点进来是要读的时候，回列表、跳到哪一节都不急；和正文一个进度的话，‹ 在这一列最上面、头几帧就露全了，
+   * 看着像闪现出来。卷回去时直接回 0，和正文一起走，不落在后面。
+   */
+  after: HTMLElement[];
+  q: Spring;
 }
 
 const rolls = new WeakMap<HTMLElement, Roll>();
@@ -1186,15 +1193,20 @@ export function rollEdge(p: number, top: number, height: number, viewport: numbe
 
 /** 按进度画：卷开的边以上看得见，往下 soft 像素渐隐。全展开了就把遮罩拿掉。 */
 function paintRoll(r: Roll): void {
-  const open = r.goal === 1 && r.p.settled(1, 0.001);
-  for (const el of r.els) {
+  paintEls(r.els, r.p, r.goal);
+  paintEls(r.after, r.q, r.goal);
+}
+
+function paintEls(els: HTMLElement[], p: Spring, goal: number): void {
+  const open = goal === 1 && p.settled(1, 0.001);
+  for (const el of els) {
     if (open) {
       el.style.removeProperty("mask-image");
       el.style.removeProperty("-webkit-mask-image");
       continue;
     }
     const top = el.getBoundingClientRect().top;
-    const edge = rollEdge(r.p.x, top, el.offsetHeight, innerHeight, UNROLL.soft);
+    const edge = rollEdge(p.x, top, el.offsetHeight, innerHeight, UNROLL.soft);
     const m = `linear-gradient(to bottom, #000 ${Math.max(0, edge - UNROLL.soft).toFixed(1)}px, transparent ${edge.toFixed(1)}px)`;
     el.style.setProperty("mask-image", m);
     el.style.setProperty("-webkit-mask-image", m);
@@ -1211,8 +1223,9 @@ const rollTick = (dt: number): boolean => {
       continue;
     }
     r.p.step(r.goal, fr, dt, { aim: (r.lagged ? f.aim + ROUTE.lag : f.aim) / boost() });
+    r.q.step(r.goal === 1 ? r.p.x : 0, fr, dt, { aim: f.aim / boost() });
     paintRoll(r);
-    if (r.p.settled(r.goal, 0.001)) rolling.delete(main);
+    if (r.p.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
   }
   return rolling.size > 0;
 };
@@ -1225,12 +1238,15 @@ const rollTick = (dt: number): boolean => {
 function roll(main: HTMLElement, goal: number, lagged: boolean): void {
   let r = rolls.get(main);
   if (!r) {
-    const els = [...main.querySelectorAll<HTMLElement>("[data-unroll]")];
-    if (!els.length) return;
-    r = { p: new Spring(1 - goal), goal, lagged, els };
+    const all = [...main.querySelectorAll<HTMLElement>("[data-unroll]")];
+    if (!all.length) return;
+    const after = all.filter((el) => el.dataset.unroll === "after");
+    const els = all.filter((el) => !after.includes(el));
+    r = { p: new Spring(1 - goal), goal, lagged, els, after, q: new Spring(1 - goal) };
     rolls.set(main, r);
   } else {
     r.p.release(r.p.v);
+    r.q.release(r.q.v);
     r.goal = goal;
     r.lagged = lagged;
   }

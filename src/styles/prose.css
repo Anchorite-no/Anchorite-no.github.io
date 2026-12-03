@@ -654,14 +654,15 @@ html:not([data-press-ready]) .prose summary:active {
 /*
  * 轴这一列就是能点的那一列：48 宽，右边离正文 24（横线再往里 8，离正文 32）。从文章最顶上一直到底。
  * --tick、--tick-small：大标题、小一级的横多长。
- * --up、--up-gap：最上面回列表的 ‹ 那一行多高、和第一横隔多远。横的行高按扣掉它以后的高度来压。
+ * --up、--up-gap：最上面回列表的 ‹ 那一行多高、和第一横隔多远。‹ 是离开这一篇，横是去这一篇里的哪儿，不是一组：
+ * 中间空出一整行（横和横挨着排，一行 28），一眼看得出是两样东西。横的行高按扣掉它以后的高度来压。
  */
 .rail {
   --tick: 20px;
   --tick-small: 12px;
   --here-more: 1px;
   --up: 28px;
-  --up-gap: 10px;
+  --up-gap: 28px;
   --step: clamp(22px, calc((100vh - var(--head) - 64px - var(--up) - var(--up-gap)) / var(--n, 1)), 28px);
   position: absolute;
   top: 0;
