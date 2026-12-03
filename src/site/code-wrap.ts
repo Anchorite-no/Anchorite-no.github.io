@@ -87,6 +87,7 @@ class CodeBlock extends Demo {
    * 不折的话要不要横着滚。开关在的时候，第一行右边多让出它的宽（prose.css）：第一行正好最长时，这一截是开关自己撑出来的，
    * 量的时候不算（data-measure 先拿掉它），不然窗口先变窄（开关出来）再变宽，开关会一直撑着自己、多出一截空白可滚。
    * 拿掉那一截时能滚的范围变短，浏览器会把滚到头的位置夹回来：量完放回去，读者滚到哪还在哪（同一个任务里，画不出来）。
+   * 只在真被夹了时才写：正甩着滚的时候被赋一下 scrollLeft，有的浏览器会把这一下甩停。
    */
   #overflows(): boolean {
     const pre = this.#pre;
@@ -94,7 +95,7 @@ class CodeBlock extends Demo {
     this.dataset.measure = "";
     const over = pre.scrollWidth > pre.clientWidth + 1;
     delete this.dataset.measure;
-    pre.scrollLeft = left;
+    if (pre.scrollLeft !== left) pre.scrollLeft = left;
     return over;
   }
 
