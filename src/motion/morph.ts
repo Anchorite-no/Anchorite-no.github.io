@@ -1065,11 +1065,15 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     if (!leaving || !moving.some((g) => g.mover === c.mate)) continue;
     m.lx = c.mate.lx + c.rx;
     m.ly = c.mate.ly + c.ry;
+    // 慢不慢半拍也跟着同伴这一程的（回列表、回目录那一行时月日慢半拍）：不然同一个手感、不同的瞄准点，两个一边掉头一边拉开。
+    m.lag = c.mate.lag;
     moving.push({ mover: m, resting: false });
   }
   // 这一程拆开的那部分（4½）：留在离开的那一页上，按此刻和同伴的相对位置贴着同伴走，随那一页淡掉。
   // 之后被打断（同伴又被接走）就走上面那段，跟着同伴一起掉头。
   for (const { part, key, mate, whole } of leavers) {
+    // 上面已经跟着同伴掉头的（上一程在同伴旁边淡出来、飞到一半又后退）：交给上面那段，不再当一个停着的重算一遍。
+    if (moving.some((g) => g.mover.el === part)) continue;
     const { mover: m } = capture(part, key);
     m.corner = null;
     m.lag = mate.lag;
