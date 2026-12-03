@@ -3,26 +3,29 @@
 // 各按名字排（src/lib/groups.ts 的 buildTree）。开收、按下、箭头和组那一行（GroupList.astro）是同一套。
 //
 // 和按时间的列表是同一个东西的：直接装着文章的文件夹就是那边的一组，文件夹名用同一个 data-morph，切换排法时
-// 滑过去；文章那一行也是同一个（PostRow）。「几篇」两边意思不一样（这里数的是里面所有的文章），不配对，跟着名字
-// 一起淡进淡出。没有年份标题，所以文章那一行日期写全，年份跟着月日走（和组里跨年的那几篇一样）。
+// 滑过去；文章那一行也是同一个（PostRow）。「几篇」：没有子文件夹的那一层数的就是这一组，和别处同一个数，配对；
+// 装着子文件夹的数的是里面所有的文章，意思不一样，不配对，跟着名字一起淡进淡出。
+// 没有年份标题，文章那一行日期写全；年份和文章页日期里的年份是同一个（yearMorphOf），同一年的行都叫这个名字，
+// 换页时引擎只认和月日排在一起的那一个（src/motion/morph.ts 的 besideMate）。
 import type { Folder } from "../lib/groups.ts";
-import { groupMorph, type Post } from "../lib/posts.ts";
+import { countMorph, groupMorph, yearMorphOf, type Group, type Post } from "../lib/posts.ts";
 import PostRow from "./PostRow.astro";
 
 interface Props {
   folder: Folder<Post>;
   titleOf: (path: string) => string;
+  groupOf: (post: Post) => Group | undefined;
 }
 
-const { folder, titleOf } = Astro.props;
+const { folder, titleOf, groupOf } = Astro.props;
 const count = (f: Folder<Post>): number => f.posts.length + f.folders.reduce((n, c) => n + count(c), 0);
-const yearOf = (p: Post) => `year:${p.data.date.getUTCFullYear()}:${p.id}`;
+const countId = folder.folders.length ? `folder-count:${folder.path}` : countMorph(folder.path);
 ---
 
 <details class="group" data-group={folder.path} data-where="list">
   <summary class="head" data-press data-flat>
     <span class="name" data-morph={groupMorph(folder.path)} data-lag data-whole="group" data-enter>{titleOf(folder.path)}</span>
-    <span class="count" data-morph={`folder-count:${folder.path}`} data-lag data-whole="group" data-enter>
+    <span class="count" data-morph={countId} data-lag data-whole="group" data-enter>
       {count(folder)} 篇
     </span>
   </summary>
@@ -30,14 +33,14 @@ const yearOf = (p: Post) => `year:${p.data.date.getUTCFullYear()}:${p.id}`;
     {
       folder.folders.map((f) => (
         <li>
-          <Astro.self folder={f} titleOf={titleOf} />
+          <Astro.self folder={f} titleOf={titleOf} groupOf={groupOf} />
         </li>
       ))
     }
     {
       folder.posts.map((p) => (
         <li>
-          <PostRow post={p} year={yearOf(p)} />
+          <PostRow post={p} year={yearMorphOf(p, groupOf(p))} />
         </li>
       ))
     }

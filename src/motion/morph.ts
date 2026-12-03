@@ -823,6 +823,20 @@ function moveSlot(p: Pair, to: HTMLElement): void {
   }
 }
 
+/**
+ * 旧页面上的 el 和新页面上的 slot 是不是同一串里的同一部分：slot 身边同一个整体的同伴（同一个父元素里，比如同一行的
+ * 月日），在 el 身边也有（按 data-morph 认；已经配走的留着替身，替身也带着 data-morph）。
+ */
+function besideMate(el: HTMLElement, slot: HTMLElement): boolean {
+  const w = slot.dataset.whole;
+  for (const s of slot.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-morph]") ?? []) {
+    if (s === slot || s.dataset.whole !== w) continue;
+    const m = s.dataset.morph ?? "";
+    if (el.parentElement?.querySelector(`:scope > [data-morph="${CSS.escape(m)}"]`)) return true;
+  }
+  return false;
+}
+
 /** 在收着的 <details> 里（不是它的标题那一行）：排出来看不见。 */
 function folded(el: HTMLElement): boolean {
   for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
@@ -905,6 +919,12 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const spare = new Map<string, HTMLElement[]>();
   const slots = [...newMain.querySelectorAll<HTMLElement>("[data-morph]")];
   const hidden = new Set(slots.filter(folded));
+  // 一个整体里的一部分（data-whole，比如一串日期里的年份）在一页上可能有好几处同名的（按文件夹的列表上，同一年的
+  // 每一行都写着「2026 年」）：只认和同伴排在一处的那一个，也就是旧的那个所在的那一串里，有新这一个身边的同伴
+  // （同一行里的月日）；认不出就不配对（年份标题和一行里的年份不是一回事，两个方向都不配）。只有一处对一处时不要求
+  // （年份标题飞去文章页的日期）。
+  const slotCount = new Map<string, number>();
+  for (const s of slots) slotCount.set(s.dataset.morph ?? "", (slotCount.get(s.dataset.morph ?? "") ?? 0) + 1);
   for (const slot of [...slots.filter((s) => !hidden.has(s)), ...hidden]) {
     const id = slot.dataset.morph ?? "";
     if (pairs.some((p) => p.id === id)) {
@@ -914,7 +934,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
     const keyOf = (i: number) => `${id}\u0000${i}`;
     const flyingOf = (el: HTMLElement) => partsOf(el).some((part, i) => movers.get(keyOf(i))?.el === part);
-    const cands = olds.get(id) ?? [];
+    let cands = olds.get(id) ?? [];
+    if (slot.dataset.whole !== undefined && (cands.length > 1 || (slotCount.get(id) ?? 0) > 1)) {
+      cands = cands.filter((el) => besideMate(el, slot));
+    }
     const el = cands.find(flyingOf) ?? cands.find(seen);
     if (!el) {
       lone.push(slot);

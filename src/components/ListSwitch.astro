@@ -38,7 +38,9 @@ const views = [
     font-size: 0.875rem;
   }
 
+  /* position：按下时补的那圈看不见的边（global.css 的 [data-pressed]::before）按这个链接铺。 */
   a {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;

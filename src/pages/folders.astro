@@ -5,10 +5,9 @@ import FolderTree from "../components/FolderTree.astro";
 import ListSwitch from "../components/ListSwitch.astro";
 import PostRow from "../components/PostRow.astro";
 import Site from "../layouts/Site.astro";
-import { getCatalog } from "../lib/posts.ts";
+import { getCatalog, yearMorphOf } from "../lib/posts.ts";
 
-const { tree, folderTitle } = await getCatalog();
-const yearOf = (p: (typeof tree.posts)[number]) => `year:${p.data.date.getUTCFullYear()}:${p.id}`;
+const { tree, folderTitle, groupOf } = await getCatalog();
 const empty = !tree.folders.length && !tree.posts.length;
 ---
 
@@ -23,14 +22,14 @@ const empty = !tree.folders.length && !tree.posts.length;
     {
       tree.folders.map((f) => (
         <li>
-          <FolderTree folder={f} titleOf={folderTitle} />
+          <FolderTree folder={f} titleOf={folderTitle} groupOf={groupOf} />
         </li>
       ))
     }
     {
       tree.posts.map((p) => (
         <li>
-          <PostRow post={p} year={yearOf(p)} />
+          <PostRow post={p} year={yearMorphOf(p, undefined)} />
         </li>
       ))
     }

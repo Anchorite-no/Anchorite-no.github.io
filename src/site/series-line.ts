@@ -57,6 +57,8 @@ interface Line {
 }
 
 let line: Line | null = null;
+/** 正在淡出的那一条：淡完之前又回到同一组，就是它从此刻的透明度掉头回来，不另做一条。 */
+let fading: Line | null = null;
 
 const template = () => document.querySelector<HTMLTemplateElement>("main[data-swap] template[data-series]");
 const prose = () => document.querySelector("main[data-swap] .prose");
@@ -180,11 +182,37 @@ function follow(): void {
   checkRead(L);
 }
 
+/** 淡多久（毫秒）：CSS 里 calm 那条曲线的时长（随手感变），再留一点余量。 */
+function calmMs(): number {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--ms-calm");
+  return (parseFloat(v) || 300) + 120;
+}
+
 function leave(L: Line): void {
+  if (fading && fading !== L) fading.nav.remove();
+  fading = L;
   L.nav.dataset.hidden = "";
   L.nav.inert = true;
-  L.nav.addEventListener("transitionend", () => L.nav.remove(), { once: true });
-  setTimeout(() => L.nav.remove(), 600);
+  const done = () => {
+    if (fading !== L) return;
+    fading = null;
+    L.nav.remove();
+  };
+  // 只认这条线自己的透明度过渡：段、篇名的过渡结束也会冒泡上来，不能淡到一半就被拿掉。
+  const end = (e: TransitionEvent) => {
+    if (e.target !== L.nav || e.propertyName !== "opacity") return;
+    L.nav.removeEventListener("transitionend", end);
+    done();
+  };
+  L.nav.addEventListener("transitionend", end);
+  setTimeout(done, calmMs());
+}
+
+/** 正在淡出的那一条又回来：拿掉「藏起来」，CSS 从此刻的透明度掉头。 */
+function revive(L: Line): void {
+  fading = null;
+  delete L.nav.dataset.hidden;
+  L.nav.inert = false;
 }
 
 function sync(head: HTMLElement, first: boolean): void {
@@ -193,6 +221,11 @@ function sync(head: HTMLElement, first: boolean): void {
     if (line) leave(line);
     line = null;
     return;
+  }
+  if (!line && fading && fading.group === t.dataset.group) {
+    // 刚离开这一组、还没淡完又回来（回列表半路按前进）：同一条线掉头，不另做一条。
+    line = fading;
+    revive(line);
   }
   if (line && line.group === t.dataset.group) {
     // 同一组里换篇：线留着，换新的段（篇名重新拿），粗条从原来那一段滑过去，墨色重新长。
