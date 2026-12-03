@@ -98,8 +98,9 @@ function solidBefore(out: Tok[], i: number): number {
 const OPS = [
   "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth",
   "log", "ln", "lg", "exp", "max", "min", "sup", "inf", "lim", "liminf", "limsup", "det", "gcd", "Pr", "arg", "deg", "dim",
-  "hom", "ker", "sum", "prod", "coprod", "int", "iint", "iiint", "oint", "bigcup", "bigcap", "bigoplus", "bigotimes",
-  "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot",
+  "hom", "ker", "sum", "prod", "coprod", "int", "iint", "iiint", "oint", "oiint", "oiiint", "intop", "smallint",
+  "bigcup", "bigcap", "bigoplus", "bigotimes", "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot",
+  "varlimsup", "varliminf", "injlim", "projlim", "tg", "ctg", "cotg", "arctg", "arcctg", "sh", "ch", "th", "cth",
 ];
 
 /**
@@ -113,6 +114,11 @@ function needsWrap(out: Tok[]): boolean {
   // 跳过上下标：……\sum_{i}^{n} → 找到 \sum。
   for (let s = solidBefore(out, j); s >= 0 && isChar(out[s], "^", "_"); s = solidBefore(out, j)) {
     j = solidBefore(out, s);
+    if (j < 0) return true;
+  }
+  // \sum\limits_{i}：上下标前面是 \limits / \nolimits，运算符还在它前面。
+  if (isCs(out[j], "limits", "nolimits")) {
+    j = solidBefore(out, j);
     if (j < 0) return true;
   }
   const nucleus = out[j];

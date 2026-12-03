@@ -84,6 +84,8 @@ test("运算符（连同它的上下标）后面不包：包了会多一点空",
   assert.equal(t(String.raw`\sin\left(x\right)`), String.raw`\sin({x})`);
   assert.equal(t(String.raw`\sin^2 \left(x\right)`), String.raw`\sin^2 ({x})`);
   assert.equal(t(String.raw`\sum_{i=1}^{n}\left(a_i\right)`), String.raw`\sum_{i=1}^{n}({a_i})`);
+  assert.equal(t(String.raw`\sum\limits_{i=1}^{n}\left(a_i\right)`), String.raw`\sum\limits_{i=1}^{n}({a_i})`);
+  assert.equal(t(String.raw`\lim\nolimits_{x\to0}\left(x\right)`), String.raw`\lim\nolimits_{x\to0}({x})`);
   assert.equal(t(String.raw`\operatorname{f}\left(x\right)`), String.raw`\operatorname{f}({x})`);
   assert.equal(t(String.raw`\operatorname*{arg\,max}\left(x\right)`), String.raw`\operatorname*{arg\,max}({x})`);
 });
