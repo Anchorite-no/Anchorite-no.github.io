@@ -15,9 +15,13 @@ test("独立公式不动", () => {
   assert.match(md("$$\n\\frac{1}{2}\n$$"), /<code class="language-math math-display">\\frac\{1\}\{2\}<\/code>/);
 });
 
-test("表格、标题里的行内公式也加", () => {
-  assert.match(md("## 标题 $x$"), /<h2>标题 <code class="language-math math-inline">\\displaystyle x<\/code><\/h2>/);
+test("表格里的行内公式也加", () => {
   assert.match(md("| a |\n| - |\n| $\\frac12$ |"), /math-inline">\\displaystyle \\frac12</);
+});
+
+test("标题里的不加：标题不撑高，锚点和侧边轴上的字不变", () => {
+  assert.equal(md("## 标题 $x$"), '<h2>标题 <code class="language-math math-inline">x</code></h2>');
+  assert.match(md("### 小标题里 $\\frac12$ 也不加"), /math-inline">\\frac12</);
 });
 
 test("排出来：行内分数是显示样式；开头写 \\textstyle 就还是小的", () => {
