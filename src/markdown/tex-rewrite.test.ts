@@ -58,6 +58,24 @@ test("\\left\\lt \\right\\gt 是尖括号，不是小于号、大于号", () => 
   assert.equal(t(String.raw`\left\lt x \right\gt`), String.raw`\langle { x }\rangle `);
 });
 
+test("矩阵、分段函数、\\substack：括号照 TeX 的规矩长（普通括号包不住两三行）", () => {
+  for (const s of [
+    String.raw`\left(\begin{smallmatrix}a&b\\c&d\end{smallmatrix}\right)`,
+    String.raw`\left\{\begin{array}{l}x>0\\x<0\end{array}\right.`,
+    String.raw`\left(\sum_{\substack{i<n\\j<m}} a\right)`,
+  ]) {
+    assert.equal(t(s), s);
+  }
+  // 里面照常改写。
+  assert.equal(t(String.raw`\left(\begin{smallmatrix}\frac12\end{smallmatrix}\right)`), String.raw`\left(\begin{smallmatrix}\mfrac12\end{smallmatrix}\right)`);
+});
+
+test("直接当上下标的 \\left … \\right：换成普通括号后再包一层", () => {
+  assert.equal(t(String.raw`x^\left(a\right)`), String.raw`x^{({a})}`);
+  assert.equal(t(String.raw`x_ \left[ i \right] y`), String.raw`x_ {[{ i }]} y`);
+  assert.equal(t(String.raw`\sin\left(x\right)`), String.raw`\sin({x})`);
+});
+
 test("里外两层括号都换", () => {
   assert.equal(t(String.raw`\left(\left(\frac{a}{b}\right) + 1\right)`), String.raw`({({\mfrac{a}{b}}) + 1})`);
 });

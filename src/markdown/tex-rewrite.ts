@@ -74,6 +74,24 @@ function argEnd(toks: Tok[], i: number): number {
 }
 
 const CHEM = ["ce", "pu"];
+/** 多行的东西（矩阵、分段函数、\substack）：普通括号包不住两三行，括号照 TeX 的规矩长（行内唯一的例外）。 */
+const MULTILINE = ["begin", "substack"];
+
+function hasMultiline(toks: Tok[]): boolean {
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (isCs(t, ...CHEM)) i = argEnd(toks, i + 1) - 1;
+    else if (isCs(t, ...MULTILINE)) return true;
+    else if (t.k === "group" && hasMultiline(t.children)) return true;
+  }
+  return false;
+}
+
+/** out 里最后一个有内容的记号（跳过空白、注释）。 */
+function lastSolid(out: Tok[]): Tok | undefined {
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].k !== "space" && out[i].k !== "comment") return out[i];
+  return undefined;
+}
 
 /**
  * \left 的定界符换成普通括号时怎么写：\left. 什么都不写（紧跟着的是包内容的 {，前后的控制词不会拼到一起）；
@@ -122,8 +140,19 @@ export function rewriteInline(toks: Tok[], inPair = false): Tok[] {
         out.push(t);
         continue;
       }
-      const inner = rewriteInline(toks.slice(open + 1, close), true);
-      out.push(...plainDelim(toks[open]), { k: "group", children: inner, closed: true }, ...plainDelim(toks[shut]));
+      const content = toks.slice(open + 1, close);
+      if (hasMultiline(content)) {
+        // 矩阵、分段函数：括号照 TeX 的规矩长，里面照常改写（\middle 不换）。
+        out.push(...toks.slice(i, open + 1), ...rewriteInline(content, false), ...toks.slice(close, shut + 1));
+        i = shut;
+        continue;
+      }
+      const inner = rewriteInline(content, true);
+      const plain: Tok[] = [...plainDelim(toks[open]), { k: "group", children: inner, closed: true }, ...plainDelim(toks[shut])];
+      // 紧跟在 ^ _ 后面（x^\left(a\right)）：整个 \left…\right 是上下标，换成普通括号后要再包一层，不然上标只剩一个 (。
+      const prev = lastSolid(out);
+      const isScript = prev?.k === "char" && (prev.raw === "^" || prev.raw === "_");
+      out.push(...(isScript ? [{ k: "group", children: plain, closed: true } as Tok] : plain));
       i = shut;
     } else if (t.k === "group") {
       out.push({ k: "group", children: rewriteInline(t.children, inPair), closed: t.closed });

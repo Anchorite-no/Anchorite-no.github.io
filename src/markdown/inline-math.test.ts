@@ -10,7 +10,13 @@ import { toHtml } from "hast-util-to-html";
 const html = (tex: string) => toHtml(renderInlineMath(tex) as ElementContent[]);
 // KaTeX 用 sizing 类标出字号：size6 是正文，size3 是七成（TeX 的行内分数），size1 是五成。
 const sizes = (h: string) => new Set([...h.matchAll(/reset-size\d+ size\d+/g)].map((m) => m[0]));
-const annotation = (h: string) => /<annotation[^>]*>([^<]*)</.exec(h)?.[1];
+// HTML 里 & < > 是转义过的，还原成源码再比。
+const annotation = (h: string) =>
+  /<annotation[^>]*>([^<]*)</
+    .exec(h)?.[1]
+    .replace(/&#x26;|&amp;/g, "&")
+    .replace(/&#x3C;|&lt;/g, "<")
+    .replace(/&#x3E;|&gt;/g, ">");
 // 这一行最高的那一截（KaTeX 的 strut，按公式字号的 em）。正文行高 31.45 像素，公式字号 20.57 像素。
 const strut = (h: string) => Math.max(...[...h.matchAll(/class="strut" style="height:([\d.]+)em/g)].map((m) => Number(m[1])));
 const linePx = (h: string) => Math.max(31.45, strut(h) * 20.57);
@@ -56,6 +62,8 @@ test("容易改坏的写法排出来都不报错", () => {
       String.raw`\left\lt x \right\gt`,
       String.raw`\left\{ x \middle| x > 0 \right\}`,
       String.raw`\left[\frac{a}{b}\right]^2`,
+      String.raw`x^\left(a\right)`,
+      String.raw`\left(\begin{smallmatrix}a&b\\c&d\end{smallmatrix}\right)`,
     ]) {
       const h = html(tex);
       assert.doesNotMatch(h, /katex-error/, tex);
