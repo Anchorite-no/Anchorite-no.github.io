@@ -1052,6 +1052,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       companions.delete(m);
       continue;
     }
+    // 慢不慢半拍跟着同伴这一程的（回列表、回目录那一行时月日慢半拍，再前进回去又不慢）：不然同一个手感、不同的
+    // 瞄准点，两个一边飞一边拉开。下面两条路都要。
+    if (moving.some((g) => g.mover === c.mate)) m.lag = c.mate.lag;
     // 它所在的那一页被拿回来了（离开不到一眨眼又回去），同伴也回来了：它是这一页上的它，回自己排着的地方。
     if (back && newMain.contains(m.el) && moving.some((g) => g.mover === c.mate)) {
       companions.delete(m);
@@ -1065,8 +1068,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     if (!leaving || !moving.some((g) => g.mover === c.mate)) continue;
     m.lx = c.mate.lx + c.rx;
     m.ly = c.mate.ly + c.ry;
-    // 慢不慢半拍也跟着同伴这一程的（回列表、回目录那一行时月日慢半拍）：不然同一个手感、不同的瞄准点，两个一边掉头一边拉开。
-    m.lag = c.mate.lag;
     moving.push({ mover: m, resting: false });
   }
   // 这一程拆开的那部分（4½）：留在离开的那一页上，按此刻和同伴的相对位置贴着同伴走，随那一页淡掉。
