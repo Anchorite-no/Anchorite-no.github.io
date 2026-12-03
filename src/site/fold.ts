@@ -142,8 +142,11 @@ export function initFold(): void {
   document.addEventListener(
     "click",
     (e) => {
+      // 带修饰键、中键、target 是别处的：浏览器在新标签页、新窗口里打开，这一页不动。
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-      if (a instanceof HTMLAnchorElement && a.hash && a.pathname === location.pathname && a.search === location.search) reopen(a.hash);
+      if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== "_self")) return;
+      if (a.hash && a.pathname === location.pathname && a.search === location.search) reopen(a.hash);
     },
     true,
   );
