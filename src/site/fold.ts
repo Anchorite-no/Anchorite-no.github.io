@@ -1,4 +1,4 @@
-// 折叠块（正文里的 <details>、折叠的提示块）怎么开、怎么收。
+// 折叠块（正文里的 <details>、折叠的提示块、一组文章，src/components/GroupList.astro）怎么开、怎么收。
 //
 // 点标题：框的高度是一根弹簧（和换页同一个手感，从静止起步），框的下沿往下走。里面的字不动，动的是框能看见的范围，
 // 和打开文章时正文从标题底下卷开是同一个说法：眼睛先落在第一行，第一行一开始就在它最后的位置上，不用追着字读。
@@ -10,10 +10,12 @@
 //
 // 只接管点标题（鼠标、触屏、键盘的回车和空格都是 click）。别的方式打开的（Ctrl F 搜到收着的字、跳到里面的锚点、
 // 打印前全打开）由浏览器一下打开：它要马上滚到那段字上，不能等框慢慢长。没有 JS 时就是浏览器原生的一下打开。
-// 框外的样子（只在下沿裁、箭头朝要去的那一头）在 prose.css 的 [data-folding] 里。
+// 框外的样子（只在下沿裁、箭头朝要去的那一头）在 prose.css 和 GroupList.astro 的 [data-folding] 里。
+// 每点一下，在这个框上发一个 fold 事件（冒泡），detail 是要去的那一头：1 打开，0 收起。一组文章开没开记在历史里，靠它。
 
 import { boost, feel } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
+import { onArrive } from "../motion/morph.ts";
 import { hashId } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
@@ -30,6 +32,15 @@ interface Fold {
 }
 
 const folds = new Map<HTMLDetailsElement, Fold>();
+
+/** 能开收的框的标题：正文里的，和一组文章的那一行。 */
+const SUMMARY = ".prose summary, details[data-group] > summary";
+
+/** 这个框要去的那一头：正在开收的看它的目标（收到一半时 open 还在），不然看它现在开没开。 */
+export function goalOf(d: HTMLDetailsElement): boolean {
+  const s = folds.get(d);
+  return s ? s.goal === 1 : d.open;
+}
 
 /**
  * 量收着、打开时各多高：拿掉锁着的高度，打开量一次、收起量一次，再打开。在同一个任务里做完，画不出中间的样子。
@@ -107,12 +118,22 @@ function toggle(d: HTMLDetailsElement): void {
   measure(d, s);
   paint(d, s);
   run(tick);
+  d.dispatchEvent(new CustomEvent("fold", { bubbles: true, detail: s.goal }));
 }
 
 export function initFold(): void {
+  // 换进来的页面可能是离开那一刻的一份拷贝（首屏那一页存进缓存时，src/motion/route.ts）：正在开收时拷下来的，
+  // 带着锁住的高度。新页面上没有在开收的框，拿掉这些，按它开没开排。
+  onArrive((main) => {
+    for (const d of main.querySelectorAll<HTMLDetailsElement>("details[data-folding]")) {
+      d.style.removeProperty("height");
+      delete d.dataset.folding;
+      delete d.dataset.foldTo;
+    }
+  });
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || !(e.target instanceof Element)) return;
-    const summary = e.target.closest(".prose summary");
+    const summary = e.target.closest(SUMMARY);
     const d = summary?.parentElement;
     if (!summary || !(d instanceof HTMLDetailsElement) || d.querySelector(":scope > summary") !== summary) return;
     // 标题里的链接、按钮照它们自己的来。

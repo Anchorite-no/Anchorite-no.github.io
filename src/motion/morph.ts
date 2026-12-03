@@ -712,8 +712,21 @@ export interface SwapOptions {
   side?: number;
 }
 
+/**
+ * 新页面放进文档之前，把它摆成这一程该有的样子（比如列表上哪几组开着，src/site/groups.ts）。配对、量位置都在这之后，
+ * 所以要飞回去的那一行已经露出来了。拿回来的页面（离开不到一眨眼又回去）不用摆：它就是刚才的样子。
+ * `leaving` 是正在离开的那一页（pageKey），`old` 是它的内容。
+ */
+export type Arrive = (main: HTMLElement, from: { leaving: string; old: HTMLElement }) => void;
+const arrivals: Arrive[] = [];
+export function onArrive(fn: Arrive): void {
+  arrivals.push(fn);
+}
+
 /** 配上对的一对：旧页面上的 el 挪进了新页面 slot 的位置，原处留着替身 ghost。拆开时照这里放回去。 */
 interface Pair {
+  /** data-morph。 */
+  id: string;
   el: HTMLElement;
   slot: HTMLElement;
   ghost: HTMLElement;
@@ -780,6 +793,34 @@ function unpair(p: Pair): void {
   if (p.slot.dataset.ghost !== undefined) reveal(p.slot);
 }
 
+/**
+ * 一对换一处落脚（新页面上同一个东西的另一处）：原来那一处放回去，el 的属性换成新这一处的，挪进去。
+ * 慢不慢半拍、属于哪个整体、拐角也照新这一处。
+ */
+function moveSlot(p: Pair, to: HTMLElement): void {
+  p.el.replaceWith(p.slot);
+  for (const a of [...p.el.attributes]) if (a.name !== "style") p.el.removeAttribute(a.name);
+  for (const a of [...to.attributes]) {
+    if (a.name !== "style" && a.name !== "aria-hidden" && a.name !== "data-ghost") p.el.setAttribute(a.name, a.value);
+  }
+  to.replaceWith(p.el);
+  p.slot = to;
+  p.whole = to.dataset.whole;
+  for (const m of p.movers) {
+    m.lag = to.dataset.lag !== undefined;
+    m.whole = p.whole;
+    m.corner = [m.corner?.[0], to.dataset.corner];
+  }
+}
+
+/** 在收着的 <details> 里（不是它的标题那一行）：排出来看不见。 */
+function folded(el: HTMLElement): boolean {
+  for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
+    if (!d.open && !d.querySelector(":scope > summary")?.contains(el)) return true;
+  }
+  return false;
+}
+
 /** 替身重新当真身：看得见、读屏读得到，拿掉它从真身那里抄来的挪动、锁住的样式。 */
 function reveal(g: HTMLElement): void {
   g.style.removeProperty("visibility");
@@ -816,38 +857,54 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     newMain.setAttribute("data-swap", "");
   } else {
     newMain = make();
+    for (const fn of arrivals) fn(newMain, { leaving: opts.leaving, old: oldMain });
   }
 
   // 1. 记下同一个东西此刻的样子（每一段），节点挪进新页面占位的地方，原处留一个看不见的替身。
   //    停着的东西此刻不在画面上（读到一半回列表，标题早滚出屏幕了）就不飞，当没配上对：旧的随旧页面淡掉，新的随新页面
   //    升上来。用户没看见它，它就不是「已经显示着的」；从屏幕外飞进来，看到的是凭空冒出来的东西。正在飞的接着飞（正看着它）。
-  const olds = new Map<string, HTMLElement>();
+  //    同一个东西在一页上可能出现在两处（文章页上一组的目录里有下一篇，文末的「下一篇」也是它）：一程只飞一个。
+  //    旧页面上挑正在飞的那一处，不然挑看得见的那一处。新页面上先给收着的 <details> 外面的那一处（收着的看不见），
+  //    排好以后它不在画面上、另一处在，就换到那一处（4½）。没轮上的那几处当没配上对。
+  const olds = new Map<string, HTMLElement[]>();
   for (const el of oldMain.querySelectorAll<HTMLElement>("[data-morph]:not([data-ghost])")) {
-    olds.set(el.dataset.morph ?? "", el);
+    const id = el.dataset.morph ?? "";
+    const list = olds.get(id);
+    if (list) list.push(el);
+    else olds.set(id, [el]);
   }
   const [from, to] = band();
+  const seen = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    return inView(r.top, r.bottom, from, to, ROUTE.seen);
+  };
   let moved: HTMLElement[] = [];
   let moving: { mover: Mover; resting: boolean }[] = [];
   // 新页面里没配上对的（旧页面没有这个东西，比如去同一年的另一篇，年份配上了，标题和月日是新的）：到第 5 步升上来。
   const lone: HTMLElement[] = [];
   const pairs: Pair[] = [];
-  for (const slot of newMain.querySelectorAll<HTMLElement>("[data-morph]")) {
+  // 新页面上同一个东西的另外几处（见上面）：4½ 里第一处不在画面上时换过去。
+  const spare = new Map<string, HTMLElement[]>();
+  const slots = [...newMain.querySelectorAll<HTMLElement>("[data-morph]")];
+  const hidden = new Set(slots.filter(folded));
+  for (const slot of [...slots.filter((s) => !hidden.has(s)), ...hidden]) {
     const id = slot.dataset.morph ?? "";
-    const el = olds.get(id);
+    if (pairs.some((p) => p.id === id)) {
+      spare.set(id, [...(spare.get(id) ?? []), slot]);
+      lone.push(slot);
+      continue;
+    }
+    const keyOf = (i: number) => `${id}\u0000${i}`;
+    const flyingOf = (el: HTMLElement) => partsOf(el).some((part, i) => movers.get(keyOf(i))?.el === part);
+    const cands = olds.get(id) ?? [];
+    const el = cands.find(flyingOf) ?? cands.find(seen);
     if (!el) {
       lone.push(slot);
       continue;
     }
     const parts = partsOf(el);
-    const keys = parts.map((_, i) => `${id}\u0000${i}`);
-    const flying = parts.some((part, i) => movers.get(keys[i])?.el === part);
-    if (!flying) {
-      const r = el.getBoundingClientRect();
-      if (!inView(r.top, r.bottom, from, to, ROUTE.seen)) {
-        lone.push(slot);
-        continue;
-      }
-    }
+    const keys = parts.map((_, i) => keyOf(i));
+    const flying = flyingOf(el);
     // 拐角是两页各自声明的：属性换成新页面的之前先记下旧页面那一份。
     const bend: [string | undefined, string | undefined] = [el.dataset.corner, slot.dataset.corner];
     // 谁慢半拍由要去的那一页定：打开文章时标题后到，回列表时年份和月日后到（倒过来放，最后到的最先走）。
@@ -876,7 +933,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
     slot.replaceWith(el);
     moved.push(el);
-    pairs.push({ el, slot, ghost, attrs, keys, movers: got.map((g) => g.mover), resting: !flying, whole });
+    pairs.push({ id, el, slot, ghost, attrs, keys, movers: got.map((g) => g.mover), resting: !flying, whole });
   }
   // 拿回来的页面里没被换掉的替身（它的真身不在这一页）：让它重新看得见，不能有标题一直隐着。
   for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) reveal(g);
@@ -941,10 +998,20 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const leavers: { part: HTMLElement; key: string; mate: Mover; whole: string | undefined }[] = [];
   for (const group of groupsOf(pairs)) {
     if (group.some((p) => !p.resting)) continue;
-    const out = group.filter((p) => {
-      const r = p.el.getBoundingClientRect();
-      return !inView(r.top, r.bottom, from, to, ROUTE.seen);
-    });
+    // 新页面上同一个东西还有一处在画面上（后退回到读到底的那一篇：目录里的那一行在屏幕上面，文末的「下一篇」看得见）：
+    // 换到那一处，不拆。
+    for (const p of group) {
+      if (seen(p.el)) continue;
+      const alt = spare.get(p.id)?.find(seen);
+      if (!alt) continue;
+      const at = lone.indexOf(alt);
+      if (at >= 0) lone.splice(at, 1, p.slot);
+      else lone.push(p.slot);
+      spare.set(p.id, [...(spare.get(p.id) ?? []).filter((s) => s !== alt), p.slot]);
+      moveSlot(p, alt);
+      measureTargets(p.movers);
+    }
+    const out = group.filter((p) => !seen(p.el));
     const stay = group.filter((p) => !out.includes(p));
     for (const p of out) {
       // 同伴：同一串里留下来飞的、在旧页面上和它排在一处的那一个（文章页上同一个 <time> 里的月日）。

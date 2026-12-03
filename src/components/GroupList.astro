@@ -1,0 +1,173 @@
+---
+// 一组文章：收着时是一行（组名、篇数），点它，组员从这一行底下卷出来，下面的东西被框的下沿推下去；半路再点就掉头
+// （和正文里的折叠块同一套，src/site/fold.ts）。没有 JS 时就是浏览器自己的 <details>。
+//
+// 首页列表上和文章页上是同一个东西：打开组里的一篇时，列表上这一行（组名、篇数）飞到文章页标题上面；在文章页上
+// 点它，就地卷开这一组的目录，点别的一篇直接换过去。哪几组开着记在这一条历史里（src/site/groups.ts）。
+import { countMorph, groupMorph, yearMorphOf, type Group } from "../lib/posts.ts";
+import PostRow from "./PostRow.astro";
+
+interface Props {
+  group: Group;
+  /**
+   * 在文章页上：这一篇的 id。目录里它那一行空着，只在左边那条线上加粗一段：它的标题就是下面的大标题，
+   * 同一个东西不在一页上出现两次（换成别的一篇时，大标题落回这个空位，那一行的标题飞上去当大标题）。
+   */
+  current?: string;
+}
+
+const { group, current } = Astro.props;
+const onPost = current !== undefined;
+// 回到列表时组名、篇数和年份、月日一样慢半拍（标题先回到那一行）；去文章页时它们和日期一起先到，标题后到。
+const lag = onPost ? undefined : "";
+---
+
+<details class="group" data-group={group.id} data-where={onPost ? "post" : "list"}>
+  <summary class="head" data-press data-flat>
+    {/* 组名和篇数是这一行的两部分，一起出发、一起到（data-whole）。箭头长在组名后面，跟着组名走。 */}
+    <span class="name" data-morph={groupMorph(group.id)} data-lag={lag} data-whole="group" data-enter>{group.title}</span>
+    <span class="count" data-morph={countMorph(group.id)} data-lag={lag} data-whole="group" data-enter>
+      {group.members.length} 篇
+    </span>
+  </summary>
+  <ol class="members">
+    {
+      group.members.map((p) =>
+        p.id === current ? (
+          <li class="here" aria-current="page">
+            <span class="visually-hidden">{p.data.title}</span>
+          </li>
+        ) : (
+          <li>
+            <PostRow post={p} year={p.data.date.getUTCFullYear() === group.year ? undefined : yearMorphOf(p, group)} />
+          </li>
+        ),
+      )
+    }
+  </ol>
+</details>
+
+<style>
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
+    transition: background-color var(--ms-calm) var(--ease-calm);
+  }
+
+  .head::-webkit-details-marker {
+    display: none;
+  }
+
+  /* 和文章标题同样的字重：从列表飞到文章页时只变大小和位置，字重不跳。 */
+  .name {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  /*
+   * 箭头：收着朝右，打开时转下来。点下去同一帧就朝要去的那一头转（data-fold-to，走 CSS 的 settle 曲线），
+   * 不等框从静止慢慢起步（src/site/fold.ts）。和组名隔开半个字多一点：用户说 0.3em 时「离左边的标题有点近」。
+   */
+  .name::after {
+    content: "";
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-left: 0.45em;
+    vertical-align: -0.04em;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
+      center / contain no-repeat;
+    transition: rotate var(--ms-settle) var(--ease-settle);
+  }
+
+  .group[open] .name::after {
+    rotate: 90deg;
+  }
+
+  .count {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    .head:hover {
+      background: var(--hover);
+    }
+  }
+
+  .head[data-pressed] {
+    background: var(--hover-strong);
+  }
+
+  /* 组员：缩进一格，左边一条细线把它们连到组名底下。 */
+  .members {
+    margin: 0 0 0 12px;
+    padding: 0 0 0 4px;
+    border-left: 1px solid var(--line);
+    list-style: none;
+  }
+
+  /* 文章页上这一篇的空位：和一行一样高，左边那条线在这里加粗一段（和侧边的轴上「读到哪了」那一横同一个说法）。 */
+  .here {
+    position: relative;
+    height: calc(1.0625rem * 1.5 + 20px);
+  }
+
+  .here::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: -6px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+
+  /*
+   * 正在开收（src/site/fold.ts）：高度锁在弹簧此刻的值上，组员照最后的样子排好不动，只在框的下沿裁掉，
+   * 框长到哪儿露到哪儿（上、左、右不裁，键盘聚焦的那圈框不被裁掉）。箭头朝要去的那一头（收到一半 open 还在，不看 [open]）。
+   */
+  .group[data-folding] {
+    box-sizing: border-box;
+    clip-path: inset(-100vmax -100vmax 0 -100vmax);
+  }
+
+  .group[data-folding] .name::after {
+    rotate: 0deg;
+  }
+
+  .group[data-folding][data-fold-to="open"] .name::after {
+    rotate: 90deg;
+  }
+
+  /* 文章页上：在日期和大标题之间，字比列表上小一号，左边和大标题对齐。展开的目录和大标题之间留一点空。 */
+  .group[data-where="post"] {
+    margin: -4px -12px 4px;
+  }
+
+  .group[data-where="post"] .head {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .group[data-where="post"] .name {
+    font-size: 0.9375rem;
+  }
+
+  .group[data-where="post"] .members {
+    padding-bottom: 8px;
+  }
+</style>

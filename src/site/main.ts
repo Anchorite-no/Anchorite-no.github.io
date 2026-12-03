@@ -2,6 +2,7 @@ import { Follower } from "../motion/follow.ts";
 import { initPress } from "../motion/press.ts";
 import { initRouter } from "../motion/route.ts";
 import { initFold } from "./fold.ts";
+import { initGroups } from "./groups.ts";
 import { loadSavedFeel } from "./saved-feel.ts";
 
 /**
@@ -20,17 +21,20 @@ markSummaries();
 initPress();
 initRouter();
 initFold();
+initGroups();
 
 // 折叠块的标题是开关：连着点几下（开、关、再开）浏览器会当成双击、三击去选字，三击选中整块，展开的内容一起变蓝。
-// 在标题上连点不选字；单击照常开关，从标题拖着选字也照常。
+// 在标题上连点不选字；单击照常开关，从标题拖着选字也照常。一组文章的那一行也一样。
 document.addEventListener("mousedown", (e) => {
-  if (e.detail > 1 && e.target instanceof Element && e.target.closest(".prose summary")) e.preventDefault();
+  if (e.detail > 1 && e.target instanceof Element && e.target.closest(".prose summary, details[data-group] > summary")) {
+    e.preventDefault();
+  }
 });
 
-// 打印时收着的也要印出来：打印前全打开，印完把刚才打开的收回去。
+// 打印时收着的也要印出来：打印前全打开，印完把刚才打开的收回去。文章页标题上面那一组的目录不算正文，照原样印。
 let openedForPrint: HTMLDetailsElement[] = [];
 addEventListener("beforeprint", () => {
-  openedForPrint = [...document.querySelectorAll<HTMLDetailsElement>("details:not([open])")];
+  openedForPrint = [...document.querySelectorAll<HTMLDetailsElement>('details:not([open]):not([data-where="post"])')];
   for (const d of openedForPrint) d.open = true;
 });
 addEventListener("afterprint", () => {
