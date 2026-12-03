@@ -24,7 +24,7 @@ const { post, group } = Astro.props;
 // 读完接着读的：组里的下一篇。
 const next = group && nextIn(group.members, post.id);
 const { Content, headings } = await render(post);
-// 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的），这一列只剩回列表的 ‹。
+// 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的）。
 // 页底脚注那一节的标题只给读屏用（看不见），不算一节。
 const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== "footnote-label");
 ---
@@ -101,24 +101,16 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       )
     }
     {/*
-      文章左边这一列：最上面是回列表的 ‹（离开这一篇），下面是这一篇的轴（去这一篇里的哪一节）。一列都是能去的地方，
-      悬停时长出要去的地方的名字。没有轴（小标题少于两个）也有 ‹。宽屏才有 ‹：窄屏上这一列只是左边 20 像素的一条、
-      平常淡着，放不下一个点得到的按钮，回列表靠顶栏的「文章」和系统的返回。
+      文章左边这一列是这一篇的轴（去这一篇里的哪一节），悬停时长出那一节的名字；小标题少于两个就不放。
+      原来最上面还有一个回列表的 ‹，用户删掉了：「我们的回退按钮其实是冗余的……这样一个页面中有两个相同功能的按钮」
+      （顶栏的「文章」就是回列表，身后有列表时也是退回去，src/motion/route.ts）。轴回到最上面。
+      这一列打开文章时整块一起浮上来（data-unroll="whole"，src/motion/morph.ts），和正文同时出来，只是晚出发一点、慢一点。
+      标在外面这一层：窄屏上轴平常淡着，淡在里面那一层，两层的透明度相乘，不会被它闪出来。
     */}
-    {/*
-      这一列打开文章时整块一起浮上来（data-unroll="whole"，src/motion/morph.ts）：‹ 和轴是一个东西，不一截一截地露。
-      和正文同时出来，只是晚出发一点、慢一点。标在外面这一层：窄屏上轴平常淡着，淡在里面那一层，两层的透明度相乘，不会被它闪出来。
-    */}
-    <div class="rail" data-rail data-unroll="whole" style={marks.length >= 2 ? `--n: ${marks.length}` : undefined}>
-      <div class="rail-inner" data-rail-inner>
-        <a class="rail-up" href="/" aria-label="文章列表" data-press>
-          <svg class="chevron" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M9 2.5 4.5 7 9 11.5" />
-          </svg>
-          <span class="label">文章</span>
-        </a>
-        {
-          marks.length >= 2 && (
+    {
+      marks.length >= 2 && (
+        <div class="rail" data-rail data-unroll="whole" style={`--n: ${marks.length}`}>
+          <div class="rail-inner" data-rail-inner>
             <nav class="rail-marks" aria-label="这一篇的小标题">
               <ol>
                 {marks.map((h) => (
@@ -132,10 +124,10 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
               </ol>
               <span class="here" data-rail-here aria-hidden="true" />
             </nav>
-          )
-        }
-      </div>
-    </div>
+          </div>
+        </div>
+      )
+    }
   </article>
 </Site>
 

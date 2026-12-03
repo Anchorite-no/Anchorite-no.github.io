@@ -35,7 +35,7 @@ function init(): void {
   const on = { signal: ac.signal, passive: true };
   rail.style.setProperty("--rail-grow", `${RAIL.grow}px`);
 
-  // 字往左长，左边空白够不够：不够就往右长、盖在正文开头上（data-tight）。‹ 和横的字从同一处长出来，按这一列量。
+  // 字往左长，左边空白够不够：不够就往右长、盖在正文开头上（data-tight）。横的字从这一列长出来，按这一列量。
   // 窗口变了、滚动条出来或者没了（栏跟着挪半个滚动条），都重量；页面只是变高（折叠块开收）时量出来一样，不写。
   let room = NaN;
   const fit = () => {
