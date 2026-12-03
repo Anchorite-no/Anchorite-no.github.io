@@ -23,9 +23,15 @@
   --shadow-rest: 0 0 0 1px rgb(0 0 0 / 0.08);
   --shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.1), 0 8px 24px rgb(0 0 0 / 0.1);
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
-    "Noto Sans SC", sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+  /*
+   * 正文：英文和数字用衬线（Source Serif 4，自己带着字体文件，各平台一个样；数字默认是等高的，和中文日期排在一起不高低乱跳；
+   * 放大了一点，和中文一样大，见 src/styles/fonts.ts），中文落到后面的系统黑体。画在画布里的小字（实验室的示波器）还用 --font-sans。
+   */
+  --font-cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC";
+  --font-text: "Text Serif", Georgia, var(--font-cjk), serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", var(--font-cjk), sans-serif;
+  /* 代码：VS Code 在各平台的默认字体（Windows 是 Consolas，Mac 是 Menlo，Linux 是 Droid Sans Mono）；中文落到系统黑体。 */
+  --font-mono: Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", var(--font-cjk), monospace;
 
   /* 顶栏的高：它吸在最上面，跳到锚点、吸顶的东西都要让开它（src/layouts/Site.astro）。 */
   --head: 86px;
@@ -71,7 +77,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--font-text);
   font-size: clamp(1rem, 0.94rem + 0.25vw, 1.0625rem);
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;

@@ -1,8 +1,9 @@
 ---
-import "@fontsource-variable/jetbrains-mono";
 import "../styles/global.css";
 import { feelCss } from "../motion/css.ts";
 import { DEFAULTS } from "../motion/feel.ts";
+// 英文和数字的衬线字体（放大到和中文一样大）：@font-face 写在 <head> 里，最常用的那份预加载。
+import { SERIF_PRELOAD, serifFaces } from "../styles/fonts.ts";
 
 interface Props {
   title: string;
@@ -20,7 +21,8 @@ const feelRoot = `:root{${feelCss(DEFAULTS)}}`;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
-    <style is:inline set:html={feelRoot}></style>
+    <link rel="preload" href={SERIF_PRELOAD} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={serifFaces + feelRoot}></style>
   </head>
   <body>
     <slot />
