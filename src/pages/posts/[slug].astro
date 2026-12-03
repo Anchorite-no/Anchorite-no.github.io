@@ -85,13 +85,13 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       悬停时长出要去的地方的名字。没有轴（小标题少于两个）也有 ‹。宽屏才有 ‹：窄屏上这一列只是左边 20 像素的一条、
       平常淡着，放不下一个点得到的按钮，回列表靠顶栏的「文章」和系统的返回。
     */}
-    <div class="rail" data-rail style={marks.length >= 2 ? `--n: ${marks.length}` : undefined}>
-      {/*
-        这一列不跟着正文卷，自己分先后（src/motion/morph.ts）：‹ 是轴的头，先卷开（data-unroll="first"）；它整个露出来以后，
-        轴从它底下卷开（data-unroll="then"）。回去时倒过来，轴先收，‹ 后走。
-      */}
+    {/*
+      这一列打开文章时整块一起浮上来（data-unroll="whole"，src/motion/morph.ts）：‹ 和轴是一个东西，不一截一截地露。
+      和正文同时出来，只是晚出发一点、慢一点。标在外面这一层：窄屏上轴平常淡着，淡在里面那一层，两层的透明度相乘，不会被它闪出来。
+    */}
+    <div class="rail" data-rail data-unroll="whole" style={marks.length >= 2 ? `--n: ${marks.length}` : undefined}>
       <div class="rail-inner" data-rail-inner>
-        <a class="rail-up" href="/" aria-label="文章列表" data-press data-unroll="first">
+        <a class="rail-up" href="/" aria-label="文章列表" data-press>
           <svg class="chevron" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M9 2.5 4.5 7 9 11.5" />
           </svg>
@@ -99,7 +99,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
         </a>
         {
           marks.length >= 2 && (
-            <nav class="rail-marks" aria-label="这一篇的小标题" data-unroll="then">
+            <nav class="rail-marks" aria-label="这一篇的小标题">
               <ol>
                 {marks.map((h) => (
                   <li>
