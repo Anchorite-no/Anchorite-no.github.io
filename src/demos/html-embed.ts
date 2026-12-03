@@ -64,6 +64,9 @@ class HtmlEmbed extends Demo {
     const win = this.#frame.contentWindow as (Window & typeof globalThis) | null;
     if (!win) return;
     const root = doc.documentElement;
+    // 框正好包住内容，里面用不着滚：关掉里面的滚动。不关的话 Windows 上会卡在一条空滚动条上——框先比内容矮，出了滚动条，
+    // 内容变窄（800 → 785）、按宽度缩放的图跟着变矮，量出来刚好放得下；可滚动条一撤，内容变宽又放不下，滚动条只好一直留着。
+    root.style.overflow = "hidden";
     const measure = () => {
       const h = Math.ceil(root.getBoundingClientRect().height);
       if (h > 0) this.#frame.style.height = `${h}px`;
