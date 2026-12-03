@@ -471,7 +471,7 @@ function measureTargets(ms: Mover[]): void {
     m.oneLine = m.el.getClientRects().length <= 1 && r.height < lh * 1.5;
     m.lx = r.left + scrollX;
     m.ly = r.top + scrollY;
-    m.ls = parseFloat(getComputedStyle(m.el).fontSize) || m.ls;
+    m.ls = parseFloat(cs.fontSize) || m.ls;
     if (m.box && !sizes.has(m.box)) sizes.set(m.box, m.box.getBoundingClientRect());
   }
   for (const [box, r] of sizes) {
