@@ -63,6 +63,9 @@ test("容易改坏的写法排出来都不报错", () => {
       String.raw`\left\{ x \middle| x > 0 \right\}`,
       String.raw`\left[\frac{a}{b}\right]^2`,
       String.raw`x^\left(a\right)`,
+      String.raw`\sqrt\left(x\right)`,
+      String.raw`\frac{a}\left(b\right)`,
+      String.raw`\sum_{i=1}^{n}\left(a_i\right)`,
       String.raw`\left(\begin{smallmatrix}a&b\\c&d\end{smallmatrix}\right)`,
     ]) {
       const h = html(tex);

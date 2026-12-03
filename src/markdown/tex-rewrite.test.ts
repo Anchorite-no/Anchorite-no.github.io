@@ -50,7 +50,7 @@ test("\\left … \\right 里的 \\over、颜色、字号开关只管到括号里
 });
 
 test("\\left. \\right. 去掉以后，前后的控制词不会拼到一起", () => {
-  assert.equal(t(String.raw`\quad\left.x\right|_0`), String.raw`\quad{x}|_0`);
+  assert.equal(t(String.raw`\left.\alpha x\right|_0`), String.raw`{\alpha x}|_0`);
   assert.equal(t(String.raw`\left(\alpha\right.b`), String.raw`({\alpha}b`);
 });
 
@@ -70,10 +70,22 @@ test("矩阵、分段函数、\\substack：括号照 TeX 的规矩长（普通�
   assert.equal(t(String.raw`\left(\begin{smallmatrix}\frac12\end{smallmatrix}\right)`), String.raw`\left(\begin{smallmatrix}\mfrac12\end{smallmatrix}\right)`);
 });
 
-test("直接当上下标的 \\left … \\right：换成普通括号后再包一层", () => {
+test("前面有东西时换成的普通括号再包一层（\\left…\\right 可能整个是参数）", () => {
   assert.equal(t(String.raw`x^\left(a\right)`), String.raw`x^{({a})}`);
   assert.equal(t(String.raw`x_ \left[ i \right] y`), String.raw`x_ {[{ i }]} y`);
+  assert.equal(t(String.raw`\sqrt\left(x\right)`), String.raw`\sqrt{({x})}`);
+  assert.equal(t(String.raw`\frac{a}\left(b\right)`), String.raw`\mfrac{a}{({b})}`);
+  assert.equal(t(String.raw`\frac\left(a\right)b`), String.raw`\mfrac{({a})}b`);
+  assert.equal(t(String.raw`f\left(x\right)`), String.raw`f{({x})}`);
+  assert.equal(t(String.raw`\quad\left.x\right|_0`), String.raw`\quad{{x}|}_0`);
+});
+
+test("运算符（连同它的上下标）后面不包：包了会多一点空", () => {
   assert.equal(t(String.raw`\sin\left(x\right)`), String.raw`\sin({x})`);
+  assert.equal(t(String.raw`\sin^2 \left(x\right)`), String.raw`\sin^2 ({x})`);
+  assert.equal(t(String.raw`\sum_{i=1}^{n}\left(a_i\right)`), String.raw`\sum_{i=1}^{n}({a_i})`);
+  assert.equal(t(String.raw`\operatorname{f}\left(x\right)`), String.raw`\operatorname{f}({x})`);
+  assert.equal(t(String.raw`\operatorname*{arg\,max}\left(x\right)`), String.raw`\operatorname*{arg\,max}({x})`);
 });
 
 test("里外两层括号都换", () => {

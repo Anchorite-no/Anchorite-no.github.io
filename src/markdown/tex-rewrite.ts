@@ -60,6 +60,7 @@ export function serialize(toks: Tok[]): string {
 }
 
 const isCs = (t: Tok | undefined, ...names: string[]): boolean => t?.k === "cs" && names.includes(t.name);
+const isChar = (t: Tok | undefined, ...chars: string[]): boolean => t?.k === "char" && chars.includes(t.raw);
 
 /** 从 i 开始跳过空白和注释，返回下一个有内容的记号的位置。 */
 function skipBlank(toks: Tok[], i: number): number {
@@ -87,10 +88,42 @@ function hasMultiline(toks: Tok[]): boolean {
   return false;
 }
 
-/** out 里最后一个有内容的记号（跳过空白、注释）。 */
-function lastSolid(out: Tok[]): Tok | undefined {
-  for (let i = out.length - 1; i >= 0; i--) if (out[i].k !== "space" && out[i].k !== "comment") return out[i];
-  return undefined;
+/** 从 i 往前找最近一个有内容的记号（跳过空白、注释）的位置；没有就是 -1。 */
+function solidBefore(out: Tok[], i: number): number {
+  for (let j = i - 1; j >= 0; j--) if (out[j].k !== "space" && out[j].k !== "comment") return j;
+  return -1;
+}
+
+/** 运算符（\sin、\sum、\operatorname{…}……）：后面接普通括号和接 {…} 的间距不一样（接 {…} 多一点空）。 */
+const OPS = [
+  "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth",
+  "log", "ln", "lg", "exp", "max", "min", "sup", "inf", "lim", "liminf", "limsup", "det", "gcd", "Pr", "arg", "deg", "dim",
+  "hom", "ker", "sum", "prod", "coprod", "int", "iint", "iiint", "oint", "bigcup", "bigcap", "bigoplus", "bigotimes",
+  "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot",
+];
+
+/**
+ * 换成的普通括号要不要外面再包一层 {…}。\left…\right 在 KaTeX 里能整个当参数（x^\left(a\right)、\sqrt\left(x\right)、
+ * \frac{a}\left(b\right)），换成普通括号后参数只剩一个 (，所以前面有东西时一律包。只有紧挨在运算符（连同它的上下标）
+ * 后面时不包：按 TeX 的间距表，包成 {…} 以后只有「运算符后面」的间距会变（多一点空），别的位置都一样。公式开头不用包。
+ */
+function needsWrap(out: Tok[]): boolean {
+  let j = solidBefore(out, out.length);
+  if (j < 0) return false;
+  // 跳过上下标：……\sum_{i}^{n} → 找到 \sum。
+  for (let s = solidBefore(out, j); s >= 0 && isChar(out[s], "^", "_"); s = solidBefore(out, j)) {
+    j = solidBefore(out, s);
+    if (j < 0) return true;
+  }
+  const nucleus = out[j];
+  if (isCs(nucleus, ...OPS)) return false;
+  // \operatorname{f}、\operatorname*{f}、\mathop{f}
+  if (nucleus.k === "group") {
+    let p = solidBefore(out, j);
+    if (p >= 0 && isChar(out[p], "*")) p = solidBefore(out, p);
+    if (p >= 0 && isCs(out[p], "operatorname", "mathop", "operatornamewithlimits")) return false;
+  }
+  return true;
 }
 
 /**
@@ -149,10 +182,7 @@ export function rewriteInline(toks: Tok[], inPair = false): Tok[] {
       }
       const inner = rewriteInline(content, true);
       const plain: Tok[] = [...plainDelim(toks[open]), { k: "group", children: inner, closed: true }, ...plainDelim(toks[shut])];
-      // 紧跟在 ^ _ 后面（x^\left(a\right)）：整个 \left…\right 是上下标，换成普通括号后要再包一层，不然上标只剩一个 (。
-      const prev = lastSolid(out);
-      const isScript = prev?.k === "char" && (prev.raw === "^" || prev.raw === "_");
-      out.push(...(isScript ? [{ k: "group", children: plain, closed: true } as Tok] : plain));
+      out.push(...(needsWrap(out) ? [{ k: "group", children: plain, closed: true } as Tok] : plain));
       i = shut;
     } else if (t.k === "group") {
       out.push({ k: "group", children: rewriteInline(t.children, inPair), closed: t.closed });
