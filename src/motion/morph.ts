@@ -477,6 +477,8 @@ function paint(ms: Mover[]): void {
   for (const m of ms) {
     m.el.style.position = "relative";
     m.el.style.fontSize = `${m.s.x.toFixed(3)}px`;
+    // 正在飞：样式可以按这个挑（比如组名飞的路上不折行，它所在的那一行已经锁成最后的宽度、字还大）。落定就拿掉。
+    m.el.setAttribute("data-flying", "");
   }
   const rects = ms.map((m) => m.el.getBoundingClientRect());
   ms.forEach((m, i) => {
@@ -490,6 +492,7 @@ function paint(ms: Mover[]): void {
 /** 一段落定（或者被丢掉）：拿掉它的样式；它所在的那一块没有别的段还在动，就解锁。 */
 function release(m: Mover): void {
   for (const p of ["position", "font-size", "left", "top"]) m.el.style.removeProperty(p);
+  m.el.removeAttribute("data-flying");
   const box = m.box;
   if (box && ![...movers.values()].some((o) => o !== m && o.box === box)) unlock(box);
 }

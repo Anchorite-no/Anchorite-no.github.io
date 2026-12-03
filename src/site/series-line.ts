@@ -54,6 +54,8 @@ interface Line {
   cur: number;
   /** 正在换篇：粗条在滑、墨色用弹簧走；走完了再交回给滚动。 */
   moving: boolean;
+  /** 这一次淡出的记号：掉头回来时清掉，上一次淡出留下的计时器认不出就不动它。 */
+  leaving: object | null;
 }
 
 let line: Line | null = null;
@@ -104,7 +106,7 @@ function build(t: HTMLTemplateElement, head: HTMLElement): Line {
   fillEl.className = "read-here-fill";
   here.append(fillEl);
   nav.append(here);
-  const L: Line = { nav, group: "", segs: [], ids: [], here, fill: fillEl, x: new Spring(0), f: new Spring(0), cur: 0, moving: false };
+  const L: Line = { nav, group: "", segs: [], ids: [], here, fill: fillEl, x: new Spring(0), f: new Spring(0), cur: 0, moving: false, leaving: null };
   adopt(L, t);
   L.x.hold(L.segs[L.cur]?.offsetLeft ?? 0);
   // 进来时淡出来（列表上没有这条线，没有来处）；下一帧再拿掉，才有过渡。
@@ -190,10 +192,12 @@ function calmMs(): number {
 
 function leave(L: Line): void {
   fading.add(L);
+  const token = {};
+  L.leaving = token;
   L.nav.dataset.hidden = "";
   L.nav.inert = true;
   const done = () => {
-    if (!fading.has(L)) return;
+    if (L.leaving !== token) return;
     fading.delete(L);
     L.nav.remove();
   };
@@ -210,6 +214,7 @@ function leave(L: Line): void {
 /** 正在淡出的那一条又回来：拿掉「藏起来」，CSS 从此刻的透明度掉头。 */
 function revive(L: Line): void {
   fading.delete(L);
+  L.leaving = null;
   delete L.nav.dataset.hidden;
   L.nav.inert = false;
 }
