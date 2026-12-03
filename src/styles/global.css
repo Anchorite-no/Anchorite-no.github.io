@@ -206,3 +206,17 @@ html:not([data-press-ready]) [data-press]:active::before {
 html:not([data-press-ready]) [data-press][data-wide]:active::before {
   inset: calc((1 - 1 / var(--sink-wide)) * 50%);
 }
+
+/*
+ * 不是按钮、是展开收起的那一行（折叠块、折叠提示块的标题，data-flat）：按下只浓一点，不缩。它是框的一部分，
+ * 框不动、里面那一行缩一下看着怪；展开以后下面的内容和它一样宽，它也不该变窄。没缩，也就不用补那圈边。
+ */
+[data-press][data-flat][data-pressed],
+html:not([data-press-ready]) [data-press][data-flat]:active {
+  scale: 1;
+}
+
+[data-press][data-flat][data-pressed]::before,
+html:not([data-press-ready]) [data-press][data-flat]:active::before {
+  content: none;
+}

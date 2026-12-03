@@ -30,7 +30,7 @@ test("只有标题没有正文", () => {
 
 test("- 收着、+ 打开：折叠成 details，标题是能按的 summary", () => {
   const closed = md("> [!tip]- 点开看\n> 藏着的");
-  assert.match(closed, /^<details class="callout" data-kind="tip"><summary class="callout-title" data-press="" data-wide=""><span class="callout-icon" aria-hidden="true"><\/span>点开看<\/summary>/);
+  assert.match(closed, /^<details class="callout" data-kind="tip"><summary class="callout-title" data-press="" data-flat=""><span class="callout-icon" aria-hidden="true"><\/span>点开看<\/summary>/);
   assert.doesNotMatch(closed, / open/);
   assert.match(md("> [!tip]+\n> x"), /^<details class="callout" data-kind="tip" open>/);
 });

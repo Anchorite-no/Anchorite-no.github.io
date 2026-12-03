@@ -5,12 +5,12 @@ import { loadSavedFeel } from "./saved-feel.ts";
 
 /**
  * 正文里手写的 <details>（Markdown 里的原始 HTML，构建时的插件碰不到）：标题和折叠的提示块一样，是能按的一整行
- * （按下的样子，src/motion/press.ts）。要在 initPress 之前标上。
+ * （按下的样子，src/motion/press.ts；展开收起的开关只浓不缩，data-flat）。要在 initPress 之前标上。
  */
 function markSummaries(): void {
   for (const s of document.querySelectorAll<HTMLElement>(".prose summary:not([data-press])")) {
     s.dataset.press = "";
-    s.dataset.wide = "";
+    s.dataset.flat = "";
   }
 }
 

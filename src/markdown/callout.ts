@@ -116,8 +116,8 @@ export function toCallout(quote: Blockquote): Callout | null {
       ],
       data: {
         hName: folds ? "summary" : "p",
-        // 折叠的标题是能按的一整行：按下的样子（src/motion/press.ts）。
-        hProperties: folds ? { className: ["callout-title"], dataPress: "", dataWide: "" } : { className: ["callout-title"] },
+        // 折叠的标题是能按的一整行：按下的样子（src/motion/press.ts）。它是展开收起的开关，不是按钮：按下只浓、不缩（data-flat）。
+        hProperties: folds ? { className: ["callout-title"], dataPress: "", dataFlat: "" } : { className: ["callout-title"] },
       },
     },
   ];
