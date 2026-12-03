@@ -31,20 +31,34 @@ const face = (src: string, style: "normal" | "italic", range: string) =>
 /**
  * 字体还没到时先用 Georgia 排（font-display: swap）。它比放大以后的 Source Serif 4 窄，字体一到每行能放的字变少、
  * 整段重新折行，正在读的那一段会跳。所以 Georgia 也放大到一样宽：量过（100 像素，英文句子、代码词、数字和字母表
- * 合起来），放大后的 Source Serif 4 正体比 Georgia 宽 1.1675 倍，斜体 1.0725 倍。只对宽度，换上来时字形会变，折行不变。
+ * 合起来），放大后的 Source Serif 4 比 Georgia 宽多少倍。只对宽度，换上来时字形会变，折行不变。
+ * 粗体单独一份（Georgia Bold 对 Source Serif 4 的 600：站里的标题、加粗、表头都是 600），不然浏览器拿常规体
+ * 合成加粗，宽度也没对过。站名是 650，比 600 只宽 0.9%，不另做。
  */
 export const FALLBACK_FAMILY = "Text Serif Fallback";
-const FALLBACK_ADJUST = { normal: 1.1675, italic: 1.0725 };
 
-const fallback = (local: string, style: "normal" | "italic") =>
-  `@font-face{font-family:"${FALLBACK_FAMILY}";font-style:${style};` +
-  `size-adjust:${Math.round(FALLBACK_ADJUST[style] * 10000) / 100}%;src:local("${local}")}`;
+interface Fallback {
+  local: string;
+  style: "normal" | "italic";
+  weight: string;
+  adjust: number;
+}
+
+const FALLBACKS: Fallback[] = [
+  { local: "Georgia", style: "normal", weight: "200 500", adjust: 1.1675 },
+  { local: "Georgia Italic", style: "italic", weight: "200 500", adjust: 1.0725 },
+  { local: "Georgia Bold", style: "normal", weight: "600 900", adjust: 1.0322 },
+  { local: "Georgia Bold Italic", style: "italic", weight: "600 900", adjust: 0.9665 },
+];
+
+const fallback = ({ local, style, weight, adjust }: Fallback) =>
+  `@font-face{font-family:"${FALLBACK_FAMILY}";font-style:${style};font-weight:${weight};` +
+  `size-adjust:${Math.round(adjust * 10000) / 100}%;src:local("${local}")}`;
 
 export const serifFaces = [
   face(latinExt, "normal", LATIN_EXT),
   face(latin, "normal", LATIN),
   face(latinExtItalic, "italic", LATIN_EXT),
   face(latinItalic, "italic", LATIN),
-  fallback("Georgia", "normal"),
-  fallback("Georgia Italic", "italic"),
+  ...FALLBACKS.map(fallback),
 ].join("");
