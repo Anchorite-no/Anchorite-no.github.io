@@ -1,8 +1,9 @@
 // 示例演示：一条轨道上一个小球。点轨道上哪里，小球就用弹簧走过去；半路再点别处，从此刻的位置和速度掉头。
-// 键盘：焦点在轨道上时 ← → 每次挪十分之一，Home / End 到两头。实验室「掉头」那个演示的简化版。
+// 键盘：焦点在轨道上时 ← → 每次挪十分之一，Home / End 到两头，到头了再推会被墙顶一下。
+// 实验室「掉头」那个演示的简化版（src/lab/retarget.ts），触屏、撞墙的处理照它来。
 
 import { run, stop, type Tick } from "../motion/loop.ts";
-import { boost, feel } from "../motion/feel.ts";
+import { boost, feel, NUDGE } from "../motion/feel.ts";
 import { Spring } from "../motion/spring.ts";
 import { Demo, defineDemo } from "./demo.ts";
 
@@ -14,34 +15,62 @@ class SpringDot extends Demo {
   #target = 0;
   #track!: HTMLElement;
   #dot!: HTMLElement;
+  #touch = -1;
   #tick: Tick = (dt) => this.#frame(dt);
-  #off: (() => void)[] = [];
 
   protected start(): void {
-    this.#track = this.querySelector<HTMLElement>("[data-track]")!;
+    const track = (this.#track = this.querySelector<HTMLElement>("[data-track]")!);
     this.#dot = this.querySelector<HTMLElement>("[data-dot]")!;
-    this.#track.tabIndex = 0;
-    const down = (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      // 点哪里，小球的中心就去哪里。
-      const left = this.#track.getBoundingClientRect().left + this.#dot.offsetLeft + this.#dot.offsetWidth / 2;
-      this.#aim((e.clientX - left) / this.#room());
+    // 有 JS 才是能操作的滑块：键盘、读屏这时才接上（没有 JS 时它只是一张图）。
+    track.tabIndex = 0;
+    track.setAttribute("role", "slider");
+    track.setAttribute("aria-label", "小球的目标位置");
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.setAttribute("aria-valuenow", "0");
+
+    // 鼠标和笔：按下的同一帧就出发（轨道也浓一点）。
+    // 触屏：手指落下时还不知道是不是在滚页面。落下的那一刻轨道先浓一点（收到了）；抬起时没被浏览器拿去滚动
+    // （没有 pointercancel），才出发。
+    this.listen(track, "pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      track.dataset.pressed = "";
+      if (e.pointerType === "touch") {
+        this.#touch = e.pointerId;
+        return;
+      }
+      track.setPointerCapture(e.pointerId);
+      this.#aimAt(e.clientX);
+    });
+    const end = (e: PointerEvent, go: boolean) => {
+      delete track.dataset.pressed;
+      if (e.pointerId !== this.#touch) return;
+      this.#touch = -1;
+      if (go) this.#aimAt(e.clientX);
     };
-    const key = (e: KeyboardEvent) => {
+    this.listen(track, "pointerup", (e) => end(e, true));
+    this.listen(track, "pointercancel", (e) => end(e, false));
+
+    this.listen(track, "keydown", (e) => {
       const to = { ArrowLeft: this.#target - STEP, ArrowRight: this.#target + STEP, Home: 0, End: 1 }[e.key];
       if (to === undefined) return;
       e.preventDefault();
-      this.#aim(to);
-    };
-    this.#track.addEventListener("pointerdown", down);
-    this.#track.addEventListener("keydown", key);
-    this.#off = [() => this.#track.removeEventListener("pointerdown", down), () => this.#track.removeEventListener("keydown", key)];
+      const want = Math.min(Math.max(to, 0), 1);
+      if (want === this.#target) {
+        // 已经在头上了还往外推：朝墙踢一脚，被顶一下再回来。弹簧按轨道长的比例算，速度也换成比例。
+        this.#spring.v += ((e.key === "ArrowLeft" || e.key === "Home" ? -1 : 1) * NUDGE) / this.#room();
+        run(this.#tick);
+        return;
+      }
+      this.#aim(want);
+    });
+
+    // 改窗口宽度、转屏：小球按比例跟着轨道。
+    this.observeSize(track, () => this.#draw());
     this.#draw();
   }
 
   protected stop(): void {
-    for (const off of this.#off) off();
-    this.#off = [];
     stop(this.#tick);
   }
 
@@ -50,8 +79,18 @@ class SpringDot extends Demo {
     return Math.max(this.#track.clientWidth - this.#dot.offsetWidth - 2 * this.#dot.offsetLeft, 1);
   }
 
-  /** 改目标（0 到 1）：弹簧的位置、速度原样接着走，所以半路改就是从此刻掉头。 */
+  /** 点在屏幕上 clientX 处：小球的中心去那里。 */
+  #aimAt(clientX: number): void {
+    const left = this.#track.getBoundingClientRect().left + this.#dot.offsetLeft + this.#dot.offsetWidth / 2;
+    this.#aim((clientX - left) / this.#room());
+  }
+
+  /**
+   * 改目标（0 到 1）。速度原样留着，瞄准点从此刻的位置出发（release）：半路改主意就是从此刻掉头，
+   * 不会被还想往原处去的那股劲多拽一截。
+   */
   #aim(to: number): void {
+    this.#spring.release(this.#spring.v);
     this.#target = Math.min(Math.max(to, 0), 1);
     this.#track.setAttribute("aria-valuenow", String(Math.round(this.#target * 100)));
     run(this.#tick);
@@ -60,13 +99,12 @@ class SpringDot extends Demo {
   #frame(dt: number): boolean {
     const f = feel();
     this.#spring.step(this.#target, f.move * boost(), dt, { aim: f.aim });
-    this.#draw();
     const done = Math.abs(this.#spring.x - this.#target) < 1e-4 && Math.abs(this.#spring.v) < 1e-3;
     if (done) {
       this.#spring.x = this.#target;
       this.#spring.v = 0;
-      this.#draw();
     }
+    this.#draw();
     return !done;
   }
 

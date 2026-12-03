@@ -1,16 +1,17 @@
 ---
-// 示例演示：轨道上的小球，点哪里就用弹簧走过去（src/demos/spring-dot.ts）。
-// 先输出静态的样子：小球停在起点，下面一句说明。没有 JS 时看到的就是它；有 JS 时同一份 DOM 动起来。
+// 示例演示：轨道上的小球，点哪里就用弹簧走过去，半路改主意从此刻掉头（src/demos/spring-dot.ts）。
+// 先输出静态的样子：小球停在起点，下面一句图注说这是在演示什么（不写怎么操作：没有 JS 时它点不动，
+// 有 JS 时轨道自己有能点的样子——手型、悬停浓一点、按下更浓、能用键盘聚焦）。
 interface Props {
-  /** 图注：一句话说怎么玩。 */
+  /** 图注：一句话说演示的是什么。 */
   caption?: string;
 }
-const { caption = "点轨道上任意一处，小球用弹簧走过去；半路再点别处，它从此刻掉头。" } = Astro.props;
+const { caption = "弹簧被打断时，从此刻的位置和速度掉头。" } = Astro.props;
 ---
 
 <figure class="demo">
   <spring-dot>
-    <div class="track" data-track role="slider" aria-label="小球的目标位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="track" data-track>
       <span class="dot" data-dot></span>
     </div>
   </spring-dot>
@@ -46,12 +47,25 @@ const { caption = "点轨道上任意一处，小球用弹簧走过去；半路�
     height: 32px;
     border-radius: 50%;
     background: var(--ink);
+    pointer-events: none;
   }
 
-  /* 有 JS 才能点：手型；触屏上点一下不等双击缩放。 */
+  /* 有 JS 才能点：手型；悬停时浓一点，按下（手指落下）更浓（颜色走 CSS 曲线，按下用「按下」那根）；触屏上点一下不等双击缩放。 */
   spring-dot[data-live] .track {
     cursor: pointer;
     touch-action: manipulation;
+    transition: background-color var(--ms-calm) var(--ease-calm);
+  }
+
+  @media (hover: hover) {
+    spring-dot[data-live] .track:hover {
+      background: color-mix(in srgb, var(--well), var(--ink) 4%);
+    }
+  }
+
+  spring-dot[data-live] .track[data-pressed] {
+    background: color-mix(in srgb, var(--well), var(--ink) 9%);
+    transition: background-color var(--ms-tap) var(--ease-tap);
   }
 
   figcaption {
