@@ -12,10 +12,26 @@ const html = (tex: string) => toHtml(renderInlineMath(tex) as ElementContent[]);
 const sizes = (h: string) => new Set([...h.matchAll(/reset-size\d+ size\d+/g)].map((m) => m[0]));
 const annotation = (h: string) => /<annotation[^>]*>([^<]*)</.exec(h)?.[1];
 
-test("行内的分数是中号：八成、按显示样式排", () => {
+// 这一行最高的那一截（KaTeX 的 strut，按公式字号的 em）；正文行高 31.45 像素 ÷ 公式字号 20.57 像素 = 1.529em。
+const strut = (h: string) => Math.max(...[...h.matchAll(/class="strut" style="height:([\d.]+)em/g)].map((m) => Number(m[1])));
+const LINE_EM = 31.45 / 20.57;
+
+test("行内的分数是中号：分子分母八成大，不是 TeX 的七成", () => {
   const h = html(String.raw`\frac{1}{2}`);
   assert.ok(sizes(h).has("reset-size6 size4"), [...sizes(h)].join());
   assert.ok(!sizes(h).has("reset-size6 size3"));
+});
+
+test("中号分数放得进一行，不撑高行距", () => {
+  for (const tex of [String.raw`\frac{1}{2}`, String.raw`f(x) = (1 - \frac{1}{cx/d + 1})\, d`]) {
+    assert.ok(strut(html(tex)) <= LINE_EM, `${tex}: ${strut(html(tex))}em`);
+  }
+});
+
+test("\\left( \\right) 包着中号分数：括号落在 1.8 倍那一档，不跳到 2.4 倍", () => {
+  const h = html(String.raw`f(x) = \left(1 - \frac{1}{cx/d + 1}\right) d`);
+  const delims = [...h.matchAll(/delimsizing (size\d)/g)].map((m) => m[1]);
+  assert.deepEqual(delims, ["size2", "size2"]);
 });
 
 test("公式里存的 TeX 就是作者写的，宏不混进去", () => {

@@ -1,6 +1,9 @@
 // 行内公式（$…$）：分数用中号。TeX 默认行内分数的分子分母只有七成大，挨着外面的字小好几号；按独立公式的样式排
-// 又是满号，带分数的那一行高出 10 到 15 像素。取 LaTeX 的 nccmath 宏包里 \mfrac 的做法：按独立公式的样式排、
-// 缩到八成（\footnotesize\dfrac），数字和正文的字差不多大，一个 1/2 只让那一行高出 3.5 像素。
+// 又是满号，带分数的那一行高出 10 到 15 像素。中号：分子分母八成大（\footnotesize 下的 \textstyle，和正文的字差不多大），
+// 间距按行内文字的样式（分子分母贴着分数线），整个分数放得进一行，不撑高行距。
+// 试过按独立公式的样式排、缩到八成（LaTeX 的 nccmath 宏包里 \mfrac 的做法）：间距大，分数 1.9 倍字高，行高 31.4 → 39.1，
+// 外面套 \left( \right) 的话括号按 TeX 的规矩跳到 2.4 倍那一档（比分数还高一截），行高 49.4。现在这样分数本身不加高，
+// \left( \right) 落在 1.8 倍那一档，行高 37.2。
 //
 // 只动作者写的、处在「行内文字」这一级的分数（\mathchoice 按此刻的样式选）：上下标里的分数照 TeX 的规矩小下去；
 // 套在中号分数、\dfrac、\displaystyle 里面的分数也照 TeX 的规矩来。想要小的写 \tfrac，满号写 \dfrac。
@@ -20,7 +23,8 @@ const STANDARD = String.raw`\genfrac{}{}{}{}{#1}{#2}`;
 
 export const INLINE_MACROS: Record<string, string> = {
   // 显示样式里（作者写了 \displaystyle）：满号，里面的分数照 TeX 的规矩；行内文字这一级：中号；上下标里：照 TeX 的规矩。
-  [String.raw`\mfrac`]: String.raw`\mathchoice{{${RESTORE}${STANDARD}}}{{\footnotesize\dfrac{#1}{#2}}}{${STANDARD}}{${STANDARD}}`,
+  // 中号：\genfrac 第四个参数 1 = 行内文字样式的间距；分子分母里写 \textstyle，字号就是外面 \footnotesize 的八成，不再缩到七成。
+  [String.raw`\mfrac`]: String.raw`\mathchoice{{${RESTORE}${STANDARD}}}{{\footnotesize${RESTORE}\genfrac{}{}{}{1}{\textstyle #1}{\textstyle #2}}}{${STANDARD}}{${STANDARD}}`,
   // \dfrac：满号的显示样式分数，里面的分数照 TeX 的规矩小下去。
   [String.raw`\dfrac`]: String.raw`{${RESTORE}\genfrac{}{}{}{0}{#1}{#2}}`,
 };
