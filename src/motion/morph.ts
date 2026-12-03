@@ -34,8 +34,8 @@
 // 两头都看得见才飞：换页那一刻它在旧页上、落定时它在新页上，都要有一半以上露在顶栏下面、屏幕里面（feel.ts 的
 // ROUTE.seen）。读到一半回列表时标题早滚出屏幕了，用户没看见它，它就不是「已经显示着的」，从屏幕外飞进来是凭空冒出来的；
 // 浏览器前进回到读到一半的文章是同一件事倒过来，终点看不见也不飞（来去同路）。不飞的当没配上对：旧的随旧页面淡掉，
-// 新的随新页面升上来。正在飞的接着飞。一个整体（日期）起点按每一部分算（看不见的那部分跟着看得见的同伴出现），
-// 终点按整串算（有一部分落在看得见的地方就整串一起去）。
+// 新的随新页面升上来。正在飞的接着飞。一个整体（日期）两头都按每一部分算：起点看不见的那部分在看得见的同伴旁边
+// 淡出来、跟着走；终点看不见的那部分倒过来，留在离开的那一页上跟着同伴走、随那一页淡掉。
 //
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
@@ -932,22 +932,28 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
   }
   measureTargets(list);
-  // 4½. 终点也要看得见：落定时一点都不在画面上的（浏览器前进，回到读到一半的文章，标题的家在屏幕上面），也不飞，
+  // 4½. 终点也要看得见：落定时不在画面上的（浏览器前进，回到读到一半的文章，标题的家在屏幕上面），也不飞，
   //     和读到一半回列表是同一件事倒过来（来去同路）。拆开这一对：节点放回旧页面原处，新页面放回它自己的那一个，
-  //     和第 1 步没配上对一样。一个整体（日期）按整体算：有一部分落在看得见的地方，整串一起飞（看不见的那部分也跟着
-  //     去它该去的地方，不把一串日期拆成一半飞、一半原地淡掉）；一点都看不见才都不拆。正在飞的不拆。
+  //     和第 1 步没配上对一样。一个整体（日期）和起点一样按每一部分算：只有一部分看不见（列表里年份标题滚出了屏幕，
+  //     那一行还看得见），只拆这部分，它留在离开的那一页上跟着看得见的同伴走、随那一页淡掉（下面的 leavers）。
+  //     去程是它在同伴旁边淡出来、跟着走，回程倒过来。正在飞的不拆。
   const undone = new Set<Pair>();
+  const leavers: { part: HTMLElement; key: string; mate: Mover; whole: string | undefined }[] = [];
   for (const group of groupsOf(pairs)) {
     if (group.some((p) => !p.resting)) continue;
-    const seen = group.some((p) => {
+    const out = group.filter((p) => {
       const r = p.el.getBoundingClientRect();
-      return inView(r.top, r.bottom, from, to, ROUTE.seen);
+      return !inView(r.top, r.bottom, from, to, ROUTE.seen);
     });
-    if (seen) continue;
-    for (const p of group) {
+    const stay = group.filter((p) => !out.includes(p));
+    for (const p of out) {
+      // 同伴：同一串里留下来飞的、在旧页面上和它排在一处的那一个（文章页上同一个 <time> 里的月日）。
+      const home = p.ghost.parentElement;
+      const mate = stay.find((q) => q.ghost.parentElement === home)?.movers[0];
       unpair(p);
       undone.add(p);
       lone.push(p.slot);
+      if (mate) partsOf(p.el).forEach((part, i) => leavers.push({ part, key: p.keys[i], mate, whole: p.whole }));
     }
   }
   if (undone.size) {
@@ -968,10 +974,34 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       companions.delete(m);
       continue;
     }
+    // 它所在的那一页被拿回来了（离开不到一眨眼又回去），同伴也回来了：它是这一页上的它，回自己排着的地方。
+    if (back && newMain.contains(m.el) && moving.some((g) => g.mover === c.mate)) {
+      companions.delete(m);
+      measureTargets([m]);
+      moving.push({ mover: m, resting: false });
+      list.push(m);
+      continue;
+    }
     if (!oldMain.contains(m.el) || !moving.some((g) => g.mover === c.mate)) continue;
     m.lx = c.mate.lx + c.rx;
     m.ly = c.mate.ly + c.ry;
     moving.push({ mover: m, resting: false });
+  }
+  // 这一程拆开的那部分（4½）：留在离开的那一页上，按此刻和同伴的相对位置贴着同伴走，随那一页淡掉。
+  // 之后被打断（同伴又被接走）就走上面那段，跟着同伴一起掉头。
+  for (const { part, key, mate, whole } of leavers) {
+    const { mover: m } = capture(part, key);
+    m.corner = null;
+    m.lag = mate.lag;
+    m.whole = whole;
+    const rx = m.x.x - mate.x.x;
+    const ry = m.y.x - mate.y.x;
+    m.lx = mate.lx + rx;
+    m.ly = mate.ly + ry;
+    m.ls = m.s.x;
+    companions.set(m, { mate, rx, ry });
+    moving.push({ mover: m, resting: true });
+    list.push(m);
   }
   // 一个整体里没配上对、这一页新有的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的）：也当一个飞的东西，
   // 起点按同伴此刻离它目标的位移倒推（在同伴旁边它该在的地方），连同速度，和同伴一个整体一起到，一边淡入（第 5 步）。

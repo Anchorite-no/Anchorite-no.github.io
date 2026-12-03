@@ -12,6 +12,7 @@
 
 import { boost, feel } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
+import { hashId } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
 interface Fold {
@@ -128,4 +129,11 @@ export function initFold(): void {
   };
   addEventListener("resize", remeasure);
   document.fonts?.addEventListener?.("loadingdone", remeasure);
+  // 跳到的锚点在一个正在收起的块里：它还没合上（open 还在），浏览器不会自己打开它，跳到的字马上又要被收进去。
+  // 从此刻的高度和速度掉头打开，和半路再点一下一样。（Ctrl F 搜到正在收起的字没有事件可听；再按一次回车，
+  // 那时它已经合上，浏览器会自己打开。）
+  addEventListener("hashchange", () => {
+    const target = document.getElementById(hashId(location.hash));
+    for (const [d, s] of folds) if (!s.goal && target && d.contains(target)) toggle(d);
+  });
 }
