@@ -76,6 +76,27 @@ html {
   scroll-padding-top: var(--head);
 }
 
+/*
+ * 滚动条：全站一个样子（整页、代码块、表格、宽的图和公式，都是这一套）。只改样子，滚动还是浏览器自己的（第 10 条）。
+ * 细的那一档；滑块是字色调淡的灰，轨道透明，明暗跟着字色变。scrollbar-color 会往下继承，写在根上各处就都一样。
+ */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--ink) 22%, transparent);
+  --scroll-thumb-strong: color-mix(in srgb, var(--ink) 42%, transparent);
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+/* 能横着滚的那一块，手放上去滑块浓一点：告诉人「这里能滚」。整页的不变（手总在页面上，一直浓着就没有意思了）。 */
+@media (hover: hover) {
+  :where(pre, .table-wrap, .diagram, .katex-display):hover {
+    scrollbar-color: var(--scroll-thumb-strong) transparent;
+  }
+}
+
 body {
   margin: 0;
   background: var(--paper);
