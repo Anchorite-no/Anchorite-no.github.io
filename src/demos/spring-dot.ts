@@ -57,8 +57,11 @@ class SpringDot extends Demo {
       e.preventDefault();
       const want = Math.min(Math.max(to, 0), 1);
       if (want === this.#target) {
-        // 已经在头上了还往外推：朝墙踢一脚，被顶一下再回来。弹簧按轨道长的比例算，速度也换成比例。
-        this.#spring.v += ((e.key === "ArrowLeft" || e.key === "Home" ? -1 : 1) * NUDGE) / this.#room();
+        // 已经在头上了还往外推：朝墙踢一脚，被顶一下再回来。临界阻尼的弹簧被踢一下最远冲出 v / (ωe)，
+        // 力度按两头的留白算，最远正好碰到轨道边，不穿出去。弹簧按轨道长的比例算，速度也换成比例。
+        const w = 2 * Math.PI * feel().move * boost();
+        const kick = Math.min(NUDGE, this.#dot.offsetLeft * w * Math.E);
+        this.#spring.v += ((e.key === "ArrowLeft" || e.key === "Home" ? -1 : 1) * kick) / this.#room();
         run(this.#tick);
         return;
       }
@@ -86,12 +89,15 @@ class SpringDot extends Demo {
   }
 
   /**
-   * 改目标（0 到 1）。速度原样留着，瞄准点从此刻的位置出发（release）：半路改主意就是从此刻掉头，
-   * 不会被还想往原处去的那股劲多拽一截。
+   * 改目标（0 到 1）。速度原样留着。瞄准点（弹簧追的那个低通过的点）还在「此刻的位置到新目标」这一段上，就不动它：
+   * 往同一个方向点得更远，往前拉的劲接着在，不会先顿一下。不在这一段上（掉头，或者新目标比瞄准点近），
+   * 瞄准点从此刻的位置出发（release）：不会被还想往原处去的那股劲多拽一截。
    */
   #aim(to: number): void {
-    this.#spring.release(this.#spring.v);
-    this.#target = Math.min(Math.max(to, 0), 1);
+    to = Math.min(Math.max(to, 0), 1);
+    const s = this.#spring;
+    if ((s.aim - s.x) * (to - s.aim) < 0) s.release(s.v);
+    this.#target = to;
     this.#track.setAttribute("aria-valuenow", String(Math.round(this.#target * 100)));
     run(this.#tick);
   }
