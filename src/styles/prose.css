@@ -1085,4 +1085,13 @@ html:not([data-press-ready]) .prose summary:active {
   .prose pre .line::after {
     text-indent: 0;
   }
+
+  /* 图也一样：纸上滚不了，比栏宽的整张缩到栏宽（屏幕上最多缩到 0.85、再窄就横着滚的那条下限，纸上不要）。 */
+  .prose .diagram {
+    overflow: visible;
+  }
+
+  .prose .diagram svg {
+    min-width: 0;
+  }
 }
