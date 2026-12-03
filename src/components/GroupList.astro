@@ -4,7 +4,7 @@
 //
 // 首页列表上和文章页上是同一个东西：打开组里的一篇时，列表上这一行（组名、篇数）飞到文章页标题上面；在文章页上
 // 点它，就地卷开这一组的目录，点别的一篇直接换过去。哪几组开着记在这一条历史里（src/site/groups.ts）。
-import { countMorph, groupMorph, yearMorphOf, type Group } from "../lib/posts.ts";
+import { countMorph, groupMorph, hereMorph, yearMorphOf, type Group } from "../lib/posts.ts";
 import PostRow from "./PostRow.astro";
 
 interface Props {
@@ -35,6 +35,11 @@ const lag = onPost ? undefined : "";
       group.members.map((p) =>
         p.id === current ? (
           <li class="here" aria-current="page">
+            {/*
+              加粗的那一段是「这一篇在这儿」的记号，在目录开着时换篇，它是同一个记号从原来那一行滑到新的这一行
+              （data-morph），不是旧的淡掉、新的冒出来。单独一个元素：这一行里给读屏的标题是这一篇自己的，不能跟着挪。
+            */}
+            <span class="mark" data-morph={hereMorph(group.id)} aria-hidden="true" />
             <span class="visually-hidden">{p.data.title}</span>
           </li>
         ) : (
@@ -125,13 +130,15 @@ const lag = onPost ? undefined : "";
     height: calc(1.0625rem * 1.5 + 20px);
   }
 
-  .here::before {
-    content: "";
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: -6px;
+  /*
+   * 加粗的那一段压在左边那条线上（线在左边 5 像素外，这一段 3 像素宽、居中）。排在正常的流里，不用绝对定位：
+   * 换篇时引擎用相对定位把它从此刻的位置挪到新的那一行（src/motion/morph.ts）。
+   */
+  .mark {
+    display: block;
     width: 3px;
+    height: calc(100% - 20px);
+    margin: 10px 0 0 -6px;
     border-radius: 2px;
     background: var(--ink);
   }

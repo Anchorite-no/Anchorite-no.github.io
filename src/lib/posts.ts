@@ -123,3 +123,8 @@ export function groupMorph(id: string): string {
 export function countMorph(id: string): string {
   return `group-count:${id}`;
 }
+
+/** 文章页目录里「这一篇在这儿」那一段加粗的线：换到同组的另一篇，是它从原来那一行滑到新的那一行。 */
+export function hereMorph(id: string): string {
+  return `group-here:${id}`;
+}
