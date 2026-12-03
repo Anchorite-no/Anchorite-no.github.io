@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import "katex/contrib/mhchem";
+import remarkMath from "remark-math";
+import { rehypeInlineMath, renderInlineMath } from "./inline-math.ts";
+import { render } from "./render.test-helper.ts";
+import type { ElementContent } from "hast";
+import { toHtml } from "hast-util-to-html";
+
+const html = (tex: string) => toHtml(renderInlineMath(tex) as ElementContent[]);
+// KaTeX 用 sizing 类标出字号：size6 是正文，size4 是八成（中号分数），size3 是七成（TeX 的行内分数），size2 是六成。
+const sizes = (h: string) => new Set([...h.matchAll(/reset-size\d+ size\d+/g)].map((m) => m[0]));
+const annotation = (h: string) => /<annotation[^>]*>([^<]*)</.exec(h)?.[1];
+
+test("行内的分数是中号：八成、按显示样式排", () => {
+  const h = html(String.raw`\frac{1}{2}`);
+  assert.ok(sizes(h).has("reset-size6 size4"), [...sizes(h)].join());
+  assert.ok(!sizes(h).has("reset-size6 size3"));
+});
+
+test("公式里存的 TeX 就是作者写的，宏不混进去", () => {
+  const tex = String.raw`f(x) = (1 - \frac{1}{cx/d + 1})\, d`;
+  assert.equal(annotation(html(tex)), tex);
+});
+
+test("上下标里的分数照 TeX 的规矩小下去", () => {
+  const h = html(String.raw`e^{-\frac{x^2}{2}}`);
+  assert.ok(!sizes(h).has("reset-size6 size4"), [...sizes(h)].join());
+});
+
+test("\\tfrac 是小的，\\dfrac 是满号", () => {
+  assert.deepEqual([...sizes(html(String.raw`\tfrac{1}{2}`))], ["reset-size6 size3"]);
+  assert.equal(sizes(html(String.raw`\dfrac{1}{2}`)).size, 0);
+});
+
+test("套在中号分数、\\dfrac、\\displaystyle 里面的分数照 TeX 的规矩小下去，不再套一层中号", () => {
+  for (const tex of [String.raw`\frac{\frac{a}{b}}{c}`, String.raw`\dfrac{\frac{a}{b}}{c}`, String.raw`\displaystyle\frac{\frac{a}{b}}{c}`]) {
+    const h = html(tex);
+    const mediums = [...h.matchAll(/reset-size6 size4/g)].length;
+    assert.ok(mediums <= 1, `${tex}: ${mediums}`);
+    assert.ok(!/reset-size4 size4/.test(h), tex);
+  }
+});
+
+test("化学式照常", () => {
+  assert.match(html(String.raw`\ce{H2O}`), /class="katex"/);
+});
+
+test("写错了不抛出：原地显示红色的源码", () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.match(html(String.raw`\frac{1}{`), /katex-error/);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("在文章里：正文的行内公式排好；独立公式、标题里的留给 rehype-katex", () => {
+  const md = (s: string) => render(s, [remarkMath], [rehypeInlineMath]);
+  assert.match(md(String.raw`比如 $\frac{1}{2}$ 这样`), /^<p>比如 <span class="katex">.*<\/span> 这样<\/p>$/s);
+  assert.match(md("$$\n\\frac{1}{2}\n$$"), /<code class="language-math math-display">\\frac\{1\}\{2\}<\/code>/);
+  assert.equal(md("## 标题 $x$"), '<h2>标题 <code class="language-math math-inline">x</code></h2>');
+  assert.match(md("| a |\n| - |\n| $\\frac12$ |"), /<td><span class="katex">/);
+});
