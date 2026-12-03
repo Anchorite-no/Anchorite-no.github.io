@@ -71,6 +71,8 @@ interface Mover {
   pace: number;
   /** 这一程瞄准点时间常数的倍数：路短的那部分小一点，起步干脆（见 matchPart）。 */
   aimK: number;
+  /** 落定后排出来是一行（量目标时记下）：飞的路上也保持一行（data-flying），本来就折行的照样折。 */
+  oneLine: boolean;
 }
 
 export type Pt = [number, number];
@@ -440,6 +442,7 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     whole: undefined,
     pace: 1,
     aimK: 1,
+    oneLine: true,
   };
   movers.set(key, mover);
   return { mover, resting: true };
@@ -453,6 +456,8 @@ function measureTargets(ms: Mover[]): void {
   for (const m of ms) {
     if (m.box) unlock(m.box);
     for (const p of ["font-size", "left", "top"]) m.el.style.removeProperty(p);
+    // 量的是落定后的样子：飞的路上才有的样式（data-flying）先拿掉，每次量的都一样。
+    m.el.removeAttribute("data-flying");
     m.ox = 0;
     m.oy = 0;
   }
@@ -460,6 +465,10 @@ function measureTargets(ms: Mover[]): void {
   const sizes = new Map<HTMLElement, DOMRect>();
   for (const m of ms) {
     const r = m.el.getBoundingClientRect();
+    // 几行：按高度除以行高数（行内元素折行时有好几个矩形，弹性布局里的一项却是一整块，只能按高度数）。
+    const cs = getComputedStyle(m.el);
+    const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.2;
+    m.oneLine = m.el.getClientRects().length <= 1 && r.height < lh * 1.5;
     m.lx = r.left + scrollX;
     m.ly = r.top + scrollY;
     m.ls = parseFloat(getComputedStyle(m.el).fontSize) || m.ls;
@@ -477,8 +486,9 @@ function paint(ms: Mover[]): void {
   for (const m of ms) {
     m.el.style.position = "relative";
     m.el.style.fontSize = `${m.s.x.toFixed(3)}px`;
-    // 正在飞：样式可以按这个挑（比如组名飞的路上不折行，它所在的那一行已经锁成最后的宽度、字还大）。落定就拿掉。
-    m.el.setAttribute("data-flying", "");
+    // 正在飞、落定后是一行的：样式可以按这个挑（组名飞的路上不折行，它所在的那一行已经锁成最后的宽度、字还大，
+    // 折行的话箭头会被挤下去）。落定后本来就折行的（窄屏上的长组名）不打，照样按折行飞，落定那一刻不跳。落定就拿掉。
+    m.el.toggleAttribute("data-flying", m.oneLine);
   }
   const rects = ms.map((m) => m.el.getBoundingClientRect());
   ms.forEach((m, i) => {
