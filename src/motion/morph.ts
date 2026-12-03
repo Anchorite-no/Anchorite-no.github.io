@@ -1182,7 +1182,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
     for (const el of picked) {
       if ([...picked].some((p) => p !== el && p.contains(el))) continue;
-      if (getComputedStyle(el).opacity === "0") continue;
+      // 它自己或者包着它的那一块淡着（窄屏上的轴淡在 .rail-inner 上）都算平时看不见。
+      let hidden = false;
+      for (let e: HTMLElement | null = el; e && e !== newMain && !hidden; e = e.parentElement) hidden = getComputedStyle(e).opacity === "0";
+      if (hidden) continue;
       enter(el);
     }
   }
@@ -1236,11 +1239,14 @@ interface Roll {
   lagged: boolean;
   els: HTMLElement[];
   /**
-   * 跟在后面卷开的（data-unroll="after"，文章左边回列表的 ‹ 和轴）：它们的进度 q 追着正文的进度 p 走，比正文晚一拍、
-   * 慢一点。刚点进来是要读的时候，回列表、跳到哪一节都不急；和正文一个进度的话，‹ 在这一列最上面、头几帧就露全了，
-   * 看着像闪现出来。卷回去时直接回 0，和正文一起走，不落在后面。
+   * 不跟着正文、自己先后卷开的两段（文章左边那一列）：先是 first（data-unroll="first"，回列表的 ‹），进度 u；
+   * 它整个露出来以后，then（data-unroll="then"，轴）才从它底下卷开，进度 q。‹ 是轴的头，和轴是一组，不和正文绑在一起；
+   * 一个进度一起卷的话，‹ 在最上面、头几帧就露全了，像闪现出来，轴也看不出是从它底下出来的。
+   * 卷回去倒过来：轴先卷回去，收完了 ‹ 再走（最后到的最先走）。
    */
-  after: HTMLElement[];
+  first: HTMLElement[];
+  u: Spring;
+  then: HTMLElement[];
   q: Spring;
 }
 
@@ -1261,7 +1267,22 @@ export function rollEdge(p: number, top: number, height: number, viewport: numbe
 /** 按进度画：卷开的边以上看得见，往下 soft 像素渐隐。全展开了就把遮罩拿掉。 */
 function paintRoll(r: Roll): void {
   paintEls(r.els, r.p, r.goal);
-  paintEls(r.after, r.q, r.goal);
+  paintEls(r.first, r.u, r.goal);
+  paintEls(r.then, r.q, r.goal);
+}
+
+/**
+ * 这几块卷开的边离 `to`（1 全展开、0 全卷着）还差几像素：看得见的才算（窄屏上不显示的 ‹ 不让轴等它）。
+ */
+function rollLeft(els: HTMLElement[], s: Spring, to: number): number {
+  let left = 0;
+  for (const el of els) {
+    if (!el.getClientRects().length) continue;
+    const top = el.getBoundingClientRect().top;
+    const h = el.offsetHeight;
+    left = Math.max(left, Math.abs(rollEdge(to, top, h, innerHeight, UNROLL.soft) - rollEdge(s.x, top, h, innerHeight, UNROLL.soft)));
+  }
+  return left;
 }
 
 function paintEls(els: HTMLElement[], p: Spring, goal: number): void {
@@ -1290,9 +1311,14 @@ const rollTick = (dt: number): boolean => {
       continue;
     }
     r.p.step(r.goal, fr, dt, { aim: (r.lagged ? f.aim + ROUTE.lag : f.aim) / boost() });
-    r.q.step(r.goal === 1 ? r.p.x : 0, fr, dt, { aim: f.aim / boost() });
+    // 先后：卷开时 ‹ 露全了（剩下不到 ROUTE.still 像素）轴才走；卷回去时轴收完了 ‹ 才走。
+    const opening = r.goal === 1;
+    const go = opening ? 1 : rollLeft(r.then, r.q, 0) < ROUTE.still ? 0 : 1;
+    r.u.step(go, fr, dt, { aim: f.aim / boost() });
+    const next = opening ? (rollLeft(r.first, r.u, 1) < ROUTE.still ? 1 : 0) : 0;
+    r.q.step(next, fr, dt, { aim: f.aim / boost() });
     paintRoll(r);
-    if (r.p.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
+    if (r.p.settled(r.goal, 0.001) && r.u.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
   }
   return rolling.size > 0;
 };
@@ -1307,12 +1333,14 @@ function roll(main: HTMLElement, goal: number, lagged: boolean): void {
   if (!r) {
     const all = [...main.querySelectorAll<HTMLElement>("[data-unroll]")];
     if (!all.length) return;
-    const after = all.filter((el) => el.dataset.unroll === "after");
-    const els = all.filter((el) => !after.includes(el));
-    r = { p: new Spring(1 - goal), goal, lagged, els, after, q: new Spring(1 - goal) };
+    const first = all.filter((el) => el.dataset.unroll === "first");
+    const then = all.filter((el) => el.dataset.unroll === "then");
+    const els = all.filter((el) => !first.includes(el) && !then.includes(el));
+    r = { p: new Spring(1 - goal), goal, lagged, els, first, u: new Spring(1 - goal), then, q: new Spring(1 - goal) };
     rolls.set(main, r);
   } else {
     r.p.release(r.p.v);
+    r.u.release(r.u.v);
     r.q.release(r.q.v);
     r.goal = goal;
     r.lagged = lagged;

@@ -87,11 +87,11 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
     */}
     <div class="rail" data-rail style={marks.length >= 2 ? `--n: ${marks.length}` : undefined}>
       {/*
-        这一列跟在正文后面从上往下卷开（data-unroll="after"）：比正文晚一拍、慢一点。刚点进来是要读，回列表、跳到哪一节
-        都不急；和正文一个进度的话，‹ 在最上面、头几帧就露全了，像闪现出来。回去时和正文一起卷回去。
+        这一列不跟着正文卷，自己分先后（src/motion/morph.ts）：‹ 是轴的头，先卷开（data-unroll="first"）；它整个露出来以后，
+        轴从它底下卷开（data-unroll="then"）。回去时倒过来，轴先收，‹ 后走。
       */}
-      <div class="rail-inner" data-rail-inner data-unroll="after">
-        <a class="rail-up" href="/" aria-label="文章列表" data-press>
+      <div class="rail-inner" data-rail-inner>
+        <a class="rail-up" href="/" aria-label="文章列表" data-press data-unroll="first">
           <svg class="chevron" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M9 2.5 4.5 7 9 11.5" />
           </svg>
@@ -99,7 +99,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
         </a>
         {
           marks.length >= 2 && (
-            <nav class="rail-marks" aria-label="这一篇的小标题">
+            <nav class="rail-marks" aria-label="这一篇的小标题" data-unroll="then">
               <ol>
                 {marks.map((h) => (
                   <li>
