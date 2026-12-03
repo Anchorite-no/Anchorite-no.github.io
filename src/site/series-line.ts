@@ -57,8 +57,8 @@ interface Line {
 }
 
 let line: Line | null = null;
-/** 正在淡出的那一条：淡完之前又回到同一组，就是它从此刻的透明度掉头回来，不另做一条。 */
-let fading: Line | null = null;
+/** 正在淡出的那几条：淡完之前又回到那一组，就是那一条从此刻的透明度掉头回来，不另做一条。 */
+const fading = new Set<Line>();
 
 const template = () => document.querySelector<HTMLTemplateElement>("main[data-swap] template[data-series]");
 const prose = () => document.querySelector("main[data-swap] .prose");
@@ -189,13 +189,12 @@ function calmMs(): number {
 }
 
 function leave(L: Line): void {
-  if (fading && fading !== L) fading.nav.remove();
-  fading = L;
+  fading.add(L);
   L.nav.dataset.hidden = "";
   L.nav.inert = true;
   const done = () => {
-    if (fading !== L) return;
-    fading = null;
+    if (!fading.has(L)) return;
+    fading.delete(L);
     L.nav.remove();
   };
   // 只认这条线自己的透明度过渡：段、篇名的过渡结束也会冒泡上来，不能淡到一半就被拿掉。
@@ -210,29 +209,31 @@ function leave(L: Line): void {
 
 /** 正在淡出的那一条又回来：拿掉「藏起来」，CSS 从此刻的透明度掉头。 */
 function revive(L: Line): void {
-  fading = null;
+  fading.delete(L);
   delete L.nav.dataset.hidden;
   L.nav.inert = false;
 }
 
 function sync(head: HTMLElement, first: boolean): void {
   const t = template();
-  if (!t) {
-    if (line) leave(line);
+  if (line && line.group !== t?.dataset.group) {
+    leave(line);
     line = null;
-    return;
   }
-  if (!line && fading && fading.group === t.dataset.group) {
-    // 刚离开这一组、还没淡完又回来（回列表半路按前进）：同一条线掉头，不另做一条。
-    line = fading;
-    revive(line);
+  if (!t) return;
+  if (!line) {
+    // 刚离开这一组、还没淡完又回来（回列表半路按前进，去了别的组又马上后退）：同一条线掉头，不另做一条。
+    const back = [...fading].find((L) => L.group === t.dataset.group);
+    if (back) {
+      line = back;
+      revive(back);
+    }
   }
-  if (line && line.group === t.dataset.group) {
+  if (line) {
     // 同一组里换篇：线留着，换新的段（篇名重新拿），粗条从原来那一段滑过去，墨色重新长。
     line.x.release(line.x.v);
     adopt(line, t);
   } else {
-    if (line) leave(line);
     line = build(t, head);
     if (first) {
       line.f.hold(fraction());

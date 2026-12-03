@@ -928,7 +928,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   for (const slot of [...slots.filter((s) => !hidden.has(s)), ...hidden]) {
     const id = slot.dataset.morph ?? "";
     if (pairs.some((p) => p.id === id)) {
-      spare.set(id, [...(spare.get(id) ?? []), slot]);
+      // 一个整体的一部分、一页上有好几处同名的（同一年每一行的「2026 年」）：别的行不是它的落脚处，不进备用的，
+      // 不然 4½ 里会把年份换到另一行去、月日却回自己那一行。
+      if (slot.dataset.whole === undefined) spare.set(id, [...(spare.get(id) ?? []), slot]);
       lone.push(slot);
       continue;
     }
