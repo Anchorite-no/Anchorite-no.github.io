@@ -31,6 +31,12 @@
 // 这两刻按真的弹簧（连瞄准点的低通一起）一步步算，不用闭式解。半路被打断以后，按各部分此刻的状态往下推，
 // 按平常手感最晚停住的那部分不变，别的放慢去等它（最多慢到 ROUTE.slack 倍，太软会刹不住、往外飘）。
 //
+// 两头都看得见才飞：换页那一刻它在旧页上、落定时它在新页上，都要有一半以上露在顶栏下面、屏幕里面（feel.ts 的
+// ROUTE.seen）。读到一半回列表时标题早滚出屏幕了，用户没看见它，它就不是「已经显示着的」，从屏幕外飞进来是凭空冒出来的；
+// 浏览器前进回到读到一半的文章是同一件事倒过来，终点看不见也不飞（来去同路）。不飞的当没配上对：旧的随旧页面淡掉，
+// 新的随新页面升上来。正在飞的接着飞。一个整体（日期）起点按每一部分算（看不见的那部分跟着看得见的同伴出现），
+// 终点按整串算（有一部分落在看得见的地方就整串一起去）。
+//
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
@@ -706,10 +712,88 @@ export interface SwapOptions {
   side?: number;
 }
 
+/** 配上对的一对：旧页面上的 el 挪进了新页面 slot 的位置，原处留着替身 ghost。拆开时照这里放回去。 */
+interface Pair {
+  el: HTMLElement;
+  slot: HTMLElement;
+  ghost: HTMLElement;
+  /** el 在旧页面上的属性（style 以外）。 */
+  attrs: [string, string][];
+  /** 它的每一段在 movers 里的键、弹簧。 */
+  keys: string[];
+  movers: Mover[];
+  /** 换页时停着（不是正在飞）。 */
+  resting: boolean;
+  whole: string | undefined;
+}
+
+/** 看得见的那一条（屏幕坐标）：顶栏底下（html 的 scroll-padding-top，跳锚点也让开它）到屏幕底。 */
+function band(): [number, number] {
+  const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  return [head, document.documentElement.clientHeight];
+}
+
+/**
+ * 竖着占 `top` 到 `bottom` 的东西，有没有至少 `share` 成露在 `from` 到 `to` 之间（看得见的那一条）。
+ * 没有高度的算看不见。纯函数，测试用。
+ */
+export function inView(top: number, bottom: number, from: number, to: number, share: number): boolean {
+  const h = bottom - top;
+  if (!(h > 0)) return false;
+  return Math.min(bottom, to) - Math.max(top, from) >= h * share - 1e-6;
+}
+
+/**
+ * 按整体分组：同一个整体（data-whole）、在旧页面或新页面上排在同一处（同一个父元素，比如文章页的一串日期）的几对
+ * 是一组，别的各自一组。
+ */
+function groupsOf(pairs: Pair[]): Pair[][] {
+  const groups: Pair[][] = [];
+  for (const p of pairs) {
+    const near = (q: Pair) =>
+      p.whole !== undefined &&
+      q.whole === p.whole &&
+      (q.ghost.parentElement === p.ghost.parentElement || q.el.parentElement === p.el.parentElement);
+    const hit = groups.filter((g) => g.some(near));
+    const merged = [p, ...hit.flat()];
+    for (const g of hit) groups.splice(groups.indexOf(g), 1);
+    groups.push(merged);
+  }
+  return groups;
+}
+
+/**
+ * 拆开一对：它的弹簧拿掉（锁住的块没别人在用就解锁），新页面放回它自己的那一个，el 带着原来的属性回到旧页面的替身那里。
+ * 两边排出来的大小一样，两页都不重排。新页面的那一个如果是拿回来的页面里的替身，让它重新看得见。
+ */
+function unpair(p: Pair): void {
+  for (const k of p.keys) {
+    const m = movers.get(k);
+    if (!m) continue;
+    movers.delete(k);
+    release(m);
+  }
+  p.el.replaceWith(p.slot);
+  for (const a of [...p.el.attributes]) if (a.name !== "style") p.el.removeAttribute(a.name);
+  for (const [name, value] of p.attrs) p.el.setAttribute(name, value);
+  p.ghost.replaceWith(p.el);
+  if (p.slot.dataset.ghost !== undefined) reveal(p.slot);
+}
+
+/** 替身重新当真身：看得见、读屏读得到，拿掉它从真身那里抄来的挪动、锁住的样式。 */
+function reveal(g: HTMLElement): void {
+  g.style.removeProperty("visibility");
+  g.removeAttribute("aria-hidden");
+  delete g.dataset.ghost;
+  for (const part of [g, ...partsOf(g)]) {
+    for (const p of ["position", "font-size", "left", "top", "width", "height", "box-sizing"]) part.style.removeProperty(p);
+  }
+}
+
 /**
  * 把 oldMain 换成新页面（`make` 造一个；要去的那一页如果还在淡出，就拿回它）。
  * 两页里 data-morph 相同的元素：旧的那个节点挪进新页面占位的地方（属性照新页面的来），从此刻的样子变过去；
- * 它原来的位置留一个看不见的替身，旧页面剩下的内容不会因为少了它而重排。
+ * 它原来的位置留一个看不见的替身，旧页面剩下的内容不会因为少了它而重排。两头有一头不在画面上的不挪（见文件开头）。
  * 旧页面原地淡掉；新页面里标了 data-enter 的东西升上来（拿回来的页面从此刻的透明度接着变回来）。
  * 换栏目（`side`）而且没有东西变过去：两页整页按顶栏的方向一起横着挪一小段，同时淡出、淡入。
  * 返回挪过去的那些元素。
@@ -735,14 +819,18 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
 
   // 1. 记下同一个东西此刻的样子（每一段），节点挪进新页面占位的地方，原处留一个看不见的替身。
+  //    停着的东西此刻不在画面上（读到一半回列表，标题早滚出屏幕了）就不飞，当没配上对：旧的随旧页面淡掉，新的随新页面
+  //    升上来。用户没看见它，它就不是「已经显示着的」；从屏幕外飞进来，看到的是凭空冒出来的东西。正在飞的接着飞（正看着它）。
   const olds = new Map<string, HTMLElement>();
   for (const el of oldMain.querySelectorAll<HTMLElement>("[data-morph]:not([data-ghost])")) {
     olds.set(el.dataset.morph ?? "", el);
   }
-  const moved: HTMLElement[] = [];
-  const moving: { mover: Mover; resting: boolean }[] = [];
+  const [from, to] = band();
+  let moved: HTMLElement[] = [];
+  let moving: { mover: Mover; resting: boolean }[] = [];
   // 新页面里没配上对的（旧页面没有这个东西，比如去同一年的另一篇，年份配上了，标题和月日是新的）：到第 5 步升上来。
   const lone: HTMLElement[] = [];
+  const pairs: Pair[] = [];
   for (const slot of newMain.querySelectorAll<HTMLElement>("[data-morph]")) {
     const id = slot.dataset.morph ?? "";
     const el = olds.get(id);
@@ -750,46 +838,48 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       lone.push(slot);
       continue;
     }
+    const parts = partsOf(el);
+    const keys = parts.map((_, i) => `${id}\u0000${i}`);
+    const flying = parts.some((part, i) => movers.get(keys[i])?.el === part);
+    if (!flying) {
+      const r = el.getBoundingClientRect();
+      if (!inView(r.top, r.bottom, from, to, ROUTE.seen)) {
+        lone.push(slot);
+        continue;
+      }
+    }
     // 拐角是两页各自声明的：属性换成新页面的之前先记下旧页面那一份。
     const bend: [string | undefined, string | undefined] = [el.dataset.corner, slot.dataset.corner];
     // 谁慢半拍由要去的那一页定：打开文章时标题后到，回列表时年份和月日后到（倒过来放，最后到的最先走）。
     const lag = slot.dataset.lag !== undefined;
     const whole = slot.dataset.whole;
-    partsOf(el).forEach((part, i) => {
-      const got = capture(part, `${id}\u0000${i}`);
+    const got = parts.map((part, i) => {
+      const g = capture(part, keys[i]);
       // 配上了对、作为同一个东西挪进新页面：从这一刻起它就是那一页上的它，不再是跟着同伴出现的那部分。
-      companions.delete(got.mover);
-      got.mover.corner = bend;
-      got.mover.lag = lag;
-      got.mover.whole = whole;
-      moving.push(got);
+      companions.delete(g.mover);
+      g.mover.corner = bend;
+      g.mover.lag = lag;
+      g.mover.whole = whole;
+      return g;
     });
+    moving.push(...got);
     const ghost = el.cloneNode(true) as HTMLElement;
     ghost.style.visibility = "hidden";
     ghost.setAttribute("aria-hidden", "true");
     ghost.dataset.ghost = "";
     el.replaceWith(ghost);
-    // 样式归属（class、Astro 的作用域属性）照新页面的来。
-    for (const a of [...el.attributes]) if (a.name !== "style") el.removeAttribute(a.name);
+    // 样式归属（class、Astro 的作用域属性）照新页面的来。原来的先记下，第 4 步拆开时放回去。
+    const attrs = [...el.attributes].filter((a) => a.name !== "style").map((a): [string, string] => [a.name, a.value]);
+    for (const [name] of attrs) el.removeAttribute(name);
     for (const a of [...slot.attributes]) {
       if (a.name !== "style" && a.name !== "aria-hidden" && a.name !== "data-ghost") el.setAttribute(a.name, a.value);
     }
     slot.replaceWith(el);
     moved.push(el);
+    pairs.push({ el, slot, ghost, attrs, keys, movers: got.map((g) => g.mover), resting: !flying, whole });
   }
-  // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了），
-  // 卷开的原因不在屏幕上，正文就和标题一起升上来。
-  const titled =
-    moved.some((m) => newMain.contains(m) && m.closest("[data-unroll-from]")) || !!oldMain.querySelector("[data-unroll-from] [data-ghost]");
   // 拿回来的页面里没被换掉的替身（它的真身不在这一页）：让它重新看得见，不能有标题一直隐着。
-  for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) {
-    g.style.removeProperty("visibility");
-    g.removeAttribute("aria-hidden");
-    delete g.dataset.ghost;
-    for (const part of [g, ...partsOf(g)]) {
-      for (const p of ["position", "font-size", "left", "top", "width", "height", "box-sizing"]) part.style.removeProperty(p);
-    }
-  }
+  for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) reveal(g);
 
   // 2. 旧页面整块留在屏幕上原来的地方，原地淡掉。换栏目时它同时往要去的反方向让开。
   //    量到的位置带着它此刻横着挪的那一点（还在挪进来的一页又要离开）：放的时候扣掉，挪的那一点照旧由它的弹簧画。
@@ -824,7 +914,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
 
   // 3. 量好挪过来的东西最后排在哪、锁住它们所在的块（这样文档已经是最后的高度），再滚到新位置。
   //    拿回来的页面滚到让它留在屏幕上原来的地方。
-  const list = moving.map((m) => m.mover);
+  let list = moving.map((m) => m.mover);
   measureTargets(list);
   if (back) window.scrollTo(0, newMain.getBoundingClientRect().top + scrollY - backTop);
   else window.scrollTo(0, opts.scroll());
@@ -842,6 +932,34 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     }
   }
   measureTargets(list);
+  // 4½. 终点也要看得见：落定时一点都不在画面上的（浏览器前进，回到读到一半的文章，标题的家在屏幕上面），也不飞，
+  //     和读到一半回列表是同一件事倒过来（来去同路）。拆开这一对：节点放回旧页面原处，新页面放回它自己的那一个，
+  //     和第 1 步没配上对一样。一个整体（日期）按整体算：有一部分落在看得见的地方，整串一起飞（看不见的那部分也跟着
+  //     去它该去的地方，不把一串日期拆成一半飞、一半原地淡掉）；一点都看不见才都不拆。正在飞的不拆。
+  const undone = new Set<Pair>();
+  for (const group of groupsOf(pairs)) {
+    if (group.some((p) => !p.resting)) continue;
+    const seen = group.some((p) => {
+      const r = p.el.getBoundingClientRect();
+      return inView(r.top, r.bottom, from, to, ROUTE.seen);
+    });
+    if (seen) continue;
+    for (const p of group) {
+      unpair(p);
+      undone.add(p);
+      lone.push(p.slot);
+    }
+  }
+  if (undone.size) {
+    const gone = new Set([...undone].flatMap((p) => p.movers));
+    moving = moving.filter((g) => !gone.has(g.mover));
+    moved = moved.filter((el) => ![...undone].some((p) => p.el === el));
+    list = moving.map((m) => m.mover);
+  }
+  // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了；
+  // 标题不在画面上），卷开的原因不在屏幕上，正文就和标题一起升上来。
+  const titled =
+    moved.some((m) => newMain.contains(m) && m.closest("[data-unroll-from]")) || !!oldMain.querySelector("[data-unroll-from] [data-ghost]");
   // 上一程跟着同伴一起出现的那部分（见下面），还在要离开的那一页上，同伴却被这一程接走了（飞到一半后退，或者又点了
   // 同一年的另一篇）：跟着同伴一起掉头，去同伴新目标旁边它该在的地方，一边随那一页淡掉（和它出现时的叠化对称）。
   // 不然同伴掉头了，它还自己朝原来的方向飞，一串日期在半空分成两半。
