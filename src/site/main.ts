@@ -19,6 +19,12 @@ markSummaries();
 initPress();
 initRouter();
 
+// 折叠块的标题是开关：连着点几下（开、关、再开）浏览器会当成双击、三击去选字，三击选中整块，展开的内容一起变蓝。
+// 在标题上连点不选字；单击照常开关，从标题拖着选字也照常。
+document.addEventListener("mousedown", (e) => {
+  if (e.detail > 1 && e.target instanceof Element && e.target.closest(".prose summary")) e.preventDefault();
+});
+
 // 打印时收着的也要印出来：打印前全打开，印完把刚才打开的收回去。
 let openedForPrint: HTMLDetailsElement[] = [];
 addEventListener("beforeprint", () => {
