@@ -97,6 +97,30 @@ html {
   }
 }
 
+/*
+ * 读到哪了（src/site/progress.ts 加在顶栏里）：顶栏下沿和站点那一条栏一样宽的一道细线，从左往右长，长度用 scale 画
+ * （不重新排版）。淡的字色：一眼能看到读了多少，又不抢正文。打印不印。
+ */
+.read-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: min(100% - 40px, var(--column));
+  height: 2px;
+  margin: 0 auto;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  transform-origin: left center;
+  scale: 0 1;
+  pointer-events: none;
+}
+
+@media print {
+  .read-progress {
+    display: none;
+  }
+}
+
 body {
   margin: 0;
   background: var(--paper);
