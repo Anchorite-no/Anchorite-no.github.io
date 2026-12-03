@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "katex/contrib/mhchem";
 import remarkMath from "remark-math";
-import { rehypeInlineMath, renderInlineMath } from "./inline-math.ts";
+import { rehypeInlineMath, renderInlineMath, toMedium } from "./inline-math.ts";
 import { render } from "./render.test-helper.ts";
 import type { ElementContent } from "hast";
 import { toHtml } from "hast-util-to-html";
@@ -42,8 +42,23 @@ test("套在中号分数、\\dfrac、\\displaystyle 里面的分数照 TeX 的�
   }
 });
 
-test("化学式照常", () => {
+test("化学式照常：mhchem 自己拼的小分数（系数 1/2）不变成中号", () => {
   assert.match(html(String.raw`\ce{H2O}`), /class="katex"/);
+  for (const tex of [String.raw`\ce{1/2 H2}`, String.raw`\ce{\frac{1}{2}H2}`, String.raw`\pu{1/2 mol}`]) {
+    assert.ok(!sizes(html(tex)).has("reset-size6 size4"), `${tex}: ${[...sizes(html(tex))].join()}`);
+  }
+});
+
+test("改名只改作者写的 \\frac：\\ce{…}、\\pu{…} 的参数、\\dfrac、\\\\ 都不动", () => {
+  assert.equal(toMedium(String.raw`\frac{1}{2}`), String.raw`\mfrac{1}{2}`);
+  assert.equal(toMedium(String.raw`\frac12 + \dfrac{a}{b} + \tfrac{c}{d}`), String.raw`\mfrac12 + \dfrac{a}{b} + \tfrac{c}{d}`);
+  assert.equal(toMedium(String.raw`\ce{\frac{1}{2}H2} + \frac{1}{2}`), String.raw`\ce{\frac{1}{2}H2} + \mfrac{1}{2}`);
+  assert.equal(toMedium(String.raw`\pu {1/2 mol} \fraction`), String.raw`\pu {1/2 mol} \fraction`);
+  assert.equal(toMedium(String.raw`a \\frac b`), String.raw`a \\frac b`);
+});
+
+test("公式里存的 TeX 是作者写的那一句（改名不露出来）", () => {
+  assert.equal(annotation(html(String.raw`\frac{1}{2} + \ce{1/2 H2}`)), String.raw`\frac{1}{2} + \ce{1/2 H2}`);
 });
 
 test("写错了不抛出：原地显示红色的源码", () => {
