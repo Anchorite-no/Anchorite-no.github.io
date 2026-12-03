@@ -982,7 +982,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       list.push(m);
       continue;
     }
-    if (!oldMain.contains(m.el) || !moving.some((g) => g.mover === c.mate)) continue;
+    // 在要离开的这一页上，或者还留在更早离开的那一层上（拆开的那部分，见下面的 leavers）：都跟着同伴的新目标走。
+    const leaving = oldMain.contains(m.el) || !!m.el.closest(".route-leaving");
+    if (!leaving || !moving.some((g) => g.mover === c.mate)) continue;
     m.lx = c.mate.lx + c.rx;
     m.ly = c.mate.ly + c.ry;
     moving.push({ mover: m, resting: false });
