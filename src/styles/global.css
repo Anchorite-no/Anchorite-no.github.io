@@ -30,8 +30,11 @@
   --font-cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC";
   --font-text: "Text Serif", "Text Serif Fallback", var(--font-cjk), serif;
   --font-sans: system-ui, -apple-system, "Segoe UI", var(--font-cjk), sans-serif;
-  /* 代码：VS Code 在各平台的默认字体（Windows 是 Consolas，Mac 是 Menlo，Linux 是 Droid Sans Mono）；中文落到系统黑体。 */
-  --font-mono: Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", var(--font-cjk), monospace;
+  /*
+   * 代码：VS Code 在各平台的默认字体（Windows 是 Consolas，Mac 是 Menlo，Linux 是 Droid Sans Mono）；中文落到系统黑体。
+   * Consolas 放大到和正文的英文一样高（src/styles/fonts.ts）。
+   */
+  --font-mono: "Code Consolas", Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", var(--font-cjk), monospace;
 
   /* 顶栏的高：它吸在最上面，跳到锚点、吸顶的东西都要让开它（src/layouts/Site.astro）。 */
   --head: 86px;

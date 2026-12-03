@@ -2,8 +2,9 @@
 import "../styles/global.css";
 import { feelCss } from "../motion/css.ts";
 import { DEFAULTS } from "../motion/feel.ts";
-// 英文和数字的衬线字体（放大到和中文一样大）：@font-face 写在 <head> 里，最常用的那份预加载。
-import { SERIF_PRELOAD, serifFaces } from "../styles/fonts.ts";
+// 英文和数字的衬线字体（放大到和中文一样大）、代码的 Consolas（放大到和正文的英文一样高）：@font-face 写在 <head> 里，
+// 衬线最常用的那份预加载。
+import { monoFaces, SERIF_PRELOAD, serifFaces } from "../styles/fonts.ts";
 
 interface Props {
   title: string;
@@ -22,7 +23,7 @@ const feelRoot = `:root{${feelCss(DEFAULTS)}}`;
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     <link rel="preload" href={SERIF_PRELOAD} as="font" type="font/woff2" crossorigin />
-    <style is:inline set:html={serifFaces + feelRoot}></style>
+    <style is:inline set:html={serifFaces + monoFaces + feelRoot}></style>
   </head>
   <body>
     <slot />
