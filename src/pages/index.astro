@@ -1,5 +1,6 @@
 ---
 import GroupList from "../components/GroupList.astro";
+import ListSwitch from "../components/ListSwitch.astro";
 import PostRow from "../components/PostRow.astro";
 import Site from "../layouts/Site.astro";
 import { byYear } from "../lib/date.ts";
@@ -12,7 +13,13 @@ const years = byYear(entries);
 
 <Site title="Anchorite" description="关于界面、动效和计算机的笔记。" list>
   <h1 class="visually-hidden">文章</h1>
-  <p class="intro" data-enter>关于界面、动效和计算机的笔记。</p>
+  {/*
+    开头一句和右边的排法切换：两种排法的页面上都有、在同一个位置，配上对、原地不动（data-morph），切换时不闪一下。
+  */}
+  <div class="lead">
+    <p class="intro" data-morph="list-intro" data-enter>关于界面、动效和计算机的笔记。</p>
+    <ListSwitch current="time" />
+  </div>
   {years.length === 0 && <p class="empty" data-enter>还没有文章。</p>}
   {
     years.map(([year, list]) => (
@@ -35,8 +42,16 @@ const years = byYear(entries);
 </Site>
 
 <style>
-  .intro {
+  .lead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
     margin: 0 0 48px;
+  }
+
+  .intro {
+    margin: 0;
     color: var(--muted);
   }
 

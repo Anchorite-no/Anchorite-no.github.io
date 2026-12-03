@@ -1,0 +1,63 @@
+---
+// 按文件夹的列表：文章按放在哪个文件夹摆，像资源管理器那样，文件夹在前、文章在后，各按名字排，文件夹可以套文件夹。
+// 和按时间的列表（/）是同一组东西换了一种摆法，切换时同一篇文章、同一个文件夹滑到新位置（ListSwitch.astro）。
+import FolderTree from "../components/FolderTree.astro";
+import ListSwitch from "../components/ListSwitch.astro";
+import PostRow from "../components/PostRow.astro";
+import Site from "../layouts/Site.astro";
+import { getCatalog } from "../lib/posts.ts";
+
+const { tree, folderTitle } = await getCatalog();
+const yearOf = (p: (typeof tree.posts)[number]) => `year:${p.data.date.getUTCFullYear()}:${p.id}`;
+const empty = !tree.folders.length && !tree.posts.length;
+---
+
+<Site title="按文件夹 - Anchorite" description="关于界面、动效和计算机的笔记，按文件夹排。" list>
+  <h1 class="visually-hidden">文章（按文件夹）</h1>
+  <div class="lead">
+    <p class="intro" data-morph="list-intro" data-enter>关于界面、动效和计算机的笔记。</p>
+    <ListSwitch current="folders" />
+  </div>
+  {empty && <p class="empty" data-enter>还没有文章。</p>}
+  <ol class="tree">
+    {
+      tree.folders.map((f) => (
+        <li>
+          <FolderTree folder={f} titleOf={folderTitle} />
+        </li>
+      ))
+    }
+    {
+      tree.posts.map((p) => (
+        <li>
+          <PostRow post={p} year={yearOf(p)} />
+        </li>
+      ))
+    }
+  </ol>
+</Site>
+
+<style>
+  .lead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    margin: 0 0 48px;
+  }
+
+  .intro {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  .empty {
+    color: var(--muted);
+  }
+
+  .tree {
+    margin: 0 -12px;
+    padding: 0;
+    list-style: none;
+  }
+</style>

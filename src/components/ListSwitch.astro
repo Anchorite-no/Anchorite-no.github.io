@@ -1,0 +1,75 @@
+---
+// 首页的两种排法：按时间（/）、按文件夹（/folders/）。两个都是真页面，切换就是换页：两种列表里同一篇文章、同一个文件夹
+// 是同一个东西，各自滑到新的位置（src/motion/morph.ts）；年份标题这种另一边没有的随旧页淡掉。前进后退、新标签页、
+// 没有 JS 都照常。选了哪种记在本机，去列表的链接（站名、顶栏「文章」、文章页的 ‹）都去那一种（src/site/list-view.ts）。
+//
+// 当前那一种底下一道短线，切换时是同一道线滑到另一种底下（data-morph）。两个词本身两页都有，也配上对、原地不动，
+// 不随换页闪一下。
+interface Props {
+  current: "time" | "folders";
+}
+
+const { current } = Astro.props;
+const views = [
+  { key: "time", href: "/", label: "按时间" },
+  { key: "folders", href: "/folders/", label: "按文件夹" },
+] as const;
+---
+
+<nav class="switch" aria-label="文章怎么排">
+  {
+    views.map((v) => (
+      <a href={v.href} data-press data-list-view={v.key} aria-current={v.key === current ? "page" : undefined}>
+        <span class="label" data-morph={`list-switch:${v.key}`}>
+          {v.label}
+        </span>
+        {v.key === current ? <span class="ul" data-morph="list-switch" aria-hidden="true" /> : <span class="ul ul-space" aria-hidden="true" />}
+      </a>
+    ))
+  }
+</nav>
+
+<style>
+  .switch {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin-right: -8px;
+    font-size: 0.875rem;
+  }
+
+  a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 8px 2px;
+    border-radius: 8px;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color var(--ms-calm) var(--ease-calm);
+  }
+
+  a[aria-current] {
+    color: var(--ink);
+  }
+
+  @media (hover: hover) {
+    a:hover {
+      color: var(--ink);
+    }
+  }
+
+  /* 当前那一种底下的短线：排在流里（不用绝对定位），换页时引擎用相对定位把它挪到另一种底下。 */
+  .ul {
+    display: block;
+    width: 16px;
+    height: 2px;
+    margin-top: 3px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+
+  .ul-space {
+    visibility: hidden;
+  }
+</style>

@@ -1,0 +1,125 @@
+---
+// 按文件夹的列表里的一个文件夹：收着是一行（文件夹名、里面一共几篇），点它就地卷开，里面先是子文件夹、再是文章，
+// 各按名字排（src/lib/groups.ts 的 buildTree）。开收、按下、箭头和组那一行（GroupList.astro）是同一套。
+//
+// 和按时间的列表是同一个东西的：直接装着文章的文件夹就是那边的一组，文件夹名用同一个 data-morph，切换排法时
+// 滑过去；文章那一行也是同一个（PostRow）。「几篇」两边意思不一样（这里数的是里面所有的文章），不配对，跟着名字
+// 一起淡进淡出。没有年份标题，所以文章那一行日期写全，年份跟着月日走（和组里跨年的那几篇一样）。
+import type { Folder } from "../lib/groups.ts";
+import { groupMorph, type Post } from "../lib/posts.ts";
+import PostRow from "./PostRow.astro";
+
+interface Props {
+  folder: Folder<Post>;
+  titleOf: (path: string) => string;
+}
+
+const { folder, titleOf } = Astro.props;
+const count = (f: Folder<Post>): number => f.posts.length + f.folders.reduce((n, c) => n + count(c), 0);
+const yearOf = (p: Post) => `year:${p.data.date.getUTCFullYear()}:${p.id}`;
+---
+
+<details class="group" data-group={folder.path} data-where="list">
+  <summary class="head" data-press data-flat>
+    <span class="name" data-morph={groupMorph(folder.path)} data-lag data-whole="group" data-enter>{titleOf(folder.path)}</span>
+    <span class="count" data-morph={`folder-count:${folder.path}`} data-lag data-whole="group" data-enter>
+      {count(folder)} 篇
+    </span>
+  </summary>
+  <ol class="members">
+    {
+      folder.folders.map((f) => (
+        <li>
+          <Astro.self folder={f} titleOf={titleOf} />
+        </li>
+      ))
+    }
+    {
+      folder.posts.map((p) => (
+        <li>
+          <PostRow post={p} year={yearOf(p)} />
+        </li>
+      ))
+    }
+  </ol>
+</details>
+
+<style>
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
+    transition: background-color var(--ms-calm) var(--ease-calm);
+  }
+
+  .head::-webkit-details-marker {
+    display: none;
+  }
+
+  .name {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .name::after {
+    content: "";
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-left: 0.45em;
+    vertical-align: -0.04em;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
+      center / contain no-repeat;
+    transition: rotate var(--ms-settle) var(--ease-settle);
+  }
+
+  .group[open] > .head .name::after {
+    rotate: 90deg;
+  }
+
+  .count {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    .head:hover {
+      background: var(--hover);
+    }
+  }
+
+  .head[data-pressed] {
+    background: var(--hover-strong);
+  }
+
+  .members {
+    margin: 0 0 0 12px;
+    padding: 0 0 0 4px;
+    border-left: 1px solid var(--line);
+    list-style: none;
+  }
+
+  .group[data-folding] {
+    box-sizing: border-box;
+    clip-path: inset(-100vmax -100vmax 0 -100vmax);
+  }
+
+  .group[data-folding] > .head .name::after {
+    rotate: 0deg;
+  }
+
+  .group[data-folding][data-fold-to="open"] > .head .name::after {
+    rotate: 90deg;
+  }
+</style>
