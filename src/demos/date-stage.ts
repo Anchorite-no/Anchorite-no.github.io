@@ -1,0 +1,676 @@
+// 文章里的舞台：一个缩小的列表页和文章页。点开一篇、再回来，看日期怎么从列表走到文章页。
+//
+// 同一个舞台有九套做法（ROUNDS），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
+// 文章里每一轮放一个舞台（<DateStage round={n} />），后面几轮还能切到上一轮，在同一个地方来回比。
+// 动的部分和 src/motion/morph.ts 是同一套：同一根弹簧、同一组手感（feel.ts）、同样的整体对齐算法
+// （settleTime / paceTo / matchPart）。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
+// 所以只走直线、不切段（标题在舞台里只占一行）。
+//
+// 同一个东西不换人：标题、月日、年份各是一个节点。飞的时候从它所在的位置（data-home）拿出来放进飞行层，
+// 落定后放进另一页的位置；离开的那个位置锁成它原来的大小，旁边的东西不跟着挪。
+// 早几轮里「不飞」的部分（第 0 轮的全部、第 1 轮的年份），文章页上是另一份文字（.copy），随文章页淡入：
+// 那正是那一轮的毛病，舞台照实演出来。第 0 轮整页淡出再淡入用的是固定时长的 CSS 过渡，也是那一轮本来的做法。
+//
+// 量：每一程记下各部分「动了超过 1 像素」和「剩下不到 1 像素」是第几帧（按每秒 60 帧数），掉头时顺着原方向
+// 又冲出去多远，停下以后写在舞台下面（data-measure）。轨迹：每 1/60 秒在各部分的左端点一个点，点的疏密就是快慢。
+//
+// 规矩（demo.ts）：读者动它才动，不自动循环；随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
+
+import { boost, feel, ROUTE } from "../motion/feel.ts";
+import { run, stop, type Tick } from "../motion/loop.ts";
+import { matchPart, paceTo, settleTime } from "../motion/morph.ts";
+import { pressable } from "../motion/press.ts";
+import { Spring } from "../motion/spring.ts";
+import { Demo, defineDemo } from "./demo.ts";
+
+type Kind = "year" | "md" | "title";
+type View = "list" | "post";
+
+const VIEWS: View[] = ["list", "post"];
+const KINDS: Kind[] = ["year", "md", "title"];
+const NAME: Record<Kind, string> = { year: "年份", md: "月日", title: "标题" };
+
+/** 慢放时时间慢几倍。 */
+const SLOW = 4;
+/** 「打开，第几帧就返回」。 */
+const QUICK = 5;
+/** 数帧按每秒多少帧数（和构建日志里量的一样）。 */
+const FPS = 60;
+
+/** 一轮的做法：每一轮在上一轮上改一处。 */
+export interface Round {
+  /** 整页淡出、再淡入（固定时长的 CSS 过渡），什么都不飞。 */
+  fade: boolean;
+  /** 年份也飞：由列表的分组标题本身飞过去。不飞时文章页上是另一份年份，随文章页淡入。 */
+  year: boolean;
+  /** 文章页的日期在大标题上方（不然在下方）。 */
+  above: boolean;
+  /** 出手起步：一起步最快、越走越慢。不出手就从静止起步：起步慢、中间快、快到了减速。 */
+  launch: boolean;
+  /** 不属于这个整体的那一组慢半拍：打开时标题，回列表时年份和月日。 */
+  lag: boolean;
+  /** 年份和月日看着同时到：对齐「剩下不到 1 像素」的那一刻。 */
+  arrive: boolean;
+  /** 年份和月日看着同时起步：再对齐「动了超过 1 像素」的那一刻。 */
+  depart: boolean;
+  /** 半路被接手：瞄准点从此刻出发；一个整体重新对齐停住的那一刻，只放慢、不加速。 */
+  grab: boolean;
+}
+
+const R1: Round = { fade: false, year: false, above: false, launch: true, lag: false, arrive: false, depart: false, grab: false };
+const R2: Round = { ...R1, year: true };
+const R3: Round = { ...R2, above: true };
+const R4: Round = { ...R3, launch: false };
+const R5: Round = { ...R4, lag: true };
+const R6: Round = { ...R5, arrive: true };
+const R7: Round = { ...R6, depart: true };
+const R8: Round = { ...R7, grab: true };
+export const ROUNDS: Round[] = [{ ...R1, fade: true }, R1, R2, R3, R4, R5, R6, R7, R8];
+
+interface Mover {
+  el: HTMLElement;
+  kind: Kind;
+  /** 它在两页上各自的位置。 */
+  homes: Record<View, HTMLElement>;
+  /** 正在去、或者停在哪一页。 */
+  at: View;
+  /** 在飞行层里，还没落定。 */
+  flying: boolean;
+  x: Spring;
+  y: Spring;
+  s: Spring;
+  /** 终点：左上角（相对舞台）和字号。 */
+  tx: number;
+  ty: number;
+  ts: number;
+  /** 在终点字号下盒子多高（画轨迹的点放在左端的正中）。 */
+  h: number;
+  /** 这一程慢半拍。 */
+  lag: boolean;
+  /** 这一程的频率倍数、瞄准点时间常数的倍数（整体对齐时路短的那部分调它们）。 */
+  pace: number;
+  aimK: number;
+  /** 这一程从哪出发、从什么时候算；看着动起来、看着停住是出发后几秒（-1 还没有）。 */
+  sx: number;
+  sy: number;
+  moved: number;
+  still: number;
+  /** 半路被接手的：那一刻离新终点多远、之后最远离到多远（多出来的就是顺着原方向冲出去的）。 */
+  turned: boolean;
+  d0: number;
+  far: number;
+  color: string;
+}
+
+interface Row {
+  button: HTMLElement;
+  title: Mover;
+  md: Mover;
+}
+
+/** 这一程：去哪一页、从什么时候起、谁在动、是不是半路接手的。 */
+interface Leg {
+  to: View;
+  t0: number;
+  parts: Mover[];
+  turn: boolean;
+}
+
+const lock = (home: HTMLElement): void => {
+  const r = home.getBoundingClientRect();
+  home.style.width = `${r.width}px`;
+  home.style.height = `${r.height}px`;
+};
+
+const unlock = (home: HTMLElement): void => {
+  home.style.removeProperty("width");
+  home.style.removeProperty("height");
+};
+
+/** 拿掉飞的时候加上去的位置和字号：放回一页里时按那一页的样式排。 */
+const ground = (el: HTMLElement): void => {
+  el.style.removeProperty("translate");
+  el.style.removeProperty("font-size");
+};
+
+/**
+ * 早几轮文章页上自己的那一份文字（.copy）：照着列表上那一个的样子另做一个（浅拷贝带上组件样式的标记），
+ * 放进文章页。这是那几轮的毛病本身，舞台照实演出来；飞的那几样从来不这样做。
+ */
+const copyOf = (of: HTMLElement): HTMLElement => {
+  const c = of.cloneNode(false) as HTMLElement;
+  c.removeAttribute("data-part");
+  c.removeAttribute("style");
+  c.classList.add("copy");
+  c.textContent = of.textContent;
+  return c;
+};
+
+/**
+ * 直线走的一段，照它此刻的状态（位置、速度、瞄准点）用频率 `fr`、瞄准点 `aim` 往下走，多久以后只剩不到
+ * `still` 像素（秒）。用弹簧的副本算。和 morph.ts 里同名的那个一样，只是舞台里没有拐弯的路。
+ */
+function stopOf(m: Mover, fr: number, aim: number, still: number): number {
+  const h = 1 / 240;
+  const copy = (s: Spring): Spring => Object.assign(new Spring(s.x), { v: s.v, aim: s.aim });
+  const x = copy(m.x);
+  const y = copy(m.y);
+  for (let t = 0; t < 10; t += h) {
+    if (Math.hypot(m.tx - x.x, m.ty - y.x) < still) return t;
+    x.step(m.tx, fr, h, { aim });
+    y.step(m.ty, fr, h, { aim });
+  }
+  return 10;
+}
+
+/** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
+function slowTo(m: Mover, stop: number, fr: number, aim: number, still: number, least: number): number {
+  if (stopOf(m, fr * least, aim, still) <= stop) return least;
+  let lo = least;
+  let hi = 1;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    if (stopOf(m, fr * mid, aim, still) > stop) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+class DateStage extends Demo {
+  #round = 0;
+  #view: View = "list";
+  #row = -1;
+  #rows: Row[] = [];
+  #year!: Mover;
+  #movers: Mover[] = [];
+  #stage!: HTMLElement;
+  #fly!: HTMLElement;
+  #pages = {} as Record<View, HTMLElement>;
+  #post = {} as Record<Kind, HTMLElement>;
+  #o: Record<View, Spring> = { list: new Spring(1), post: new Spring(0) };
+  #back!: HTMLElement;
+  #quick: HTMLElement | null = null;
+  #say: HTMLElement | null = null;
+  #canvas!: HTMLCanvasElement;
+  #rate = 1;
+  #trace = false;
+  #time = 0;
+  #dot = 0;
+  #pending = -1;
+  #leg: Leg | null = null;
+  #tick: Tick = (dt) => this.#frame(dt);
+
+  protected start(): void {
+    this.#round = Math.min(Math.max(Number(this.dataset.round) || 0, 0), ROUNDS.length - 1);
+    this.#stage = this.querySelector<HTMLElement>("[data-stage]")!;
+    this.#fly = this.querySelector<HTMLElement>("[data-fly]")!;
+    this.#canvas = this.querySelector<HTMLCanvasElement>("[data-canvas]")!;
+    this.#back = this.querySelector<HTMLElement>("[data-back]")!;
+    this.#quick = this.querySelector<HTMLElement>("[data-quick]");
+    this.#say = this.querySelector<HTMLElement>("[data-say]");
+    for (const v of VIEWS) this.#pages[v] = this.querySelector<HTMLElement>(`[data-page="${v}"]`)!;
+    for (const k of KINDS) this.#post[k] = this.querySelector<HTMLElement>(`[data-home="post:${k}"]`)!;
+
+    const mover = (el: HTMLElement, kind: Kind): Mover => {
+      const m: Mover = {
+        el,
+        kind,
+        homes: { list: el.parentElement!, post: this.#post[kind] },
+        at: "list",
+        flying: false,
+        x: new Spring(0),
+        y: new Spring(0),
+        s: new Spring(0),
+        tx: 0,
+        ty: 0,
+        ts: 0,
+        h: 0,
+        lag: false,
+        pace: 1,
+        aimK: 1,
+        sx: 0,
+        sy: 0,
+        moved: -1,
+        still: -1,
+        turned: false,
+        d0: 0,
+        far: 0,
+        color: "",
+      };
+      this.#movers.push(m);
+      return m;
+    };
+    this.#year = mover(this.querySelector<HTMLElement>('[data-part="year"]')!, "year");
+    this.#rows = [...this.querySelectorAll<HTMLElement>("[data-row]")].map((button) => ({
+      button,
+      title: mover(button.querySelector<HTMLElement>('[data-part="title"]')!, "title"),
+      md: mover(button.querySelector<HTMLElement>('[data-part="md"]')!, "md"),
+    }));
+
+    for (const el of this.querySelectorAll<HTMLElement>("[data-press]")) pressable(el);
+    this.#rows.forEach((r, i) => this.listen(r.button, "click", (e) => this.#go("post", i, e.detail === 0)));
+    this.listen(this.#back, "click", (e) => this.#go("list", this.#row, e.detail === 0));
+    for (const b of this.querySelectorAll<HTMLElement>("[data-r]")) {
+      this.listen(b, "click", () => this.#pick(Number(b.dataset.r)));
+    }
+    const slow = this.querySelector<HTMLElement>("[data-slow]");
+    if (slow) {
+      this.listen(slow, "click", () => {
+        const on = slow.getAttribute("aria-pressed") !== "true";
+        slow.setAttribute("aria-pressed", String(on));
+        this.#rate = on ? 1 / SLOW : 1;
+        this.style.setProperty("--k", String(on ? SLOW : 1));
+      });
+    }
+    const trace = this.querySelector<HTMLElement>("[data-trace]");
+    if (trace) {
+      this.#trace = trace.getAttribute("aria-pressed") === "true";
+      this.listen(trace, "click", () => {
+        this.#trace = trace.getAttribute("aria-pressed") !== "true";
+        trace.setAttribute("aria-pressed", String(this.#trace));
+        if (!this.#trace) this.#wipe();
+      });
+    }
+    if (this.#quick) {
+      const q = this.#quick;
+      this.listen(q, "click", () => {
+        if (q.getAttribute("aria-disabled") === "true") return;
+        this.#go("post", 0, false);
+        this.#pending = this.#time + QUICK / FPS;
+        run(this.#tick);
+      });
+    }
+
+    this.observeSize(this.#stage, () => {
+      this.#fit();
+      this.#remeasure();
+    });
+    this.#apply();
+    this.#reset();
+  }
+
+  protected stop(): void {
+    stop(this.#tick);
+    this.#reset();
+  }
+
+  #R(): Round {
+    return ROUNDS[this.#round];
+  }
+
+  /** 这一轮的版式：整页淡出淡入、日期在标题上面还是下面（CSS 看这两个标记）。 */
+  #apply(): void {
+    const R = this.#R();
+    this.toggleAttribute("data-fade", R.fade);
+    this.toggleAttribute("data-above", R.above);
+    for (const b of this.querySelectorAll<HTMLElement>("[data-r]")) {
+      b.setAttribute("aria-pressed", String(Number(b.dataset.r) === this.#round));
+    }
+  }
+
+  /** 切到上一轮 / 这一轮：舞台回到列表，静止，换做法。 */
+  #pick(r: number): void {
+    if (r === this.#round) return;
+    this.#reset();
+    this.#round = r;
+    this.#apply();
+  }
+
+  /** 回到起点：所有东西放回列表里的位置，文章页藏起来，什么都不动。 */
+  #reset(): void {
+    stop(this.#tick);
+    this.#pending = -1;
+    this.#leg = null;
+    for (const m of this.#movers) {
+      ground(m.el);
+      m.homes.list.append(m.el);
+      Object.assign(m, { at: "list", flying: false, pace: 1, aimK: 1 });
+    }
+    for (const h of this.querySelectorAll<HTMLElement>("[data-home]")) {
+      unlock(h);
+      h.querySelector(".copy")?.remove();
+    }
+    this.#view = "list";
+    this.#row = -1;
+    for (const v of VIEWS) {
+      const p = this.#pages[v];
+      p.toggleAttribute("data-on", v === "list");
+      p.inert = v !== "list";
+      p.style.removeProperty("opacity");
+      this.#o[v].hold(v === "list" ? 1 : 0);
+    }
+    this.#back.setAttribute("aria-current", "page");
+    this.#wipe();
+    this.#tell("");
+    this.#idle();
+  }
+
+  /** 文章页上不飞的那几样：这一轮里它们是文章页自己的另一份文字，随文章页淡入淡出。 */
+  #fill(R: Round, row: Row): void {
+    const of: Record<Kind, HTMLElement> = { year: this.#year.el, md: row.md.el, title: row.title.el };
+    for (const k of KINDS) {
+      const home = this.#post[k];
+      home.querySelector(".copy")?.remove();
+      if (R.fade || (k === "year" && !R.year)) home.append(copyOf(of[k]));
+    }
+  }
+
+  #busy(): boolean {
+    return this.#movers.some((m) => m.flying);
+  }
+
+  /** 「打开，第 5 帧就返回」只在列表上、什么都没在动的时候能用；别的时候按下去轻摇一下（press.ts）。 */
+  #idle(): void {
+    this.#quick?.setAttribute("aria-disabled", String(this.#view !== "list" || this.#busy() || this.#pending >= 0));
+  }
+
+  #go(to: View, row: number, keyboard: boolean): void {
+    if (to === this.#view || row < 0) return;
+    const R = this.#R();
+    const from = this.#view;
+    const focused = this.#pages[from].contains(document.activeElement);
+    const fresh = !this.#busy();
+    this.#view = to;
+    this.#row = row;
+    const r = this.#rows[row];
+    this.#fill(R, r);
+    for (const v of VIEWS) {
+      const p = this.#pages[v];
+      p.toggleAttribute("data-on", v === to);
+      p.inert = v !== to;
+    }
+    if (to === "list") this.#back.setAttribute("aria-current", "page");
+    else this.#back.removeAttribute("aria-current");
+    if (focused || keyboard) (to === "post" ? this.#back : r.button).focus({ preventScroll: true });
+
+    if (R.fade) {
+      // 第 0 轮：整页的透明度交给 CSS 过渡（固定时长），什么都不飞。
+      this.#idle();
+      return;
+    }
+    // 两页的透明度：出手交接（离开的那一页原地淡掉，要去的那一页从此刻的透明度接着变）。上面换了 data-on，
+    // CSS 会直接给出终点的透明度，这里马上写回此刻的值，等不到下一帧就会闪一下。
+    for (const v of VIEWS) {
+      this.#o[v].launch(v === to ? 1 : 0, ROUTE.leave * boost());
+      this.#pages[v].style.opacity = String(Math.min(Math.max(this.#o[v].x, 0), 1));
+    }
+
+    const parts =
+      to === "post" ? [r.title, r.md, ...(R.year ? [this.#year] : [])] : this.#movers.filter((m) => m.at === "post");
+    const resting = new Set(parts.filter((m) => !m.flying));
+    this.#place(parts, to);
+
+    const f = feel();
+    const fr = f.move * boost();
+    for (const m of parts) {
+      m.lag = R.lag && (to === "post" ? m.kind === "title" : m.kind !== "title");
+      if (resting.has(m)) {
+        m.pace = m.aimK = 1;
+        if (R.launch) {
+          m.x.launch(m.tx, fr);
+          m.y.launch(m.ty, fr);
+          m.s.launch(m.ts, fr);
+        }
+      } else if (R.grab) {
+        // 半路被接手：位置和速度接着，瞄准点从此刻出发（不留「还想往原处去」的那股劲）。
+        m.x.release(m.x.v);
+        m.y.release(m.y.v);
+        m.s.release(m.s.v);
+      }
+      // 早几轮半路被接手：瞄准点、频率倍数原样留着（那几轮的毛病：刹不住，年份和月日各走各的）。
+    }
+    if (R.arrive) this.#align(parts.filter((m) => m.kind !== "title"), resting, R, fr);
+
+    // 量这一程。
+    for (const m of parts) {
+      m.sx = m.x.x;
+      m.sy = m.y.x;
+      m.moved = resting.has(m) ? -1 : 0;
+      m.still = -1;
+      m.turned = !resting.has(m);
+      m.d0 = m.far = Math.hypot(m.tx - m.x.x, m.ty - m.y.x);
+      m.color = getComputedStyle(m.el).color;
+    }
+    this.#leg = { to, t0: this.#time, parts, turn: resting.size < parts.length };
+    if (fresh) this.#wipe();
+    this.#dot = this.#time;
+    this.#tell("");
+    this.#idle();
+    run(this.#tick);
+  }
+
+  /**
+   * 一个整体（年份和月日）对齐。都从静止起步：路最长的不变，路短的调频率对齐「看着停住」（arrive），
+   * 再调瞄准点对齐「看着动起来」（depart）。有部分半路被接手：grab 那一轮按此刻往下推，最晚停住的不变，
+   * 别的放慢去等它；早几轮不管（各走各的）。和 morph.ts 一样。
+   */
+  #align(ms: Mover[], resting: Set<Mover>, R: Round, fr: number): void {
+    if (ms.length < 2) return;
+    const f = feel();
+    const aim = (ms[0].lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    const left = (m: Mover): number => Math.hypot(m.tx - m.x.x, m.ty - m.y.x);
+    if (ms.some((m) => !resting.has(m))) {
+      if (!R.grab) return;
+      for (const m of ms) m.pace = m.aimK = 1;
+      const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
+      const end = Math.max(...own);
+      ms.forEach((m, i) => {
+        if (own[i] >= end - 1 / 240) return;
+        m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, aim, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
+      });
+      return;
+    }
+    const far = ms.map(left);
+    const most = Math.max(...far);
+    ms.forEach((m, i) => {
+      if (R.depart) {
+        const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
+        m.pace = k;
+        m.aimK = aim > 0 ? tau / aim : 1;
+      } else {
+        m.pace = far[i] >= most ? 1 : paceTo(far[i], settleTime(most, fr, aim, ROUTE.still), ROUTE.still, fr, aim, 1);
+        m.aimK = 1;
+      }
+    });
+  }
+
+  /**
+   * 把这几样东西交给飞行层：停着的先在原处量出发点、锁住它离开的位置；再一起放进要去的位置量终点、锁住；
+   * 最后拿到飞行层，画在此刻的位置。全在同一个任务里做完，中间不会画出来。
+   */
+  #place(parts: Mover[], to: View): void {
+    const o = this.#stage.getBoundingClientRect();
+    for (const m of parts) {
+      if (m.flying) continue;
+      const r = m.el.getBoundingClientRect();
+      m.x.hold(r.left - o.left);
+      m.y.hold(r.top - o.top);
+      m.s.hold(parseFloat(getComputedStyle(m.el).fontSize));
+      lock(m.el.parentElement!);
+    }
+    this.#measure(parts, to);
+    for (const m of parts) {
+      m.at = to;
+      m.flying = true;
+      this.#fly.append(m.el);
+      this.#paint(m);
+    }
+  }
+
+  /** 量终点：放进要去的位置（先解锁），按那一页的样式排好，记下左上角和字号，锁住那个位置，再拿回飞行层。 */
+  #measure(parts: Mover[], to: View): void {
+    const o = this.#stage.getBoundingClientRect();
+    for (const m of parts) {
+      const home = m.homes[to];
+      unlock(home);
+      ground(m.el);
+      home.append(m.el);
+    }
+    for (const m of parts) {
+      const r = m.el.getBoundingClientRect();
+      m.tx = r.left - o.left;
+      m.ty = r.top - o.top;
+      m.ts = parseFloat(getComputedStyle(m.el).fontSize);
+      m.h = r.height;
+    }
+    for (const m of parts) lock(m.homes[to]);
+    for (const m of parts) {
+      if (!m.flying) continue;
+      this.#fly.append(m.el);
+      this.#paint(m);
+    }
+  }
+
+  /** 舞台宽度变了（改窗口、转屏）：正在飞的重新量终点，弹簧只换目标。 */
+  #remeasure(): void {
+    const flying = this.#movers.filter((m) => m.flying);
+    if (!flying.length) return;
+    for (const v of VIEWS) {
+      const ms = flying.filter((m) => m.at === v);
+      if (ms.length) this.#measure(ms, v);
+    }
+  }
+
+  #paint(m: Mover): void {
+    m.el.style.translate = `${m.x.x}px ${m.y.x}px`;
+    m.el.style.fontSize = `${m.s.x}px`;
+  }
+
+  /** 落定：放进要去的那一页的位置（解锁），按那一页的样式排，和飞行层里最后一帧画的一样。 */
+  #land(m: Mover): void {
+    const home = m.homes[m.at];
+    unlock(home);
+    ground(m.el);
+    home.append(m.el);
+    m.flying = false;
+    m.x.hold(m.tx);
+    m.y.hold(m.ty);
+    m.s.hold(m.ts);
+  }
+
+  #frame(real: number): boolean {
+    const dt = real * this.#rate;
+    this.#time += dt;
+    const f = feel();
+    const fr = f.move * boost();
+    let pages = false;
+    if (!this.#R().fade) {
+      for (const v of VIEWS) {
+        const o = this.#o[v];
+        const goal = v === this.#view ? 1 : 0;
+        o.step(goal, ROUTE.leave * boost(), dt, { aim: 0 });
+        const p = this.#pages[v];
+        if (o.settled(goal, 0.002)) {
+          o.hold(goal);
+          p.style.removeProperty("opacity");
+        } else {
+          p.style.opacity = String(Math.min(Math.max(o.x, 0), 1));
+          pages = true;
+        }
+      }
+    }
+    for (const m of this.#movers) {
+      if (!m.flying) continue;
+      const aim = ((m.lag ? f.aim + ROUTE.lag : f.aim) / boost()) * m.aimK;
+      const frm = fr * m.pace;
+      m.x.step(m.tx, frm, dt, { aim });
+      m.y.step(m.ty, frm, dt, { aim });
+      m.s.step(m.ts, frm, dt, { aim });
+      this.#watch(m);
+      if (m.x.settled(m.tx, 0.05) && m.y.settled(m.ty, 0.05) && m.s.settled(m.ts, 0.01)) this.#land(m);
+      else this.#paint(m);
+    }
+    this.#sample();
+    if (this.#pending >= 0 && this.#time >= this.#pending) {
+      this.#pending = -1;
+      this.#go("list", this.#row, false);
+    }
+    const busy = this.#busy();
+    if (!busy) this.#report();
+    this.#idle();
+    return busy || pages || this.#pending >= 0;
+  }
+
+  /** 这一程里：什么时候动了超过 1 像素、什么时候只剩不到 1 像素；掉头的那几样最远离终点多远。 */
+  #watch(m: Mover): void {
+    const leg = this.#leg;
+    if (!leg || !leg.parts.includes(m)) return;
+    const t = this.#time - leg.t0;
+    if (m.moved < 0 && Math.hypot(m.x.x - m.sx, m.y.x - m.sy) > ROUTE.still) m.moved = t;
+    const left = Math.hypot(m.tx - m.x.x, m.ty - m.y.x);
+    if (m.still < 0 && left < ROUTE.still) m.still = t;
+    if (m.turned) m.far = Math.max(m.far, left);
+  }
+
+  /** 停下以后把这一程量到的写在舞台下面（只有标了 data-measure 的舞台写）。 */
+  #report(): void {
+    const leg = this.#leg;
+    this.#leg = null;
+    if (!leg || !this.#say) return;
+    const fr = (t: number): number => Math.max(Math.round(t * FPS), 0);
+    const order = KINDS.map((k) => leg.parts.find((m) => m.kind === k)).filter((m): m is Mover => !!m);
+    if (!leg.turn) {
+      const head = leg.to === "post" ? "打开" : "返回";
+      const items = order.map((m, i) =>
+        i === 0
+          ? `${NAME[m.kind]}第 ${fr(m.moved)} 帧动起来、第 ${fr(m.still)} 帧停住`
+          : `${NAME[m.kind]}第 ${fr(m.moved)}、${fr(m.still)} 帧`,
+      );
+      this.#tell(`${head}：${items.join("，")}（看着动起来是动了超过 1 像素，看着停住是剩下不到 1 像素，每秒 60 帧）。`);
+      return;
+    }
+    const dates = order.filter((m) => m.kind !== "title");
+    const stops = dates.map((m) => `${NAME[m.kind]}第 ${fr(m.still)} 帧停住`).join("、");
+    let text = `半路掉头以后：${stops}`;
+    if (dates.length === 2) {
+      const gap = Math.abs(fr(dates[0].still) - fr(dates[1].still));
+      text += gap ? `，差 ${gap} 帧` : "，同一帧";
+    }
+    const over = dates.filter((m) => m.turned).sort((a, b) => b.far - b.d0 - (a.far - a.d0))[0];
+    if (over && over.far - over.d0 >= 0.5) {
+      text += `；${NAME[over.kind]}先顺着原来的方向又冲出去 ${Math.round(over.far - over.d0)} 像素，才折回来`;
+    }
+    this.#tell(`${text}。`);
+  }
+
+  #tell(text: string): void {
+    if (this.#say) this.#say.textContent = text;
+  }
+
+  /** 画布跟着舞台的大小（按屏幕的像素密度画，线不糊）。 */
+  #fit(): void {
+    const c = this.#canvas;
+    const dpr = devicePixelRatio || 1;
+    c.width = Math.round(this.#stage.clientWidth * dpr);
+    c.height = Math.round(this.#stage.clientHeight * dpr);
+    c.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  #wipe(): void {
+    const c = this.#canvas;
+    c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+  }
+
+  /** 轨迹：每过 1/60 秒（舞台里的时间，慢放时也一样）在每个正在飞的东西的左端正中点一个点。 */
+  #sample(): void {
+    if (!this.#trace) {
+      this.#dot = this.#time;
+      return;
+    }
+    const ctx = this.#canvas.getContext("2d");
+    if (!ctx) return;
+    while (this.#dot <= this.#time) {
+      for (const m of this.#movers) {
+        if (!m.flying || !m.color) continue;
+        const h = m.ts > 0 ? (m.h * m.s.x) / m.ts : m.h;
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(m.x.x, m.y.x + h / 2, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      this.#dot += 1 / FPS;
+    }
+  }
+}
+
+defineDemo("date-stage", DateStage);
