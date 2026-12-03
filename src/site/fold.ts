@@ -1,0 +1,131 @@
+// 折叠块（正文里的 <details>、折叠的提示块）怎么开、怎么收。
+//
+// 点标题：框的高度是一根弹簧（和换页同一个手感，从静止起步），框的下沿往下走。里面的字不动，动的是框能看见的范围，
+// 和打开文章时正文从标题底下卷开是同一个说法：眼睛先落在第一行，第一行一开始就在它最后的位置上，不用追着字读。
+// 下面的字不另做动画：框每一帧真的变高，它们被框的下沿推着走，速度和下沿一模一样（推它们的东西看得见）。
+// 箭头转多少也读这根弹簧（框开了几成，箭头就转了几成）：两样东西是一件事，节奏一样。收起来是同一条路倒着走。
+// 半路再点：从此刻的高度和速度掉头，瞄准点从此刻出发。收起来时 open 一直留到框合上那一刻才拿掉，半路掉头时里面的东西还在。
+//
+// 只接管点标题（鼠标、触屏、键盘的回车和空格都是 click）。别的方式打开的（Ctrl F 搜到收着的字、跳到里面的锚点、
+// 打印前全打开）由浏览器一下打开：它要马上滚到那段字上，不能等框慢慢长。没有 JS 时就是浏览器原生的一下打开。
+// 框外的样子（只在下沿裁、箭头跟着进度）在 prose.css 的 [data-folding] 里。
+
+import { boost, feel } from "../motion/feel.ts";
+import { run } from "../motion/loop.ts";
+import { Spring } from "../motion/spring.ts";
+
+interface Fold {
+  /** 框的高度（像素，边框盒）。 */
+  h: Spring;
+  /** 1 打开，0 收起。 */
+  goal: 0 | 1;
+  /** 收着、打开时各多高：弹簧的两个目标。 */
+  closed: number;
+  opened: number;
+  /** 里面的东西变高变矮了（图片、公式晚到）就重量。 */
+  watch: ResizeObserver;
+}
+
+const folds = new Map<HTMLDetailsElement, Fold>();
+
+/**
+ * 量收着、打开时各多高：拿掉锁着的高度，打开量一次、收起量一次，再打开。在同一个任务里做完，画不出中间的样子。
+ * 收着和打开时框自己的留白不一样（prose.css 的 [open]），所以两头都按真的排版量，落定拿掉锁时不跳。
+ */
+function measure(d: HTMLDetailsElement, s: Fold): void {
+  const locked = d.style.height;
+  d.style.removeProperty("height");
+  d.open = true;
+  s.opened = d.getBoundingClientRect().height;
+  d.open = false;
+  s.closed = d.getBoundingClientRect().height;
+  d.open = true;
+  d.style.height = locked;
+}
+
+/** 按弹簧此刻的高度画框，箭头转到同样的几成。 */
+function paint(d: HTMLDetailsElement, s: Fold): void {
+  d.style.height = `${s.h.x.toFixed(2)}px`;
+  const span = s.opened - s.closed;
+  d.style.setProperty("--fold", (span > 0 ? (s.h.x - s.closed) / span : s.goal).toFixed(4));
+}
+
+/** 落定：收起的这时才拿掉 open（高度已经正好是收着的高度），再拿掉锁，排版和最后一帧一样。 */
+function finish(d: HTMLDetailsElement, s: Fold): void {
+  s.watch.disconnect();
+  folds.delete(d);
+  if (!s.goal) d.open = false;
+  d.style.removeProperty("height");
+  d.style.removeProperty("--fold");
+  delete d.dataset.folding;
+}
+
+const tick = (dt: number): boolean => {
+  const f = feel();
+  const fr = f.move * boost();
+  const aim = f.aim / boost();
+  for (const [d, s] of folds) {
+    // 换页把它带走了（离开的那一页淡完被拿掉）：没人看得见了，直接落到终点。
+    if (!d.isConnected) {
+      finish(d, s);
+      continue;
+    }
+    const to = s.goal ? s.opened : s.closed;
+    s.h.step(to, fr, dt, { aim });
+    if (s.h.settled(to)) finish(d, s);
+    else paint(d, s);
+  }
+  return folds.size > 0;
+};
+
+/** 点了这个折叠块的标题：开着（或正在开）的就收，收着（或正在收）的就开。 */
+function toggle(d: HTMLDetailsElement): void {
+  let s = folds.get(d);
+  if (s) {
+    // 半路掉头：位置和速度接着，瞄准点从此刻出发（和松手一样），不留「还想往原处去」的那股劲。
+    s.h.release(s.h.v);
+    s.goal = s.goal ? 0 : 1;
+  } else {
+    const fold: Fold = {
+      h: new Spring(d.getBoundingClientRect().height),
+      goal: d.open ? 0 : 1,
+      closed: 0,
+      opened: 0,
+      watch: new ResizeObserver(() => {
+        if (folds.get(d) !== fold) return;
+        measure(d, fold);
+        paint(d, fold);
+      }),
+    };
+    s = fold;
+    folds.set(d, s);
+    for (const c of d.children) if (c.tagName !== "SUMMARY") s.watch.observe(c);
+  }
+  d.dataset.folding = "";
+  measure(d, s);
+  paint(d, s);
+  run(tick);
+}
+
+export function initFold(): void {
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || !(e.target instanceof Element)) return;
+    const summary = e.target.closest(".prose summary");
+    const d = summary?.parentElement;
+    if (!summary || !(d instanceof HTMLDetailsElement) || d.querySelector(":scope > summary") !== summary) return;
+    // 标题里的链接、按钮照它们自己的来。
+    const inner = e.target.closest("a[href], button, input, select, textarea, label");
+    if (inner && summary.contains(inner)) return;
+    e.preventDefault();
+    toggle(d);
+  });
+  // 窗口变了、字体到了：正在开收的重新量两头，从此刻的高度接着走。
+  const remeasure = () => {
+    for (const [d, s] of folds) {
+      measure(d, s);
+      paint(d, s);
+    }
+  };
+  addEventListener("resize", remeasure);
+  document.fonts?.addEventListener?.("loadingdone", remeasure);
+}
