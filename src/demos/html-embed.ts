@@ -32,6 +32,8 @@ class HtmlEmbed extends Demo {
   protected stop(): void {
     this.#ro?.disconnect();
     this.#ro = null;
+    // 失败的提示也收掉：它的按钮已经跟着解绑了。换页回来时 start 重新判断一遍，还失败就再放一个能点的。
+    this.#unfail();
   }
 
   /** 读得到的、真正加载进来的文档；别的站点的、还是空白页的，都是 null。 */
@@ -71,26 +73,41 @@ class HtmlEmbed extends Demo {
     measure();
   }
 
-  /** 没加载出来：框藏起来，原地一句话加一个「重新加载」。 */
+  /** 没加载出来：框藏起来，原地一句话加一个「重新加载」。重试又失败了：按钮回到能点的样子。 */
   #fail(): void {
     this.#frame.hidden = true;
-    if (this.#note) return;
+    if (this.#note) {
+      this.#idle();
+      return;
+    }
     const note = document.createElement("p");
     note.className = "embed-failed";
     note.setAttribute("role", "status");
     note.textContent = "这个动画没加载出来，可能是网络断了，或者文件不在了。";
     const retry = document.createElement("button");
     retry.type = "button";
-    retry.textContent = "重新加载";
     retry.dataset.press = "";
     pressable(retry);
     this.listen(retry, "click", () => {
-      this.#unfail();
+      // 点了：提示留着，按钮说「正在加载…」、先点不了；框还藏着，加载完（load）再决定是好了还是又失败了。
+      // 藏着的 iframe 懒加载不会去取，改成立刻加载。
+      retry.disabled = true;
+      retry.textContent = "正在加载…";
+      this.#frame.loading = "eager";
       this.#frame.src = this.#src;
     });
     note.append(" ", retry);
     this.append(note);
     this.#note = note;
+    this.#idle();
+  }
+
+  /** 「重新加载」回到能点的样子。 */
+  #idle(): void {
+    const retry = this.#note?.querySelector("button");
+    if (!retry) return;
+    retry.disabled = false;
+    retry.textContent = "重新加载";
   }
 
   #unfail(): void {
