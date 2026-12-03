@@ -1184,7 +1184,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     // 什么都没变过去时（比如从一篇点到另一年的一篇），没有标题可以跟着卷，要卷开的也升上来。不能有一部分原地冒出来。
     // 行内的东西不能升，换成包着它、又不包着变过去的东西的那一块（标题就是整个 h1 升上来，和正文一样）；
     // 找不到这样的一块（月日和飞过去的年份在同一行里）就只淡入。父子两层都选上的只动外面那层：不然里面那层透明度
-    // 乘了两次，同一行里慢一截。平时就看不见的（窄屏上淡着的轴）不动：一动反而闪出来一下。
+    // 乘了两次，同一行里慢一截。自己平时就是透明的不动：一动反而闪出来一下。（窄屏上淡着的轴淡在 .rail-inner 上，
+    // 升上来的是外面的 .rail，两层透明度相乘，动了也看不见。）
     const holds = (el: HTMLElement) => moved.some((m) => el === m || el.contains(m));
     const picked = new Set<HTMLElement>();
     const sel = titled ? "[data-enter]" : "[data-enter], [data-unroll]";
