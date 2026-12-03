@@ -57,11 +57,13 @@ class SpringDot extends Demo {
       e.preventDefault();
       const want = Math.min(Math.max(to, 0), 1);
       if (want === this.#target) {
-        // 已经在头上了还往外推：朝墙踢一脚，被顶一下再回来。临界阻尼的弹簧被踢一下最远冲出 v / (ωe)，
+        // 已经在头上了还往外推：朝墙踢一脚，被顶一下再回来。临界阻尼的弹簧从静止被踢一下最远冲出 v / (ωe)，
         // 力度按两头的留白算，最远正好碰到轨道边，不穿出去。弹簧按轨道长的比例算，速度也换成比例。
+        // 只在停在头上时踢：还在动（正被顶回来、正往墙边走）时它动着本身就是回应；按住连发也不会一脚叠一脚冲出去。
+        if (this.#moving()) return;
         const w = 2 * Math.PI * feel().move * boost();
         const kick = Math.min(NUDGE, this.#dot.offsetLeft * w * Math.E);
-        this.#spring.v += ((e.key === "ArrowLeft" || e.key === "Home" ? -1 : 1) * kick) / this.#room();
+        this.#spring.v = ((e.key === "ArrowLeft" || e.key === "Home" ? -1 : 1) * kick) / this.#room();
         run(this.#tick);
         return;
       }
@@ -102,10 +104,15 @@ class SpringDot extends Demo {
     run(this.#tick);
   }
 
+  /** 还在动：离目标还远，或者还有速度（和帧循环判断停下用同一个标准）。 */
+  #moving(): boolean {
+    return Math.abs(this.#spring.x - this.#target) >= 1e-4 || Math.abs(this.#spring.v) >= 1e-3;
+  }
+
   #frame(dt: number): boolean {
     const f = feel();
     this.#spring.step(this.#target, f.move * boost(), dt, { aim: f.aim });
-    const done = Math.abs(this.#spring.x - this.#target) < 1e-4 && Math.abs(this.#spring.v) < 1e-3;
+    const done = !this.#moving();
     if (done) {
       this.#spring.x = this.#target;
       this.#spring.v = 0;
