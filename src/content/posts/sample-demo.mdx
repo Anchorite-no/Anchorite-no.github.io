@@ -32,11 +32,11 @@ graph LR
 
 ## 不需要脚本的 SVG 动画
 
-SVG 自带的 `<animate>` 不需要脚本，直接写在 `.md` 或 `.mdx` 里就能动，没有 JS 也能动。点一下圆：
+SVG 自带的 `<animate>` 不需要脚本，直接写在 `.md` 或 `.mdx` 里就能动，没有 JS 也能动。点一下圆，它走到另一头（走的时候再点不会重来）。不过它是一段固定时长的片段：半路不能掉头，走到头也回不来，键盘也用不了。所以只适合不需要读者操作的示意；要读者点、拖的演示，用前面那种组件。
 
 <svg viewBox="0 0 300 40" width="300" height="40" role="img" aria-label="点一下圆，它走到另一头">
   <line x1="20" y1="20" x2="280" y2="20" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
   <circle cx="20" cy="20" r="12" fill="currentColor" cursor="pointer">
-    <animate attributeName="cx" from="20" to="280" dur="0.8s" begin="click" fill="freeze" />
+    <animate attributeName="cx" from="20" to="280" dur="0.8s" begin="click" restart="whenNotActive" fill="freeze" />
   </circle>
 </svg>
