@@ -40,7 +40,13 @@ export interface Callout {
 }
 export interface CalloutTitle {
   type: "calloutTitle";
-  children: PhrasingContent[];
+  children: (CalloutIcon | PhrasingContent)[];
+  data: { hName: string; hProperties: Record<string, unknown> };
+}
+/** 标题前面的图标：一个空的 span，图形在 CSS 里（按种类换 mask）。不用 ::before，那个留给按下时补的那圈边（global.css）。 */
+export interface CalloutIcon {
+  type: "calloutIcon";
+  children: [];
   data: { hName: string; hProperties: Record<string, unknown> };
 }
 export interface CalloutBody {
@@ -54,6 +60,9 @@ declare module "mdast" {
     callout: Callout;
     calloutTitle: CalloutTitle;
     calloutBody: CalloutBody;
+  }
+  interface PhrasingContentMap {
+    calloutIcon: CalloutIcon;
   }
   interface BlockContentMap {
     callout: Callout;
@@ -101,7 +110,10 @@ export function toCallout(quote: Blockquote): Callout | null {
   const children: Callout["children"] = [
     {
       type: "calloutTitle",
-      children: title.length ? title : [{ type: "text", value: label }],
+      children: [
+        { type: "calloutIcon", children: [], data: { hName: "span", hProperties: { className: ["callout-icon"], ariaHidden: "true" } } },
+        ...(title.length ? title : [{ type: "text" as const, value: label }]),
+      ],
       data: {
         hName: folds ? "summary" : "p",
         // 折叠的标题是能按的一整行：按下的样子（src/motion/press.ts）。

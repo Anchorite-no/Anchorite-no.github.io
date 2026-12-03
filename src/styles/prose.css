@@ -184,10 +184,17 @@
   box-shadow: 0 0 0 1px var(--line);
 }
 
-/* 聚焦：// [!code focus]。别的行淡下去，手放到代码上就都回来（颜色走 CSS 曲线）。 */
+/*
+ * 聚焦：// [!code focus]。别的行淡下去；手放到代码上、点一下代码（触屏）、键盘走进来（pre 本来就能聚焦），
+ * 就都回来（透明度走 CSS 曲线）。打印时不淡。
+ */
 .prose pre.has-focused .line:not(.focused) {
   opacity: 0.35;
   transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.prose pre.has-focused:focus .line:not(.focused) {
+  opacity: 1;
 }
 
 @media (hover: hover) {
@@ -463,7 +470,8 @@
 
 /*
  * 能折叠的东西（<details>、折叠的提示块）：标题是能按的一整行，悬停时浓一点，按下更浓；右边一个箭头，打开时转下来。
- * 展开的内容现在是一下子出来的，从标题底下卷开的动画以后和你推了再做。
+ * 正文里手写的 <details> 构建时插件碰不到，按下的标记由 src/site/main.ts 补上。
+ * 展开的内容现在是一下子出来的；从标题底下卷开的动画还没做，要先推它的因果。
  */
 .prose summary {
   position: relative;
@@ -549,8 +557,8 @@ html:not([data-press-ready]) .prose summary:active {
   gap: 8px;
 }
 
-.prose .callout-title::before {
-  content: "";
+/* 图标是标题里的一个 span（callout.ts），不用 ::before：那个留给按下时补的那圈看不见的边（global.css）。 */
+.prose .callout-icon {
   flex: none;
   width: 1em;
   height: 1em;
@@ -786,5 +794,16 @@ html:not([data-press-ready]) .prose summary:active {
   .rail[data-placed] .here {
     right: 3px;
     width: calc(var(--tick) + 4px);
+  }
+}
+
+/* 打印：收着的也印出来（有 JS 时打印前全打开，src/site/main.ts；这里是没有 JS 时的后备），聚焦的代码不淡。 */
+@media print {
+  .prose details::details-content {
+    content-visibility: visible;
+  }
+
+  .prose pre.has-focused .line:not(.focused) {
+    opacity: 1;
   }
 }

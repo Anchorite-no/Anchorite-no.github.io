@@ -28,7 +28,7 @@
    * 放大了一点，和中文一样大，见 src/styles/fonts.ts），中文落到后面的系统黑体。画在画布里的小字（实验室的示波器）还用 --font-sans。
    */
   --font-cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC";
-  --font-text: "Text Serif", Georgia, var(--font-cjk), serif;
+  --font-text: "Text Serif", "Text Serif Fallback", var(--font-cjk), serif;
   --font-sans: system-ui, -apple-system, "Segoe UI", var(--font-cjk), sans-serif;
   /* 代码：VS Code 在各平台的默认字体（Windows 是 Consolas，Mac 是 Menlo，Linux 是 Droid Sans Mono）；中文落到系统黑体。 */
   --font-mono: Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", var(--font-cjk), monospace;

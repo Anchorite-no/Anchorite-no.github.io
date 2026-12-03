@@ -3,9 +3,32 @@ import { initPress } from "../motion/press.ts";
 import { initRouter } from "../motion/route.ts";
 import { loadSavedFeel } from "./saved-feel.ts";
 
+/**
+ * 正文里手写的 <details>（Markdown 里的原始 HTML，构建时的插件碰不到）：标题和折叠的提示块一样，是能按的一整行
+ * （按下的样子，src/motion/press.ts）。要在 initPress 之前标上。
+ */
+function markSummaries(): void {
+  for (const s of document.querySelectorAll<HTMLElement>(".prose summary:not([data-press])")) {
+    s.dataset.press = "";
+    s.dataset.wide = "";
+  }
+}
+
 loadSavedFeel();
+markSummaries();
 initPress();
 initRouter();
+
+// 打印时收着的也要印出来：打印前全打开，印完把刚才打开的收回去。
+let openedForPrint: HTMLDetailsElement[] = [];
+addEventListener("beforeprint", () => {
+  openedForPrint = [...document.querySelectorAll<HTMLDetailsElement>("details:not([open])")];
+  for (const d of openedForPrint) d.open = true;
+});
+addEventListener("afterprint", () => {
+  for (const d of openedForPrint) d.open = false;
+  openedForPrint = [];
+});
 
 // 当前栏目下面的那条线：换栏目时是同一条线滑过去。这一页属于哪一栏，看 main 上的 data-section（Site.astro）。
 const nav = document.querySelector<HTMLElement>("[data-nav]");
@@ -29,4 +52,7 @@ if (nav && ul) {
 }
 
 // 换进来的新内容里，按下的样子也要接上。
-addEventListener("route", () => initPress());
+addEventListener("route", () => {
+  markSummaries();
+  initPress();
+});

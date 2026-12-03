@@ -28,9 +28,23 @@ const face = (src: string, style: "normal" | "italic", range: string) =>
   `@font-face{font-family:"${SERIF_FAMILY}";font-style:${style};font-weight:200 900;font-display:swap;` +
   `size-adjust:${Math.round(SERIF_SIZE_ADJUST * 1000) / 10}%;src:url(${src}) format("woff2-variations");unicode-range:${range}}`;
 
+/**
+ * 字体还没到时先用 Georgia 排（font-display: swap）。它比放大以后的 Source Serif 4 窄，字体一到每行能放的字变少、
+ * 整段重新折行，正在读的那一段会跳。所以 Georgia 也放大到一样宽：量过（100 像素，英文句子、代码词、数字和字母表
+ * 合起来），放大后的 Source Serif 4 正体比 Georgia 宽 1.1675 倍，斜体 1.0725 倍。只对宽度，换上来时字形会变，折行不变。
+ */
+export const FALLBACK_FAMILY = "Text Serif Fallback";
+const FALLBACK_ADJUST = { normal: 1.1675, italic: 1.0725 };
+
+const fallback = (local: string, style: "normal" | "italic") =>
+  `@font-face{font-family:"${FALLBACK_FAMILY}";font-style:${style};` +
+  `size-adjust:${Math.round(FALLBACK_ADJUST[style] * 10000) / 100}%;src:local("${local}")}`;
+
 export const serifFaces = [
   face(latinExt, "normal", LATIN_EXT),
   face(latin, "normal", LATIN),
   face(latinExtItalic, "italic", LATIN_EXT),
   face(latinItalic, "italic", LATIN),
+  fallback("Georgia", "normal"),
+  fallback("Georgia Italic", "italic"),
 ].join("");
