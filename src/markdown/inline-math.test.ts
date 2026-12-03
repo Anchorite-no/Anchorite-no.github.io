@@ -23,7 +23,8 @@ test("行内的分数是中号：分子分母八成大，不是 TeX 的七成", 
 });
 
 test("中号分数放得进一行，不撑高行距", () => {
-  for (const tex of [String.raw`\frac{1}{2}`, String.raw`f(x) = (1 - \frac{1}{cx/d + 1})\, d`]) {
+  // 分母里有上标的（sigmoid）：分母里写了 \textstyle，KaTeX 不按「紧排」抬上标，上标高约 1 像素，也要放得进。
+  for (const tex of [String.raw`\frac{1}{2}`, String.raw`f(x) = (1 - \frac{1}{cx/d + 1})\, d`, String.raw`\sigma(x) = \frac{1}{1 + e^{-x}}`]) {
     assert.ok(strut(html(tex)) <= LINE_EM, `${tex}: ${strut(html(tex))}em`);
   }
 });

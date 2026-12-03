@@ -24,6 +24,7 @@ const STANDARD = String.raw`\genfrac{}{}{}{}{#1}{#2}`;
 export const INLINE_MACROS: Record<string, string> = {
   // 显示样式里（作者写了 \displaystyle）：满号，里面的分数照 TeX 的规矩；行内文字这一级：中号；上下标里：照 TeX 的规矩。
   // 中号：\genfrac 第四个参数 1 = 行内文字样式的间距；分子分母里写 \textstyle，字号就是外面 \footnotesize 的八成，不再缩到七成。
+  // 代价：分母不再按 TeX 的「紧排」走，分母里的上标（1/(1+e^{-x})）高约 1 像素；量过照样放得进一行。
   [String.raw`\mfrac`]: String.raw`\mathchoice{{${RESTORE}${STANDARD}}}{{\footnotesize${RESTORE}\genfrac{}{}{}{1}{\textstyle #1}{\textstyle #2}}}{${STANDARD}}{${STANDARD}}`,
   // \dfrac：满号的显示样式分数，里面的分数照 TeX 的规矩小下去。
   [String.raw`\dfrac`]: String.raw`{${RESTORE}\genfrac{}{}{}{0}{#1}{#2}}`,
