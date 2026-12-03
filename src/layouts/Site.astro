@@ -110,12 +110,17 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     pointer-events: none;
   }
 
+  /*
+   * 线贴着字（离字底两三像素，像下划线），不贴着链接框的底：顶栏下沿那条线在组里的文章上分段，手放上去篇名从下面
+   * 长上来，长在这道线和那条线之间的空隙里（global.css 的 .seg-label）。贴着框底时篇名和它只隔 1.6 像素（用户：
+   * 「跟文章上面的线会特别接近」）。
+   */
   .nav-ul::after {
     content: "";
     position: absolute;
     left: 10px;
     right: 10px;
-    bottom: 1px;
+    bottom: 4px;
     height: 1.5px;
     border-radius: 1px;
     background: var(--ink);
