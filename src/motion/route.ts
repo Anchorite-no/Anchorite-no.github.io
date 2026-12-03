@@ -2,6 +2,11 @@
 //
 // 网页的规矩照旧：没有 JS 时是普通链接；Ctrl / ⌘ / Shift / 中键 / target 不接管；浏览器的前进后退和页面里的
 // 链接走同一条路；目标页不是这套布局做的（没有 main[data-swap]）、或者取不到，老老实实整页跳过去。
+//
+// 回列表：文章页上去列表的链接（轴最上面的 ‹、顶栏的「文章」、站名）在身后就有那一条列表时，不往前再开一份，
+// 而是退回那一条（history.go），和浏览器后退是同一条路：列表回到刚才的滚动位置，标题落回刚才那一行，前进还能回到
+// 文章。中间在同一篇里跳过的锚点一起跳过。身后没有列表（从搜索、分享的链接直接打开的文章）才往前开，滚到让这一篇
+// 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
 import { morphSwap, relayout } from "./morph.ts";
 
@@ -60,6 +65,43 @@ export function sideOf(order: string[], from?: string, to?: string): number {
   const b = order.indexOf(to);
   if (a < 0 || b < 0) return 0;
   return Math.sign(b - a);
+}
+
+/** 一条历史在这一串里的位置：第几条（只看相对的差），身后最近的那一条列表（data-list 的一页）是第几条、哪一页。 */
+export interface Trail {
+  depth?: number;
+  list?: { depth: number; page: string };
+}
+
+/**
+ * 往前走一步（点链接换页、同一页里跳锚点、浏览器自己跳锚点）以后，新的一条记什么：第几条加一；从列表那一页走出来，
+ * 身后最近的列表就是它，不然照抄这一条的。`page` 是正在离开的那一页（pageKey）。纯函数，测试用。
+ */
+export function stepTrail(here: Trail, page: string, isList: boolean): Trail {
+  const depth = (here.depth ?? 0) + 1;
+  const list = isList ? { depth: here.depth ?? 0, page } : here.list;
+  return list ? { depth, list } : { depth };
+}
+
+/**
+ * 去 `to` 这一页（pageKey）要不要退回去：身后最近的列表就是它，退回那一条，返回要走的步数（负数）；不然 0，照常往前开。
+ * 纯函数，测试用。
+ */
+export function backTo(here: Trail, to: string): number {
+  const list = here.list;
+  if (!list || here.depth === undefined || list.page !== to) return 0;
+  return Math.min(list.depth - here.depth, 0);
+}
+
+/**
+ * 往前打开列表时（身后没有它：直接打开的文章）滚到哪，让刚离开的那一篇那一行露出来。`top`、`height` 是那一行在文档里的
+ * 位置和高，`from`、`to` 是看得见的那一条（顶栏底下到屏幕底，屏幕坐标），`max` 是最多能滚多少。从顶上就整行看得见
+ * 就不滚；不然把它放在看得见的那一条正中。纯函数，测试用。
+ */
+export function revealAt(top: number, height: number, from: number, to: number, max: number): number {
+  if (top + height <= to) return 0;
+  const y = top + height / 2 - (from + to) / 2;
+  return Math.min(Math.max(y, 0), Math.max(max, 0));
 }
 
 /** 锚点名：坏掉的百分号编码就用原样。 */
@@ -167,7 +209,7 @@ async function loadScripts(doc: Document, key: string): Promise<boolean> {
   return Promise.race([all, wait]);
 }
 
-interface State {
+interface State extends Trail {
   key?: string;
   scroll?: number;
 }
@@ -183,9 +225,42 @@ let seq = 0;
 let waiting: HTMLAnchorElement | null = null;
 /** 首屏这一页还没存进缓存时，存它的办法（空闲时做，或者离开这一页之前补做）。 */
 let snapshot: (() => void) | null = null;
+/** 此刻这一条历史的位置（见 Trail）和地址。 */
+let trail: Trail = {};
+let address = "";
+/**
+ * 已经叫浏览器退回列表、还没退到：这期间再点去列表的链接不再叫一次，不然连点两下会退过头、退出这个站。
+ * 退到了（popstate）就放开；一直没退到（出了岔子）过一会儿也放开，不让链接一直点不动。
+ */
+let backing = 0;
+/** 退回去最多等多久（毫秒）就放开。 */
+const BACK_WAIT = 1_000;
+
+/** 浏览器的 Navigation API（有的浏览器没有）：只用到它列出这一串历史的那一点。 */
+interface NavLike {
+  currentEntry: { index: number } | null;
+  entries(): { url: string | null }[];
+}
+
+/**
+ * 身后那一条列表还在不在：浏览器只留几十条历史，太早的会被删掉，退不到。有 Navigation API 就直接看那一条是不是列表；
+ * 没有就只看历史够不够这么多条。
+ */
+function reachable(steps: number, page: string): boolean {
+  const nav = (window as { navigation?: NavLike }).navigation;
+  const i = nav?.currentEntry?.index ?? -1;
+  if (nav && i >= 0) {
+    const url = nav.entries()[i + steps]?.url;
+    return !!url && pageKey(new URL(url)) === page;
+  }
+  return -steps < history.length;
+}
 
 const newKey = () => Math.random().toString(36).slice(2, 10);
 const state = () => (history.state as State | null) ?? {};
+const trailOf = (s: State): Trail => (s.list ? { depth: s.depth, list: s.list } : { depth: s.depth });
+/** 此刻显示的这一页是不是列表（data-list）：从它点出去的文章，身后最近的列表就是它。 */
+const onList = () => !!document.querySelector("main[data-swap][data-list]");
 
 /** 作废还在等数据的导航，撤掉那个链接「在等」的样子。 */
 function cancelWaiting(): void {
@@ -236,8 +311,10 @@ export function initRouter(): void {
 
   const st = state();
   entry = st.key ?? newKey();
+  trail = { ...trailOf(st), depth: st.depth ?? 0 };
+  address = location.href;
   positions.set(entry, scrollY);
-  history.replaceState({ ...st, key: entry } satisfies State, "");
+  history.replaceState({ ...st, key: entry, ...trail } satisfies State, "");
 
   let saving = 0;
   addEventListener(
@@ -269,8 +346,18 @@ export function initRouter(): void {
     e.preventDefault();
     if (pageKey(url) === shown) {
       // 点的就是这一页：作废还在等的导航，回到顶上（浏览器自己的平滑滚动，用户随时能接管）。
+      // 双击的第二下不算：双击顶栏的「文章」，第一下已经退回列表、回到刚才的位置，第二下落在同一个地方，不是又想回顶上。
       cancelWaiting();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (e.detail <= 1) window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    // 去的是身后的那一条列表：退回去，和浏览器后退同一条路。
+    const steps = backTo(trail, pageKey(url));
+    if (steps && (backing || reachable(steps, pageKey(url)))) {
+      cancelWaiting();
+      if (backing) return;
+      backing = window.setTimeout(() => (backing = 0), BACK_WAIT);
+      history.go(steps);
       return;
     }
     void go(url, { push: true, from: a });
@@ -292,9 +379,18 @@ export function initRouter(): void {
   document.addEventListener("focusin", prefetch);
 
   addEventListener("popstate", (e) => {
+    clearTimeout(backing);
+    backing = 0;
     const s = (e.state as State | null) ?? {};
     entry = s.key ?? newKey();
-    if (!s.key) history.replaceState({ ...s, key: entry }, "");
+    if (s.key) trail = trailOf(s);
+    else {
+      // 没有键的是浏览器自己跳锚点（正文里的脚注、手写的 # 链接）刚开的一条：照往前走一步记。
+      // 跳的就是此刻这个地址时，浏览器是把这一条换掉，不是新开一条，第几条不变。
+      if (location.href !== address) trail = stepTrail(trail, shown, onList());
+      history.replaceState({ ...s, key: entry, ...trail }, "");
+    }
+    address = location.href;
     const url = new URL(location.href);
     const target = positions.get(entry) ?? s.scroll;
     if (pageKey(url) === shown) {
@@ -345,7 +441,9 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
     positions.set(entry, scrollY);
     history.replaceState({ ...state(), scroll: scrollY }, "");
     entry = newKey();
-    history.pushState({ key: entry, scroll: 0 } satisfies State, "", url.href);
+    trail = stepTrail(trail, shown, onList());
+    history.pushState({ key: entry, scroll: 0, ...trail } satisfies State, "", url.href);
+    address = location.href;
   }
   done();
 
@@ -360,7 +458,9 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
     side: sideOf(order, main.dataset.section, next.dataset.section),
     scroll: () => {
       const anchor = how.push && url.hash ? document.getElementById(hashId(url.hash)) : null;
-      return anchor ? anchorTop(anchor) : (how.scroll ?? 0);
+      if (anchor) return anchorTop(anchor);
+      if (how.scroll !== undefined) return how.scroll;
+      return how.push ? rowOf(leaving) : 0;
     },
   });
 
@@ -374,6 +474,20 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
   }
 
   dispatchEvent(new CustomEvent("route", { detail: url }));
+}
+
+/**
+ * 往前打开的是列表（身后没有它，比如直接打开的文章点了 ‹）：滚到让刚离开的那一篇那一行露出来，标题看得见就飞回去。
+ * 不是列表、或者列表里没有那一篇，就是顶上。新页面已经排好、还没滚的时候量。
+ */
+function rowOf(leaving: string): number {
+  const main = document.querySelector<HTMLElement>("main[data-swap][data-list]");
+  const row = main && [...main.querySelectorAll<HTMLAnchorElement>("a[href]")].find((a) => pageKey(new URL(a.href)) === leaving);
+  if (!row) return 0;
+  const r = row.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const view = document.documentElement.clientHeight;
+  return revealAt(r.top + scrollY, r.height, pad, view, document.documentElement.scrollHeight - view);
 }
 
 /** 新页面用到、这一页还没有的样式补进来，等外链的样式表加载完（最多等 STYLE_WAIT）。旧样式不拿掉。 */
@@ -439,8 +553,10 @@ export function pushJump(id: string, top: number): void {
   positions.set(entry, scrollY);
   history.replaceState({ ...state(), scroll: scrollY }, "");
   entry = newKey();
+  trail = stepTrail(trail, shown, onList());
   positions.set(entry, top);
-  history.pushState({ key: entry, scroll: top } satisfies State, "", `#${encodeURIComponent(id)}`);
+  history.pushState({ key: entry, scroll: top, ...trail } satisfies State, "", `#${encodeURIComponent(id)}`);
+  address = location.href;
 }
 
 /**

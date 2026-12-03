@@ -5,9 +5,11 @@ import Base from "./Base.astro";
 interface Props {
   title: string;
   description?: string;
+  /** 这一页是文章列表：从它点进去的文章，回列表时退回这一条历史（src/motion/route.ts）。 */
+  list?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, list } = Astro.props;
 const onLab = Astro.url.pathname.startsWith("/lab");
 ---
 
@@ -23,8 +25,11 @@ const onLab = Astro.url.pathname.startsWith("/lab");
     </div>
   </header>
   <div class="site-body">
-    {/* data-section：这一页属于顶栏上的哪一栏。换栏目时两页按顶栏的顺序横着挪（src/motion/slide.ts）。 */}
-    <main class="site-main" data-swap data-section={onLab ? "lab" : "posts"}>
+    {/*
+      data-section：这一页属于顶栏上的哪一栏。换栏目时两页按顶栏的顺序横着挪（src/motion/slide.ts）。
+      data-list：这一页是文章列表（回列表时退回去，不往前再开一份）。
+    */}
+    <main class="site-main" data-swap data-section={onLab ? "lab" : "posts"} data-list={list ? "" : undefined}>
       <slot />
     </main>
   </div>

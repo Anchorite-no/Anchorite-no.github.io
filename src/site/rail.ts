@@ -7,6 +7,8 @@
 // 后退、前进也这样滚回去。
 // 窄屏上贴着左边、平常淡着，滚动时出来、停下一会儿淡掉。没有 JS 时它就是一列锚点链接，照样一行一行排好。
 // 打开文章时它和正文一起从上往下卷开（data-unroll，见 src/motion/morph.ts），进度和正文一样。
+// 这一列最上面是回列表的 ‹（宽屏才有，点下去怎么回去见 src/motion/route.ts）：悬停时和横一样长出字，字往哪边长
+// 也按这一列量。没有轴的文章这一列只有它。
 //
 // 文章页自己引入这个脚本（换页时由路由补进来），每次换进来（route 事件）找这一页的轴初始化，离开时收掉。
 
@@ -28,15 +30,41 @@ function init(): void {
   stop?.();
   stop = null;
   const rail = document.querySelector<HTMLElement>("main[data-swap] [data-rail]");
-  const prose = rail?.parentElement?.querySelector<HTMLElement>(".prose");
-  const inner = rail?.querySelector<HTMLElement>("[data-rail-inner]");
-  const here = rail?.querySelector<HTMLElement>("[data-rail-here]");
-  if (!rail || !prose || !inner || !here) return;
-  const ticks = [...rail.querySelectorAll<HTMLAnchorElement>("a[data-rail-tick]")];
-  const heads = ticks.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+  if (!rail) return;
   const ac = new AbortController();
   const on = { signal: ac.signal, passive: true };
   rail.style.setProperty("--rail-grow", `${RAIL.grow}px`);
+
+  // 字往左长，左边空白够不够：不够就往右长、盖在正文开头上（data-tight）。‹ 和横的字从同一处长出来，按这一列量。
+  // 窗口变了、滚动条出来或者没了（栏跟着挪半个滚动条），都重量；页面只是变高（折叠块开收）时量出来一样，不写。
+  let room = NaN;
+  const fit = () => {
+    const now = Math.max(rail.getBoundingClientRect().left - RAIL.edge, 0);
+    if (now === room) return;
+    room = now;
+    rail.style.setProperty("--room", `${room}px`);
+    rail.toggleAttribute("data-tight", room < RAIL.fit);
+  };
+  fit();
+  const sized = new ResizeObserver(fit);
+  sized.observe(document.documentElement);
+  const marks = initMarks(rail, on);
+  stop = () => {
+    ac.abort();
+    sized.disconnect();
+    marks?.();
+  };
+}
+
+/** 轴本身（这一篇有两个以上小标题才有）。返回收掉它的办法。 */
+function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolean }): (() => void) | null {
+  const prose = rail.parentElement?.querySelector<HTMLElement>(".prose");
+  const inner = rail.querySelector<HTMLElement>("[data-rail-inner]");
+  const list = rail.querySelector<HTMLElement>(".rail-marks");
+  const here = rail.querySelector<HTMLElement>("[data-rail-here]");
+  if (!prose || !inner || !list || !here) return null;
+  const ticks = [...rail.querySelectorAll<HTMLAnchorElement>("a[data-rail-tick]")];
+  const heads = ticks.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
 
   /** 正在跳：亮的那一横在行上走的弹簧、要去第几行、到了亮哪个小标题、上一帧把页面放在了哪。 */
   let jump: { r: Spring; goal: number; head: HTMLElement | null; set: number } | null = null;
@@ -56,10 +84,6 @@ function init(): void {
       heads.map((h) => (h ? anchorTop(h) : 0)),
       max,
     );
-    // 字往左长，左边空白够不够：不够就往右长、盖在正文开头上（data-tight）。
-    const room = (ticks[0]?.getBoundingClientRect().left ?? 0) - RAIL.edge;
-    rail.style.setProperty("--room", `${Math.max(room, 0)}px`);
-    rail.toggleAttribute("data-tight", room < RAIL.fit);
     rail.setAttribute("data-placed", "");
     // 跳到一半正文变高了（上面的图片、公式晚到，浏览器为了不让字跳会自己挪一下滚动）：按新的落点接着跳，
     // 不当成用户接管了。
@@ -104,6 +128,7 @@ function init(): void {
   rail.addEventListener("pointerdown", wake, on);
 
   // 手靠近：附近几横鼓起来，照手的高度一比一地算；靠没靠近是一根弹簧。出字只看手在不在那一行上（CSS 的 :hover）。
+  // 靠近按横那一块量，不算上面的 ‹：手放在 ‹ 上，横不鼓。
   const close = new Spring(0);
   let want = 0;
   let y = 0;
@@ -125,7 +150,7 @@ function init(): void {
     "pointermove",
     (e) => {
       if (e.pointerType !== "mouse") return;
-      const r = inner.getBoundingClientRect();
+      const r = list.getBoundingClientRect();
       const by = RAIL.reach;
       const over = (e.target as Element | null)?.closest?.("a[data-rail-tick]");
       const inside = e.clientX >= r.left - by && e.clientX <= r.right + by && e.clientY >= r.top - by && e.clientY <= r.bottom + by;
@@ -184,8 +209,9 @@ function init(): void {
     }
     run(fly);
   };
+  // 在横上按（改去别的行）不算接管；按 ‹、别处都算。
   const takeover = (e: Event) => {
-    if (!(e.target instanceof Node && rail.contains(e.target))) letGo();
+    if (!(e.target instanceof Node && list.contains(e.target))) letGo();
   };
   for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(type, takeover, on);
 
@@ -202,7 +228,7 @@ function init(): void {
       pushJump(head.id, stops[i]);
       go(i + 0.5, head);
     },
-    { signal: ac.signal },
+    { signal: on.signal },
   );
   // 同一页里后退、前进：怎么跳过去的就怎么滚回来（来去同路），回到的是那时滚到的地方，不亮。
   setScroller((top) => {
@@ -210,8 +236,7 @@ function init(): void {
     return true;
   });
 
-  stop = () => {
-    ac.abort();
+  return () => {
     watch.disconnect();
     clearTimeout(sleep);
     setScroller(null);

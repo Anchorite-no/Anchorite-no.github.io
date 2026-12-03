@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashId, pageKey, shouldHandle, sideOf, type ClickInfo } from "./route.ts";
+import { backTo, hashId, pageKey, revealAt, shouldHandle, sideOf, stepTrail, type ClickInfo } from "./route.ts";
 
 const here = "https://anchorite-no.github.io/";
 const plain: ClickInfo = { button: 0, meta: false, ctrl: false, shift: false, alt: false, defaultPrevented: false };
@@ -62,4 +62,37 @@ test("同一个栏目、认不出的栏目：不横着挪", () => {
   assert.equal(sideOf(order, "posts", "posts"), 0);
   assert.equal(sideOf(order, "posts", "about"), 0);
   assert.equal(sideOf(order, undefined, "lab"), 0);
+});
+
+test("从列表点进文章：身后最近的列表就是那一条，回列表退一步", () => {
+  const list = { depth: 0 };
+  const post = stepTrail(list, "/", true);
+  assert.deepEqual(post, { depth: 1, list: { depth: 0, page: "/" } });
+  assert.equal(backTo(post, "/"), -1);
+});
+
+test("文章里跳过锚点、又去了下一篇：身后的列表照抄，回列表一次退到那一条", () => {
+  const post = stepTrail({ depth: 3 }, "/", true);
+  const jumped = stepTrail(post, "/posts/a/", false);
+  const next = stepTrail(jumped, "/posts/a/", false);
+  assert.equal(next.depth, 6);
+  assert.equal(backTo(next, "/"), -3);
+});
+
+test("直接打开的文章、去的不是身后那一页、没记过第几条：往前开", () => {
+  assert.equal(backTo({ depth: 0 }, "/"), 0);
+  assert.equal(backTo(stepTrail({ depth: 0 }, "/", true), "/lab"), 0);
+  assert.equal(backTo({ list: { depth: 0, page: "/" } }, "/"), 0);
+});
+
+test("没记过第几条的一页（旧的历史）往前走：从 0 接着数，差照样对", () => {
+  const post = stepTrail({}, "/", true);
+  assert.equal(backTo(post, "/"), -1);
+});
+
+test("回列表时露出那一行：从顶上就看得见不滚，不然放在看得见的那一条正中，滚不过头", () => {
+  assert.equal(revealAt(300, 46, 86, 800, 5000), 0);
+  assert.equal(revealAt(2000, 46, 86, 800, 5000), 2000 + 23 - 443);
+  assert.equal(revealAt(4900, 46, 86, 800, 4300), 4300);
+  assert.equal(revealAt(780, 46, 86, 800, 0), 0);
 });

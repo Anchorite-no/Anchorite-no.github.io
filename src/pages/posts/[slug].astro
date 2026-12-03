@@ -18,7 +18,7 @@ interface Props {
 
 const { post } = Astro.props;
 const { Content, headings } = await render(post);
-// 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的）。
+// 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的），这一列只剩回列表的 ‹。
 // 页底脚注那一节的标题只给读屏用（看不见），不算一节。
 const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== "footnote-label");
 ---
@@ -52,26 +52,39 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
     <div class="prose" data-unroll>
       <Content />
     </div>
-    {
-      marks.length >= 2 && (
-        <nav class="rail" aria-label="这一篇的小标题" data-rail style={`--n: ${marks.length}`}>
-          {/* 轴是这一篇的缩影：和正文一起、按同一个进度从上往下卷开（data-unroll）。 */}
-          <div class="rail-inner" data-rail-inner data-unroll>
-            <ol>
-              {marks.map((h) => (
-                <li>
-                  <a href={`#${h.slug}`} data-rail-tick data-level={h.depth}>
-                    <span class="tick" aria-hidden="true" />
-                    <span class="label">{h.text}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-            <span class="here" data-rail-here aria-hidden="true" />
-          </div>
-        </nav>
-      )
-    }
+    {/*
+      文章左边这一列：最上面是回列表的 ‹（离开这一篇），下面是这一篇的轴（去这一篇里的哪一节）。一列都是能去的地方，
+      悬停时长出要去的地方的名字。没有轴（小标题少于两个）也有 ‹。宽屏才有 ‹：窄屏上这一列只是左边 20 像素的一条、
+      平常淡着，放不下一个点得到的按钮，回列表靠顶栏的「文章」和系统的返回。
+    */}
+    <div class="rail" data-rail style={marks.length >= 2 ? `--n: ${marks.length}` : undefined}>
+      {/* 这一列和正文一起、按同一个进度从上往下卷开（data-unroll）：‹ 在最上面，最先出来，回去时最后卷走。 */}
+      <div class="rail-inner" data-rail-inner data-unroll>
+        <a class="rail-up" href="/" aria-label="文章列表" data-press>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M9 2.5 4.5 7 9 11.5" />
+          </svg>
+          <span class="label">文章</span>
+        </a>
+        {
+          marks.length >= 2 && (
+            <nav class="rail-marks" aria-label="这一篇的小标题">
+              <ol>
+                {marks.map((h) => (
+                  <li>
+                    <a href={`#${h.slug}`} data-rail-tick data-level={h.depth}>
+                      <span class="tick" aria-hidden="true" />
+                      <span class="label">{h.text}</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <span class="here" data-rail-here aria-hidden="true" />
+            </nav>
+          )
+        }
+      </div>
+    </div>
   </article>
 </Site>
 

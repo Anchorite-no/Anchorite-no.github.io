@@ -654,12 +654,15 @@ html:not([data-press-ready]) .prose summary:active {
 /*
  * 轴这一列就是能点的那一列：48 宽，右边离正文 24（横线再往里 8，离正文 32）。从文章最顶上一直到底。
  * --tick、--tick-small：大标题、小一级的横多长。
+ * --up、--up-gap：最上面回列表的 ‹ 那一行多高、和第一横隔多远。横的行高按扣掉它以后的高度来压。
  */
 .rail {
   --tick: 20px;
   --tick-small: 12px;
   --here-more: 1px;
-  --step: clamp(22px, calc((100vh - var(--head) - 64px) / var(--n, 1)), 28px);
+  --up: 28px;
+  --up-gap: 10px;
+  --step: clamp(22px, calc((100vh - var(--head) - 64px - var(--up) - var(--up-gap)) / var(--n, 1)), 28px);
   position: absolute;
   top: 0;
   right: calc(100% + 24px);
@@ -681,6 +684,42 @@ html:not([data-press-ready]) .prose summary:active {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* 横和读到哪了的那一横都按这一块的顶算位置（第 i 行的正中是 (i + 0.5) 行高）。 */
+.rail-marks {
+  position: relative;
+}
+
+/*
+ * 回列表的 ‹：离开这一篇。和横一样贴着右边、整行都能点（48 × 28，比旁边的日期高）；‹ 的正中对着大标题那一横的正中，
+ * 字从同一个地方往左长出来（--base 取大标题那一横的长）。平常和横一样淡，手放上去变深、长出要去的地方「文章」。
+ * 它是按钮，按下往里沉（data-press）。
+ */
+.rail-up {
+  --base: var(--tick);
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: var(--up);
+  margin-bottom: var(--up-gap);
+  padding-right: calc(8px + (var(--tick) - 14px) / 2);
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.rail-up .chevron {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rail-up:is(:hover, :focus-visible, :active, [data-pressed]) {
+  color: var(--ink);
 }
 
 /*
@@ -735,7 +774,7 @@ html:not([data-press-ready]) .prose summary:active {
     translate var(--ms-settle) var(--ease-settle);
 }
 
-.rail [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+.rail :is([data-rail-tick], .rail-up):is(:hover, :focus-visible, :active) .label {
   opacity: 1;
   translate: 0 -50%;
   pointer-events: auto;
@@ -778,7 +817,7 @@ html:not([data-press-ready]) .prose summary:active {
   box-shadow: 0 0 0 1px var(--line);
 }
 
-.rail[data-tight] [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+.rail[data-tight] :is([data-rail-tick], .rail-up):is(:hover, :focus-visible, :active) .label {
   translate: 0 -50%;
 }
 
@@ -793,9 +832,16 @@ html:not([data-press-ready]) .prose summary:active {
   .rail {
     --tick: 12px;
     --tick-small: 7px;
+    --up: 0px;
+    --up-gap: 0px;
     right: 100%;
     width: 20px;
     pointer-events: none;
+  }
+
+  /* 回列表的 ‹ 放不进 20 像素、平常还淡着：窄屏不放，回列表靠顶栏的「文章」和系统的返回。 */
+  .rail-up {
+    display: none;
   }
 
   .rail-inner {
