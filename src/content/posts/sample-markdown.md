@@ -191,7 +191,9 @@ pie title 比例
 
 ## 公式
 
-橡皮筋 $f(x) = \left(1 - \frac{1}{cx/d + 1}\right) d$，化学式 $\ce{H2O}$：
+行内公式按独立公式的样式排（维基百科也是这样），分数和外面的字一样大，这一行会高一些：橡皮筋 $f(x) = \left(1 - \frac{1}{cx/d + 1}\right) d$，化学式 $\ce{H2O}$。想要 TeX 原来那种小分数，在公式开头写 `\textstyle`：$\textstyle \frac{1}{2}$。
+
+独立公式：
 
 $$
 \ddot{x} = \omega^2 (T - x) - 2 \omega \dot{x}, \qquad \omega = 2 \pi f

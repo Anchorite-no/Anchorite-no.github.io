@@ -18,6 +18,7 @@ import remarkMath from "remark-math";
 import { remarkCallout } from "./src/markdown/callout.ts";
 import { transformerCodeMeta } from "./src/markdown/code.ts";
 import { rehypeFigure } from "./src/markdown/figure.ts";
+import { rehypeInlineDisplay } from "./src/markdown/inline-display.ts";
 import { remarkMark } from "./src/markdown/mark.ts";
 import { remarkMermaid } from "./src/markdown/mermaid.ts";
 
@@ -40,7 +41,8 @@ export default defineConfig({
         // ```mermaid 在构建时画成 SVG。要在代码高亮之前（高亮是 rehype 那一步），不然它已经被当成代码上了色。
         remarkMermaid,
       ],
-      rehypePlugins: [rehypeKatex, rehypeFigure],
+      // 行内公式按独立公式的样式排（维基百科的做法）：分数和外面的字一样大，那一行让它变高。要在 KaTeX 之前。
+      rehypePlugins: [rehypeInlineDisplay, rehypeKatex, rehypeFigure],
       remarkRehype: {
         handlers: defListHastHandlers,
         // 脚注：页底那一节的标题只给读屏（视觉上一条线隔开就够了，也不进侧边的轴），回去的链接说中文。
