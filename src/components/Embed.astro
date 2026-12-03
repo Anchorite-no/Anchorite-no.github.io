@@ -1,0 +1,52 @@
+---
+// 把一个 HTML 动画嵌进文章（src/demos/html-embed.ts）。文件放在 public/embeds/ 下，原样发布：
+//   <Embed src="/embeds/wave.html" title="正弦波：拖频率看波形怎么变" caption="……" />
+// - title：给读屏用的名字（iframe 必须有），一句话说这是什么。
+// - height：先留多高（像素）。fit="auto"（默认）时加载完按里面内容的高调整；撑满框的页面写 fit="fixed" 配固定的 height。
+// - 别的站点的页面也能嵌（src 写完整网址），量不到里面的高，就用 height。
+// 懒加载：滚到附近才加载。没有 JS 时 iframe 照样加载、显示，只是高度停在 height。
+interface Props {
+  src: string;
+  title: string;
+  caption?: string;
+  height?: number;
+  fit?: "auto" | "fixed";
+}
+const { src, title, caption, height = 360, fit = "auto" } = Astro.props;
+---
+
+<figure class="embed">
+  <html-embed data-fit={fit}>
+    <iframe src={src} title={title} loading="lazy" style={`height: ${height}px`}></iframe>
+  </html-embed>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+  import "../demos/html-embed.ts";
+</script>
+
+<style>
+  .embed {
+    margin: 1.8em 0;
+  }
+
+  html-embed {
+    display: block;
+  }
+
+  /* 和正文同宽，没有边框：里面的页面背景透明时就像长在文章里。 */
+  iframe {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+  }
+
+  figcaption {
+    margin-top: 0.7em;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+</style>

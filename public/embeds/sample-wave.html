@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>正弦波：频率和相位</title>
+    <!--
+      示例：一个独立的 HTML 动画文件，嵌进文章用（<Embed src="/embeds/sample-wave.html" />）。
+      自己带样式和脚本；背景透明、跟着系统的明暗，嵌在文章里就像长在页面上。读者动它才动：拖频率、点播放。
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #141414;
+        --muted: #6e6e6e;
+        --line: #e0e0e0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #ececec;
+          --muted: #9a9a9a;
+          --line: #333333;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        color: var(--ink);
+        font: 15px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .axis {
+        stroke: var(--line);
+      }
+      .wave {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 2.5;
+        stroke-linejoin: round;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0 4px;
+      }
+      label {
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      input[type="range"] {
+        flex: 1;
+        accent-color: var(--ink);
+      }
+      button {
+        padding: 4px 14px;
+        border: 0;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--ink) 8%, transparent);
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: color-mix(in srgb, var(--ink) 12%, transparent);
+      }
+      button:active {
+        background: color-mix(in srgb, var(--ink) 18%, transparent);
+      }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 600 160" role="img" aria-label="一条正弦波">
+      <line class="axis" x1="0" y1="80" x2="600" y2="80" />
+      <path class="wave" id="wave" />
+    </svg>
+    <div class="controls">
+      <label for="freq">频率 <output id="freq-out">2</output></label>
+      <input id="freq" type="range" min="1" max="6" step="0.1" value="2" />
+      <button id="play" type="button">播放</button>
+    </div>
+    <script>
+      const path = document.getElementById("wave");
+      const freq = document.getElementById("freq");
+      const out = document.getElementById("freq-out");
+      const play = document.getElementById("play");
+      let phase = 0;
+      let playing = false;
+      let last = 0;
+
+      function draw() {
+        const f = Number(freq.value);
+        let d = "";
+        for (let x = 0; x <= 600; x += 4) {
+          const y = 80 - 60 * Math.sin((x / 600) * f * 2 * Math.PI - phase);
+          d += (x ? "L" : "M") + x + " " + y.toFixed(1);
+        }
+        path.setAttribute("d", d);
+        out.textContent = f.toFixed(1);
+      }
+
+      function frame(now) {
+        if (!playing) return;
+        phase += ((now - last) / 1000) * 2 * Math.PI * 0.5;
+        last = now;
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      freq.addEventListener("input", draw);
+      play.addEventListener("click", () => {
+        playing = !playing;
+        play.textContent = playing ? "停下" : "播放";
+        if (playing) {
+          last = performance.now();
+          requestAnimationFrame(frame);
+        }
+      });
+      draw();
+    </script>
+  </body>
+</html>

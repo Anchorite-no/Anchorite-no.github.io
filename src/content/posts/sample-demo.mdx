@@ -6,6 +6,7 @@ tags: [示例]
 draft: true
 ---
 
+import Embed from "../../components/Embed.astro";
 import SpringDot from "../../components/demos/SpringDot.astro";
 
 文章写成 `.mdx` 就能放演示组件：开头 `import` 进来，正文里像标签一样写 `<SpringDot />`。
@@ -22,3 +23,20 @@ graph LR
   A[点轨道] --> B[改弹簧的目标]
   B --> C[小球从此刻的位置和速度追过去]
 ```
+
+## 嵌入现成的 HTML 动画
+
+现成的 HTML 动画（自己带样式、脚本的一个 `.html` 文件）放进 `public/embeds/`，文章里写 `<Embed src="/embeds/文件名.html" title="……" />`。它在自己的框（iframe）里跑，和博客互不干扰；高度跟着里面的内容；滚到附近才加载。
+
+<Embed src="/embeds/sample-wave.html" title="正弦波：拖频率看波形怎么变，点播放看它往前走" caption="一个独立的 HTML 文件，嵌在文章里。" height={220} />
+
+## 不需要脚本的 SVG 动画
+
+SVG 自带的 `<animate>` 不需要脚本，直接写在 `.md` 或 `.mdx` 里就能动，没有 JS 也能动。点一下圆：
+
+<svg viewBox="0 0 300 40" width="300" height="40" role="img" aria-label="点一下圆，它走到另一头">
+  <line x1="20" y1="20" x2="280" y2="20" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
+  <circle cx="20" cy="20" r="12" fill="currentColor" cursor="pointer">
+    <animate attributeName="cx" from="20" to="280" dur="0.8s" begin="click" fill="freeze" />
+  </circle>
+</svg>
