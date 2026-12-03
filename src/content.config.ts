@@ -6,6 +6,7 @@ import { dirOf, postIdOf } from "./lib/groups.ts";
 const posts = defineCollection({
   // .md 和 .mdx 都算文章。下划线开头的文件不算（留给模板、草稿片段，还有一组的 _group.md）。
   // 网址只看文件名，不看放在哪个文件夹（src/lib/groups.ts）：挪进一组以后链接不变。所以文件名不能和别的文章重名。
+  // 文章自己占一个文件夹、写成 index.md 的（图片和它放在一起），名字是那个文件夹的名字。
   loader: glob({
     pattern: "**/[^_]*.{md,mdx}",
     base: "./src/content/posts",
@@ -18,13 +19,11 @@ const posts = defineCollection({
     tags: z.array(z.string()).default([]),
     /** 草稿只在本地开发服务器上出现，不会被构建发布。 */
     draft: z.boolean().default(false),
-    /** 在组里排第几。不写就按日期从旧到新。 */
-    order: z.number().optional(),
   }),
 });
 
-// 一组文章：posts 底下的一个文件夹，里面放一个 _group.md 写组名（可以再写一句简介）。组的 id 就是这个文件夹。
-// 文件夹里的文章（连同更深的子文件夹里的）都属于这一组，组里按阅读顺序排。
+// 一组文章就是 posts 底下装着文章的一个文件夹（可以套文件夹）。想给它起名字、写一句简介，就在文件夹里放一个
+// _group.md；不放就用文件夹名。组的 id 就是这个文件夹的路径。组里按文件名排（src/lib/groups.ts）。
 const groups = defineCollection({
   loader: glob({
     pattern: "**/_group.md",

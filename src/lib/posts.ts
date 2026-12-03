@@ -1,10 +1,14 @@
 import { getCollection, type CollectionEntry } from "astro:content";
-import { dirOf, groupOfDir, listEntries, newest, readingOrder, type Entry } from "./groups.ts";
+import { buildTree, byName, lastSegment, listEntries, newest, placeOf, type Entry, type Folder } from "./groups.ts";
 
 export type Post = CollectionEntry<"posts">;
 
-/** 一组文章（src/lib/groups.ts）：组员按阅读顺序；排在列表上最新那一篇的日期上，归到那一年。 */
+/**
+ * 一组文章：直接装着文章的一个文件夹（src/lib/groups.ts）。组员按文件名排；在按时间的列表上排在最新那一篇的日期上，
+ * 归到那一年。
+ */
 export interface Group {
+  /** 文件夹的路径（相对 posts 目录）。 */
   id: string;
   title: string;
   description?: string;
@@ -16,9 +20,13 @@ export interface Group {
 export interface Catalog {
   /** 文章，从新到旧。草稿只在开发服务器上出现。 */
   posts: Post[];
-  /** 列表上一项一项（一篇或一组），从新到旧。 */
+  /** 按时间的列表上一项一项（一篇或一组），从新到旧。 */
   entries: Entry<Post, Group>[];
+  /** 按文件夹的列表：一棵树，根装着不在任何文件夹里的文章。 */
+  tree: Folder<Post>;
   groupOf(post: Post): Group | undefined;
+  /** 文件夹叫什么：_group.md 里写的组名，没写就是文件夹名。 */
+  folderTitle(path: string): string;
 }
 
 /** 文章，从新到旧。草稿只在开发服务器上出现。 */
@@ -31,45 +39,51 @@ export async function getPosts(): Promise<Post[]> {
 const POSTS_DIR = /^(?:\.\/)?src\/content\/posts\//;
 const relPath = (post: Post) => (post.filePath ?? "").replace(/\\/g, "/").replace(POSTS_DIR, "");
 
-/** 文章、组、列表上的每一项。组里没有（看得见的）文章就不算这一组。 */
+/** 文章、组、两种列表。没有（看得见的）文章的文件夹不算。 */
 export async function getCatalog(): Promise<Catalog> {
   const posts = await getPosts();
   const metas = await getCollection("groups");
-  const ids = new Set(metas.map((g) => g.id));
-  const home = new Map<Post, string>();
+  const meta = new Map(metas.map((g) => [g.id, g.data]));
+  const folderTitle = (path: string) => meta.get(path)?.title ?? lastSegment(path);
+  const place = new Map(posts.map((p) => [p, placeOf(relPath(p))]));
+  const nameOf = (p: Post) => place.get(p)?.name ?? p.id;
+  const dirOfPost = (p: Post) => place.get(p)?.dir ?? "";
+  const byFile = (a: Post, b: Post) => byName(nameOf(a), nameOf(b));
+
   const members = new Map<string, Post[]>();
-  for (const post of posts) {
-    const id = groupOfDir(dirOf(relPath(post)), ids);
-    if (id === undefined) continue;
-    home.set(post, id);
-    const list = members.get(id);
-    if (list) list.push(post);
-    else members.set(id, [post]);
+  for (const p of posts) {
+    const dir = dirOfPost(p);
+    if (!dir) continue;
+    const list = members.get(dir);
+    if (list) list.push(p);
+    else members.set(dir, [p]);
   }
   const groups = new Map<string, Group>();
-  for (const meta of metas) {
-    const list = members.get(meta.id);
-    if (!list) continue;
-    const dated = (p: Post) => ({ id: p.id, date: p.data.date, order: p.data.order, post: p });
-    const date = newest(list.map(dated));
-    groups.set(meta.id, {
-      id: meta.id,
-      title: meta.data.title,
-      description: meta.data.description,
-      members: readingOrder(list.map(dated)).map((m) => m.post),
+  for (const [dir, list] of members) {
+    const date = newest(list.map((p) => ({ id: p.id, date: p.data.date })));
+    groups.set(dir, {
+      id: dir,
+      title: folderTitle(dir),
+      description: meta.get(dir)?.description,
+      members: [...list].sort(byFile),
       date,
       year: date.getUTCFullYear(),
     });
   }
   const groupOf = (post: Post) => {
-    const id = home.get(post);
-    return id === undefined ? undefined : groups.get(id);
+    const dir = dirOfPost(post);
+    return dir ? groups.get(dir) : undefined;
   };
-  const entries = listEntries(
-    posts.map((p) => ({ id: p.id, date: p.data.date, order: p.data.order, post: p })),
-    (p) => groupOf(p.post),
-  ).map((e): Entry<Post, Group> => (e.kind === "post" ? { ...e, post: e.post.post } : { ...e, members: e.members.map((m) => m.post) }));
-  return { posts, entries, groupOf };
+
+  const dated = posts.map((post) => ({ id: post.id, date: post.data.date, post }));
+  const entries = listEntries(dated, (d) => groupOf(d.post), (a, b) => byFile(a.post, b.post)).map(
+    (e): Entry<Post, Group> =>
+      e.kind === "post"
+        ? { kind: "post", post: e.post.post, date: e.date }
+        : { kind: "group", group: e.group, members: e.members.map((m) => m.post), date: e.date },
+  );
+  const tree = buildTree(posts, dirOfPost, nameOf, folderTitle);
+  return { posts, entries, tree, groupOf, folderTitle };
 }
 
 export function postUrl(id: string): string {
@@ -100,7 +114,7 @@ export function yearMorphOf(post: Post, group: Group | undefined): string {
   return group && group.year !== y ? `${yearMorph(y)}:${post.id}` : yearMorph(y);
 }
 
-/** 组名：列表上那一组的那一行，就是文章页标题上面的那一行。 */
+/** 组名：列表上那一组的那一行，就是文章页标题上面的那一行，也是按文件夹的列表上那个文件夹。 */
 export function groupMorph(id: string): string {
   return `group:${id}`;
 }
