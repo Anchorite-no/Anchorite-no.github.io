@@ -375,9 +375,14 @@
   background: color-mix(in srgb, var(--wrap-bg), var(--ink) 14%);
 }
 
-/* 没标题的，开关压在第一行的右头：第一行的右边多留出开关的宽，不折时滚到头、折着时折下来，最后几个字都不在它底下。 */
-.prose code-block:has(> .code-wrap:not([hidden])) > pre .line:first-child {
-  padding-right: 46px;
+/*
+ * 没标题的，开关压在第一行的右头：第一行的右边多留出开关的宽，不折时滚到头、折着时折下来，最后几个字都不在它底下。
+ * 只在屏幕上（纸上没有开关）；量要不要横着滚时（data-measure）不算这一截。
+ */
+@media screen {
+  .prose code-block:has(> .code-wrap:not([hidden])):not([data-measure]) > pre .line:first-child {
+    padding-right: 46px;
+  }
 }
 
 /*

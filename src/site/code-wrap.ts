@@ -67,13 +67,24 @@ class CodeBlock extends Demo {
 
   /** 开关在不在：要横着滚的，折着的，正在变的，都在。正在变高变矮的，目标高度重新量。 */
   #sync(): void {
-    const pre = this.#pre;
     if (!this.#button) return;
-    this.#button.hidden = !this.#wrapped() && !this.#h && pre.scrollWidth <= pre.clientWidth + 1;
+    this.#button.hidden = !this.#wrapped() && !this.#h && !this.#overflows();
     if (this.#h) {
       this.#to = this.#natural();
       this.#paint();
     }
+  }
+
+  /**
+   * 不折的话要不要横着滚。开关在的时候，第一行右边多让出它的宽（prose.css）：第一行正好最长时，这一截是开关自己撑出来的，
+   * 量的时候不算（data-measure 先拿掉它），不然窗口先变窄（开关出来）再变宽，开关会一直撑着自己、多出一截空白可滚。
+   */
+  #overflows(): boolean {
+    const pre = this.#pre;
+    this.dataset.measure = "";
+    const over = pre.scrollWidth > pre.clientWidth + 1;
+    delete this.dataset.measure;
+    return over;
   }
 
   /** 框按此刻折没折、不锁高度排出来有多高。 */
