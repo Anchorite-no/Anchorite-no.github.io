@@ -935,6 +935,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     moved.push(el);
     pairs.push({ id, el, slot, ghost, attrs, keys, movers: got.map((g) => g.mover), resting: !flying, whole });
   }
+  // 旧页面上一个整体里没配上对、看得见的那部分（组的目录里从 2026 年的一篇换到 2025 年的一篇：旧的「2026 年」在新页面
+  // 上没有对应的，月日却飞进目录里那一行）：4½ 里找到同伴后贴着同伴走、随旧页面淡掉，一串日期不拆成两半。
+  // 和新页面多出来的那部分在同伴旁边淡出来（下面的 fresh）是同一件事倒过来。配上对的已经换成替身，剩下的就是没配上的。
+  const unmatched = [...oldMain.querySelectorAll<HTMLElement>("[data-morph][data-whole]:not([data-ghost])")].filter(seen);
   // 拿回来的页面里没被换掉的替身（它的真身不在这一页）：让它重新看得见，不能有标题一直隐着。
   for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) reveal(g);
 
@@ -1022,6 +1026,13 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       lone.push(p.slot);
       if (mate) partsOf(p.el).forEach((part, i) => leavers.push({ part, key: p.keys[i], mate, whole: p.whole }));
     }
+  }
+  for (const el of unmatched) {
+    const whole = el.dataset.whole;
+    const mate = pairs.find((p) => !undone.has(p) && p.whole === whole && p.ghost.parentElement === el.parentElement);
+    if (!mate) continue;
+    const id = el.dataset.morph ?? "";
+    partsOf(el).forEach((part, i) => leavers.push({ part, key: `${id}\u0000${i}`, mate: mate.movers[0], whole }));
   }
   if (undone.size) {
     const gone = new Set([...undone].flatMap((p) => p.movers));
