@@ -247,6 +247,11 @@ class DateStage extends Demo {
       md: mover(button.querySelector<HTMLElement>('[data-part="md"]')!, "md"),
     }));
 
+    // 行和「文章」在静态输出里是 disabled（没有 JS 时不假装能点），这里才变成能按的样子。
+    for (const el of [...this.#rows.map((r) => r.button), this.#back]) {
+      el.removeAttribute("disabled");
+      el.dataset.press = "";
+    }
     for (const el of this.querySelectorAll<HTMLElement>("[data-press]")) pressable(el);
     this.#rows.forEach((r, i) => this.listen(r.button, "click", (e) => this.#go("post", i, e.detail === 0)));
     this.listen(this.#back, "click", (e) => this.#go("list", this.#row, e.detail === 0));
@@ -434,7 +439,8 @@ class DateStage extends Demo {
     this.#leg = { to, t0: this.#time, parts, turn: resting.size < parts.length };
     if (fresh) this.#wipe();
     this.#dot = this.#time;
-    this.#tell("");
+    // 上一程量到的那句不清掉（清掉的话下面的正文会往上缩），先淡下去，这一程量完再换。
+    this.#say?.toggleAttribute("data-stale", !!this.#say.textContent);
     this.#idle();
     run(this.#tick);
   }
@@ -611,30 +617,32 @@ class DateStage extends Demo {
     const order = KINDS.map((k) => leg.parts.find((m) => m.kind === k)).filter((m): m is Mover => !!m);
     if (!leg.turn) {
       const head = leg.to === "post" ? "打开" : "返回";
+      // 动起来是动了超过 1 像素，停住是剩下不到 1 像素，每秒 60 帧（文章正文里讲，这里只写数）。
       const items = order.map((m, i) =>
         i === 0
           ? `${NAME[m.kind]}第 ${fr(m.moved)} 帧动起来、第 ${fr(m.still)} 帧停住`
           : `${NAME[m.kind]}第 ${fr(m.moved)}、${fr(m.still)} 帧`,
       );
-      this.#tell(`${head}：${items.join("，")}（看着动起来是动了超过 1 像素，看着停住是剩下不到 1 像素，每秒 60 帧）。`);
+      this.#tell(`${head}：${items.join("；")}。`);
       return;
     }
     const dates = order.filter((m) => m.kind !== "title");
-    const stops = dates.map((m) => `${NAME[m.kind]}第 ${fr(m.still)} 帧停住`).join("、");
-    let text = `半路掉头以后：${stops}`;
+    let text = `掉头以后：${dates.map((m, i) => `${NAME[m.kind]}第 ${fr(m.still)} 帧${i === 0 ? "停住" : ""}`).join("，")}`;
     if (dates.length === 2) {
       const gap = Math.abs(fr(dates[0].still) - fr(dates[1].still));
       text += gap ? `，差 ${gap} 帧` : "，同一帧";
     }
     const over = dates.filter((m) => m.turned).sort((a, b) => b.far - b.d0 - (a.far - a.d0))[0];
     if (over && over.far - over.d0 >= 0.5) {
-      text += `；${NAME[over.kind]}先顺着原来的方向又冲出去 ${Math.round(over.far - over.d0)} 像素，才折回来`;
+      text += `；${NAME[over.kind]}顺着原方向多冲了 ${Math.round(over.far - over.d0)} 像素`;
     }
     this.#tell(`${text}。`);
   }
 
   #tell(text: string): void {
-    if (this.#say) this.#say.textContent = text;
+    if (!this.#say) return;
+    this.#say.textContent = text;
+    this.#say.removeAttribute("data-stale");
   }
 
   /** 画布跟着舞台的大小（按屏幕的像素密度画，线不糊）。 */

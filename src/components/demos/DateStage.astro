@@ -6,7 +6,8 @@
 // - measure：每一程停下以后，在舞台下面写出各部分第几帧动起来、第几帧停住。
 // - trace：轨迹开关先开着（每 1/60 秒点一个点，点的疏密就是快慢）。
 // - quick：多一个「打开，第 5 帧就返回」，看半路掉头。
-// 没有 JS 时只是一张图：列表停在那里，下面一句图注说这一轮做的是什么（不假装能点）。
+// 没有 JS 时只是一张图：列表停在那里，下面一句图注说这一轮做的是什么。行和「文章」先是 disabled、不带 data-press，
+// 不能聚焦、按不下去，不假装能点；有 JS 时 date-stage.ts 再接上。
 interface Props {
   round: number;
   caption: string;
@@ -30,7 +31,7 @@ const rows = [
     <div class="stage" data-stage>
       <div class="bar">
         <span class="site">Anchorite</span>
-        <button type="button" class="nav" data-back data-press>文章</button>
+        <button type="button" class="nav" data-back disabled>文章</button>
       </div>
       <div class="page list" data-page="list" data-on>
         <p class="intro">关于界面、动效和计算机的笔记。</p>
@@ -40,7 +41,7 @@ const rows = [
         <div class="rows">
           {
             rows.map((r) => (
-              <button type="button" class="row" data-row data-press data-wide>
+              <button type="button" class="row" data-row data-wide disabled>
                 <span class="home" data-home="list:title">
                   <span class="part title" data-part="title">{r.title}</span>
                 </span>
@@ -406,13 +407,22 @@ const rows = [
     padding: 3px 11px;
   }
 
+  /*
+   * 量到的数：两行的位置一直留着，正文不跟着跳。新的一程开始时旧的那句不清掉，只淡下去（data-stale），
+   * 新的量完直接换上；行数不同时高度才变。
+   */
   .say {
-    min-height: 1.6em;
+    min-height: 3.2em;
     margin: 8px 0 0;
     color: var(--muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     line-height: 1.6;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+  }
+
+  .say[data-stale] {
+    opacity: 0.4;
   }
 
   figcaption {
