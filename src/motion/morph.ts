@@ -718,6 +718,16 @@ export interface SwapOptions {
  * `leaving` 是正在离开的那一页（pageKey），`old` 是它的内容。
  */
 export type Arrive = (main: HTMLElement, from: { leaving: string; old: HTMLElement }) => void;
+
+/**
+ * 借给下一次换页的来源：页面内容（main）以外、用户刚点的那个东西身上的 data-morph（顶栏那条线上长出来的篇名）。
+ * 换页只在两页的内容之间配对，顶栏不换、不在里面；点下去的那一刻借出来，下一次换页把它当旧页面上的一个候选，
+ * 而且排在最前面（用户点的那个东西飞过去）。只给下一次用；借了 10 秒还没换页（比如开在了新标签页）就作废。
+ */
+let lent: { els: HTMLElement[]; at: number } | null = null;
+export function lendSource(els: HTMLElement[]): void {
+  lent = { els, at: performance.now() };
+}
 const arrivals: Arrive[] = [];
 export function onArrive(fn: Arrive): void {
   arrivals.push(fn);
@@ -873,6 +883,14 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     if (list) list.push(el);
     else olds.set(id, [el]);
   }
+  if (lent && performance.now() - lent.at < 10_000) {
+    for (const el of lent.els) {
+      if (!el.isConnected || oldMain.contains(el)) continue;
+      const id = el.dataset.morph ?? "";
+      olds.set(id, [el, ...(olds.get(id) ?? [])]);
+    }
+  }
+  lent = null;
   const [from, to] = band();
   const seen = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();

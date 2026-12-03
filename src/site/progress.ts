@@ -26,10 +26,10 @@ export function initProgress(): void {
   line.setAttribute("aria-hidden", "true");
   head.append(line);
 
-  /** 此刻该多长（像素）。 */
+  /** 此刻该多长（像素）。在组里的文章上是 0：那里换成分段的那条（src/site/series-line.ts）。 */
   const goal = (): number => {
     const prose = document.querySelector("main[data-swap] .prose");
-    if (!prose) return 0;
+    if (!prose || document.querySelector("main[data-swap] template[data-series]")) return 0;
     const bottom = prose.getBoundingClientRect().bottom + scrollY;
     return readFraction(scrollY, bottom, innerHeight) * line.clientWidth;
   };

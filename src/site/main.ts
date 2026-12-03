@@ -5,6 +5,7 @@ import "./code-wrap.ts";
 import { initFold } from "./fold.ts";
 import { initGroups } from "./groups.ts";
 import { initProgress } from "./progress.ts";
+import { initSeriesLine } from "./series-line.ts";
 import { loadSavedFeel } from "./saved-feel.ts";
 
 /**
@@ -25,6 +26,7 @@ initRouter();
 initFold();
 initGroups();
 initProgress();
+initSeriesLine();
 
 // 折叠块的标题是开关：连着点几下（开、关、再开）浏览器会当成双击、三击去选字，三击选中整块，展开的内容一起变蓝。
 // 在标题上连点不选字；单击照常开关，从标题拖着选字也照常。一组文章的那一行也一样。

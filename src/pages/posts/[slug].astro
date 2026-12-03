@@ -52,6 +52,26 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
     */}
     {group && <GroupList group={group} current={post.id} />}
     {/*
+      顶栏那条线在组里的文章上分成一段一段（src/site/series-line.ts 把它放进顶栏）：一段一篇，手放上去长出篇名，
+      点了篇名飞过来当大标题。没有 JS 时 template 不显示，组名和目录、文末的下一篇照样在。
+    */}
+    {
+      group && (
+        <template data-series data-group={group.id} data-title={group.title} data-cur={group.members.findIndex((m) => m.id === post.id)}>
+          {group.members.map((m) => (
+            <a class="seg" href={postUrl(m.id)} data-id={m.id} data-press data-flat aria-current={m.id === post.id ? "page" : undefined}>
+              <span class="seg-track" aria-hidden="true">
+                <span class="seg-read" />
+              </span>
+              <span class="seg-label">
+                <span data-morph={titleMorph(m.id)}>{titleSegments(m.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}</span>
+              </span>
+            </a>
+          ))}
+        </template>
+      )
+    }
+    {/*
       data-lag：打开文章时，年份和月日一起先在上面拼好，标题慢半拍再上来：看得出日期是一个整体，标题是另一个。
       data-unroll-from：正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）；不然正文和标题一起升上来。
     */}

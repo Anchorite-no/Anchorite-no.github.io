@@ -115,8 +115,146 @@ html {
   pointer-events: none;
 }
 
+/*
+ * 组里的文章上，那条线分成一段一段（src/site/series-line.ts）：一段一篇。底下 2 像素是轨，读完过的那一段铺一道和
+ * 单线同样淡的颜色；当前那一段上面压一道 4 像素的粗条，墨色只在粗条里随滚动长。每一段是一个链接，整段往上 18 像素
+ * 都点得到；手放上去那一段变粗、底下长出篇名，按下同一帧变深。进来、离开时整条淡进淡出（列表上没有它）。
+ */
+.read-group {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  width: min(100% - 40px, var(--column));
+  height: 18px;
+  margin: 0 auto;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.read-group[data-hidden] {
+  opacity: 0;
+}
+
+.read-group .seg {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.seg-track {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--line);
+  transition:
+    height var(--ms-settle) var(--ease-settle),
+    bottom var(--ms-settle) var(--ease-settle),
+    background-color var(--ms-calm) var(--ease-calm);
+}
+
+.seg-read {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  scale: 0 1;
+  transform-origin: left center;
+}
+
+.seg[data-read] .seg-read {
+  scale: 1 1;
+}
+
+.seg[data-pressed] .seg-track {
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.seg-label {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  max-width: min(24em, 80vw);
+  overflow: hidden;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  translate: -50% -4px;
+  pointer-events: none;
+  transition:
+    opacity var(--ms-calm) var(--ease-calm),
+    translate var(--ms-settle) var(--ease-settle);
+}
+
+.seg:first-child .seg-label {
+  left: 0;
+  translate: 0 -4px;
+}
+
+.seg:last-of-type .seg-label {
+  right: 0;
+  left: auto;
+  translate: 0 -4px;
+}
+
+@media (hover: hover) {
+  .seg:hover .seg-track {
+    bottom: -1px;
+    height: 4px;
+  }
+
+  .seg:not([aria-current]):hover .seg-label {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
+  .seg:first-child:not([aria-current]):hover .seg-label,
+  .seg:last-of-type:not([aria-current]):hover .seg-label {
+    translate: 0 0;
+  }
+}
+
+.seg:not([aria-current]):focus-visible .seg-label {
+  opacity: 1;
+  translate: -50% 0;
+}
+
+.read-here {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  pointer-events: none;
+}
+
+.read-here-fill {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  scale: 0 1;
+  transform-origin: left center;
+}
+
 @media print {
-  .read-progress {
+  .read-progress,
+  .read-group {
     display: none;
   }
 }
