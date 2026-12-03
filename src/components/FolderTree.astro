@@ -65,10 +65,15 @@ const countId = folder.folders.length ? `folder-count:${folder.path}` : countMor
     display: none;
   }
 
+  /*
+   * 不折行：换页时组名从列表（大一号）飞到文章页，字号一路变小，它所在的那一行先锁成最后的宽度；折行的话，飞的路上
+   * 字还大、放不下，箭头会被挤到下一行再回来（用户：「下面那个框的符号会变到下面，而不是自然旋转」）。
+   */
   .name {
     font-size: 1.0625rem;
     font-weight: 600;
     line-height: 1.5;
+    white-space: nowrap;
   }
 
   .name::after {
