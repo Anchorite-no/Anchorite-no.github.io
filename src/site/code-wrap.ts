@@ -1,0 +1,133 @@
+// 代码块的「自动换行」开关。每个代码块最外面那层 <code-block> 是构建时套的（src/markdown/code.ts），开关放在它里面。
+//
+// - 只有这一块真的要横着滚（或者已经折着）时，右上角才有开关；有标题的在标题那一条的右边。一直看得见，不靠悬停（第 11 条）。
+// - 点一下：代码同一帧就折下来（第 6 条），框从原来的高度用弹簧长到折完的高度，下面的正文跟着让开；框的底边在长，
+//   多出来的那截字从底边下面露出来（因果：折下来的字把框撑高）。再点一下原路收回（第 3 条）。
+// - 长到一半再点：从此刻的高度和速度掉头（第 4、5 条）。
+// - 只管这一块，不记住。没有 JS 就没有开关，代码照常横着滚；打印时一律折行（prose.css）。
+
+import { Demo, defineDemo } from "../demos/demo.ts";
+import { boost, feel } from "../motion/feel.ts";
+import { run, stop, type Tick } from "../motion/loop.ts";
+import { pressable } from "../motion/press.ts";
+import { Spring } from "../motion/spring.ts";
+
+/** 一行字往右走、拐下来折回左边。 */
+const ICON =
+  '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M2 3.5h12"/><path d="M2 8h9.25a2.25 2.25 0 0 1 0 4.5H7.5"/><path d="M9.25 10.75 7.5 12.5l1.75 1.75"/><path d="M2 12.5h2.5"/>' +
+  "</svg>";
+
+class CodeBlock extends Demo {
+  #pre!: HTMLPreElement;
+  #button!: HTMLButtonElement;
+  /** 正在变高变矮时框的高度；没在动时是 null，框按内容自己排。 */
+  #h: Spring | null = null;
+  /** 框要去的高度：此刻折没折，排出来多高。 */
+  #to = 0;
+  #tick: Tick = (dt) => this.#frame(dt);
+
+  protected start(): void {
+    const pre = this.querySelector("pre");
+    if (!pre) return;
+    this.#pre = pre;
+    // 换页时存下的那一份拷贝里可能带着上次放的开关、半路锁住的高度：拿掉，按它此刻折没折重新来。
+    this.querySelector(":scope > .code-wrap")?.remove();
+    this.#unlock();
+
+    const b = (this.#button = document.createElement("button"));
+    b.type = "button";
+    b.className = "code-wrap";
+    b.dataset.press = "";
+    b.title = "自动换行";
+    b.setAttribute("aria-label", "自动换行");
+    b.setAttribute("aria-pressed", String(this.#wrapped()));
+    b.innerHTML = ICON;
+    b.hidden = true;
+    pressable(b);
+    this.append(b);
+    this.listen(b, "click", () => this.#toggle());
+
+    // 量代码本身：不折时它和最长的那一行一样宽（至少和框一样宽），框变窄变宽、字体到了，要不要横着滚都在它的宽度上；
+    // 折着时它的高就是框要去的高。框自己正在变高变矮时它不变，不会每一帧都来量一遍。
+    const code = pre.querySelector("code");
+    if (code) this.observeSize(code, () => this.#sync());
+    this.#sync();
+  }
+
+  protected stop(): void {
+    stop(this.#tick);
+    this.#h = null;
+    this.#unlock();
+  }
+
+  #wrapped(): boolean {
+    return this.hasAttribute("data-wrap");
+  }
+
+  /** 开关在不在：要横着滚的，折着的，正在变的，都在。正在变高变矮的，目标高度重新量。 */
+  #sync(): void {
+    const pre = this.#pre;
+    if (!this.#button) return;
+    this.#button.hidden = !this.#wrapped() && !this.#h && pre.scrollWidth <= pre.clientWidth + 1;
+    if (this.#h) {
+      this.#to = this.#natural();
+      this.#paint();
+    }
+  }
+
+  /** 框按此刻折没折、不锁高度排出来有多高。 */
+  #natural(): number {
+    const pre = this.#pre;
+    const locked = pre.style.height;
+    pre.style.removeProperty("height");
+    const h = pre.getBoundingClientRect().height;
+    if (locked) pre.style.height = locked;
+    return h;
+  }
+
+  #toggle(): void {
+    const from = this.#h ? this.#h.x : this.#pre.getBoundingClientRect().height;
+    const wrap = !this.#wrapped();
+    this.toggleAttribute("data-wrap", wrap);
+    this.#button.setAttribute("aria-pressed", String(wrap));
+    this.#to = this.#natural();
+    const s = this.#h;
+    if (!s) {
+      this.#h = new Spring(from);
+    } else if ((s.aim - s.x) * (this.#to - s.aim) < 0) {
+      // 掉头（瞄准点不在此刻到新目标这一段上）：位置和速度接着，瞄准点从此刻出发，不留往原处去的那股劲。
+      s.release(s.v);
+    }
+    this.dataset.wrapping = "";
+    this.#paint();
+    run(this.#tick);
+  }
+
+  #frame(dt: number): boolean {
+    const s = this.#h;
+    if (!s) return false;
+    const f = feel();
+    s.step(this.#to, f.move * boost(), dt, { aim: f.aim / boost() });
+    if (s.settled(this.#to)) {
+      // 落定：拿掉锁，排版和最后一帧一样。
+      this.#h = null;
+      this.#unlock();
+      this.#sync();
+      return false;
+    }
+    this.#paint();
+    return true;
+  }
+
+  #paint(): void {
+    if (this.#h) this.#pre.style.height = `${this.#h.x.toFixed(2)}px`;
+  }
+
+  #unlock(): void {
+    this.#pre?.style.removeProperty("height");
+    delete this.dataset.wrapping;
+  }
+}
+
+defineDemo("code-block", CodeBlock);

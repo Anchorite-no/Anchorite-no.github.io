@@ -146,6 +146,21 @@ diff 语言本身：
 + const freq = 3.0;
 ```
 
+太长的行默认横着滚。要横着滚的代码块，右上角有一个「自动换行」的开关，只管这一块：折下来的接着的那几截往里缩两格，行号只在一行的开头。打印时一律折行。
+
+```ts title="route.ts" showLineNumbers {3}
+export function shouldHandle(click: ClickInfo, link: LinkInfo, here: string): URL | null {
+  const message = "这一行很长很长，用来看折行以后接着的那几截怎么缩进、行号是不是只在第一截上、高亮的底色是不是铺满每一截。";
+  const url = "https://example.com/a/very/long/path/that/does/not/have/any/spaces/in/it/so/it/must/break/anywhere/at/all";
+  return null;
+}
+```
+
+```ts
+const note = "没有标题的代码块，开关压在第一行的右头：第一行右边多留出开关的宽，折下来以后最后几个字也不在它底下。"; // [!code ++]
+const short = 1;
+```
+
 ## 图
 
 ````md

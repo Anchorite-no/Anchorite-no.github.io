@@ -1,6 +1,7 @@
 import { Follower } from "../motion/follow.ts";
 import { initPress } from "../motion/press.ts";
 import { initRouter } from "../motion/route.ts";
+import "./code-wrap.ts";
 import { initFold } from "./fold.ts";
 import { initGroups } from "./groups.ts";
 import { loadSavedFeel } from "./saved-feel.ts";
