@@ -109,18 +109,21 @@
   border-radius: 6px;
 }
 
-/* 行内代码比正文小一点（字体放大过，0.88 倍以后 x 高是旁边英文的 88%），底色算进排版。 */
+/*
+ * 行内代码比正文小一点，底色算进排版。字体按 x 高和正文的英文对齐过（fonts.ts），所以字号的比例就是 x 高的比例：
+ * 原来 77% 看着小一号，88% 又有点大，取 82%。
+ */
 .prose :not(pre) > code {
   padding: 0.1em 0.35em;
   border-radius: 4px;
   background: var(--well);
   font-family: var(--font-mono);
-  font-size: 0.88em;
+  font-size: 0.82em;
 }
 
 /*
  * 左右的空白放在每一行上（不放在 pre 上）：高亮、增删的那一行底色铺满整行，横着滚到头也是满的。
- * 15 像素：和行内代码一样，x 高是正文英文的 88%；Consolas 一行放得下 80 多个字符。
+ * 14 像素：和行内代码一样，x 高是正文英文的 82%；Consolas 一行放得下 80 多个字符。
  */
 .prose pre {
   margin: 1.6em 0;
@@ -128,7 +131,7 @@
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--line);
   font-family: var(--font-mono);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.7;
   overflow-x: auto;
 }
