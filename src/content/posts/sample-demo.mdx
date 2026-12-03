@@ -1,0 +1,24 @@
+---
+title: 示例：文章里的动画演示
+description: 测试用的草稿，看 .mdx 文章里放演示组件、公式、提示块、图是不是都正常。
+date: 2026-12-03
+tags: [示例]
+draft: true
+---
+
+import SpringDot from "../../components/demos/SpringDot.astro";
+
+文章写成 `.mdx` 就能放演示组件：开头 `import` 进来，正文里像标签一样写 `<SpringDot />`。
+
+<SpringDot />
+
+演示下面照常写字。弹簧满足 $\ddot{x} = \omega^2 (T - x) - 2\omega\dot{x}$，频率 $\omega = 2\pi f$，分数 $\frac{1}{2}$ 和行内括号 $\left(1 - \frac{1}{x}\right)$ 都照前面定的规矩排。
+
+> [!TIP]
+> 提示块在 `.mdx` 里也能用。
+
+```mermaid
+graph LR
+  A[点轨道] --> B[改弹簧的目标]
+  B --> C[小球从此刻的位置和速度追过去]
+```

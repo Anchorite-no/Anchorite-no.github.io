@@ -1,0 +1,63 @@
+---
+// 示例演示：轨道上的小球，点哪里就用弹簧走过去（src/demos/spring-dot.ts）。
+// 先输出静态的样子：小球停在起点，下面一句说明。没有 JS 时看到的就是它；有 JS 时同一份 DOM 动起来。
+interface Props {
+  /** 图注：一句话说怎么玩。 */
+  caption?: string;
+}
+const { caption = "点轨道上任意一处，小球用弹簧走过去；半路再点别处，它从此刻掉头。" } = Astro.props;
+---
+
+<figure class="demo">
+  <spring-dot>
+    <div class="track" data-track role="slider" aria-label="小球的目标位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span class="dot" data-dot></span>
+    </div>
+  </spring-dot>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<script>
+  import "../../demos/spring-dot.ts";
+</script>
+
+<style>
+  .demo {
+    margin: 1.8em 0;
+  }
+
+  spring-dot {
+    display: block;
+  }
+
+  .track {
+    position: relative;
+    height: 44px;
+    border-radius: 22px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--well);
+  }
+
+  .dot {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  /* 有 JS 才能点：手型；触屏上点一下不等双击缩放。 */
+  spring-dot[data-live] .track {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  figcaption {
+    margin-top: 0.7em;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+</style>
