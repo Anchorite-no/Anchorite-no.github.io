@@ -48,10 +48,18 @@ class CodeBlock extends Demo {
     this.append(b);
     this.listen(b, "click", () => this.#toggle());
 
-    // 量代码本身：不折时它和最长的那一行一样宽（至少和框一样宽），框变窄变宽、字体到了，要不要横着滚都在它的宽度上；
-    // 折着时它的高就是框要去的高。框自己正在变高变矮时它不变，不会每一帧都来量一遍。
+    // 两样东西变了要重新看：
+    // - 代码本身（字体到了、折着时折出来的高）：框自己正在变高变矮时它不变，不会每一帧都来量一遍。
+    // - 框的宽（窗口变宽变窄）：只看宽。不折时代码和最长的那一行一样宽，框在「最长那行」和「最长那行 + 开关让出的那截」
+    //   之间变的时候代码的宽一点不变，只看代码就量不到这一下。框正在变高变矮时宽不变，不量。
     const code = pre.querySelector("code");
     if (code) this.observeSize(code, () => this.#sync());
+    let width = -1;
+    this.observeSize(this, () => {
+      if (this.clientWidth === width) return;
+      width = this.clientWidth;
+      this.#sync();
+    });
     this.#sync();
   }
 
@@ -78,12 +86,15 @@ class CodeBlock extends Demo {
   /**
    * 不折的话要不要横着滚。开关在的时候，第一行右边多让出它的宽（prose.css）：第一行正好最长时，这一截是开关自己撑出来的，
    * 量的时候不算（data-measure 先拿掉它），不然窗口先变窄（开关出来）再变宽，开关会一直撑着自己、多出一截空白可滚。
+   * 拿掉那一截时能滚的范围变短，浏览器会把滚到头的位置夹回来：量完放回去，读者滚到哪还在哪（同一个任务里，画不出来）。
    */
   #overflows(): boolean {
     const pre = this.#pre;
+    const left = pre.scrollLeft;
     this.dataset.measure = "";
     const over = pre.scrollWidth > pre.clientWidth + 1;
     delete this.dataset.measure;
+    pre.scrollLeft = left;
     return over;
   }
 
