@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fracDepth, prepareInline, serialize, tokenize } from "./tex-rewrite.ts";
+import { prepareInline, serialize, tokenize } from "./tex-rewrite.ts";
 
 const t = (s: string) => prepareInline(s);
 
@@ -28,40 +28,41 @@ test("注释里的东西不算：注释里的花括号不影响 \\ce 的参数�
   assert.equal(t("\\ce{A % }\n B} \\frac12"), "\\ce{A % }\n B} \\mfrac12");
 });
 
-test("分数套了几层", () => {
-  const d = (s: string) => fracDepth(tokenize(s));
-  assert.equal(d(String.raw`x + 1`), 0);
-  assert.equal(d(String.raw`1 - \frac{1}{cx/d + 1}`), 1);
-  assert.equal(d(String.raw`\frac{1}{2} + \frac{3}{4}`), 1);
-  assert.equal(d(String.raw`1 + \frac{\frac{a}{b}}{c}`), 2);
-  assert.equal(d(String.raw`\frac{a}{1 + \frac{1}{x}}`), 2);
-  assert.equal(d(String.raw`{a \over b}`), 1);
-  assert.equal(d(String.raw`\genfrac{(}{)}{0pt}{}{n}{\frac{k}{2}}`), 2);
-  assert.equal(d(String.raw`\ce{1/2 H2} + \frac12`), 1);
+test("\\left … \\right 一律换成普通括号，里面包一层 {…}（分数套几层都一样）", () => {
+  assert.equal(t(String.raw`\left(1 - \frac{1}{x}\right)`), String.raw`({1 - \mfrac{1}{x}})`);
+  assert.equal(t(String.raw`\left( x \right)`), String.raw`({ x })`);
+  assert.equal(t(String.raw`\left(1 + \frac{\frac{a}{b}}{c}\right)`), String.raw`({1 + \mfrac{\mfrac{a}{b}}{c}})`);
+  assert.equal(t(String.raw`\left[\frac{a}{b}\right]^2`), String.raw`[{\mfrac{a}{b}}]^2`);
+  assert.equal(t(String.raw`\left(\dfrac{1}{2}\right)`), String.raw`({\dfrac{1}{2}})`);
 });
 
-test("括号里只有一层分数（或没有分数）：\\left \\right 换成普通括号", () => {
-  assert.equal(t(String.raw`\left(1 - \frac{1}{x}\right)`), String.raw`(1 - \mfrac{1}{x})`);
-  assert.equal(t(String.raw`\left( x \right)`), String.raw`( x )`);
-  assert.equal(t(String.raw`\left[\frac{a}{b}\right]^2`), String.raw`[\mfrac{a}{b}]^2`);
-  assert.equal(t(String.raw`\left\{ x \middle| x > 0 \right\}`), String.raw`\{ x | x > 0 \}`);
-  assert.equal(t(String.raw`\left.\frac{df}{dx}\right|_{x=0}`), String.raw`\mfrac{df}{dx}|_{x=0}`);
-  assert.equal(t(String.raw`\left<x\right>`), String.raw`\langle x\rangle `);
+test("各种定界符：\\{、\\middle、\\left. 不写、\\left< 写成 \\langle", () => {
+  assert.equal(t(String.raw`\left\{ x \middle| x > 0 \right\}`), String.raw`\{{ x | x > 0 }\}`);
+  assert.equal(t(String.raw`\left.\frac{df}{dx}\right|_{x=0}`), String.raw`{\mfrac{df}{dx}}|_{x=0}`);
+  assert.equal(t(String.raw`\left<x\right>`), String.raw`\langle {x}\rangle `);
+  assert.equal(t(String.raw`\left\langle x \right\rangle`), String.raw`\langle{ x }\rangle`);
 });
 
-test("分数套分数、或者里面有本来就高的东西：括号照 TeX 的规矩长", () => {
-  assert.equal(t(String.raw`\left(1 + \frac{\frac{a}{b}}{c}\right)`), String.raw`\left(1 + \mfrac{\mfrac{a}{b}}{c}\right)`);
-  assert.equal(t(String.raw`\left(\dfrac{1}{2}\right)`), String.raw`\left(\dfrac{1}{2}\right)`);
-  assert.equal(t(String.raw`\left(\begin{smallmatrix}a\end{smallmatrix}\right)`), String.raw`\left(\begin{smallmatrix}a\end{smallmatrix}\right)`);
+test("\\left … \\right 里的 \\over、颜色、字号开关只管到括号里（分组不变）", () => {
+  assert.equal(t(String.raw`\left( a \over b \right) + c`), String.raw`({ a \over b }) + c`);
+  assert.equal(t(String.raw`\left(\color{red} x\right) + y`), String.raw`({\color{red} x}) + y`);
+  assert.equal(t(String.raw`\left(\scriptstyle x\right) y`), String.raw`({\scriptstyle x}) y`);
 });
 
-test("里外两层括号各自判断", () => {
-  assert.equal(
-    t(String.raw`\left(\left(\frac{a}{b}\right) + \frac{\frac{1}{2}}{3}\right)`),
-    String.raw`\left((\mfrac{a}{b}) + \mfrac{\mfrac{1}{2}}{3}\right)`,
-  );
+test("\\left. \\right. 去掉以后，前后的控制词不会拼到一起", () => {
+  assert.equal(t(String.raw`\quad\left.x\right|_0`), String.raw`\quad{x}|_0`);
+  assert.equal(t(String.raw`\left(\alpha\right.b`), String.raw`({\alpha}b`);
 });
 
-test("不成对的 \\left 原样留着，交给 KaTeX 在原地报错", () => {
+test("\\left\\lt \\right\\gt 是尖括号，不是小于号、大于号", () => {
+  assert.equal(t(String.raw`\left\lt x \right\gt`), String.raw`\langle { x }\rangle `);
+});
+
+test("里外两层括号都换", () => {
+  assert.equal(t(String.raw`\left(\left(\frac{a}{b}\right) + 1\right)`), String.raw`({({\mfrac{a}{b}}) + 1})`);
+});
+
+test("不成对的 \\left 原样留着，交给 KaTeX 在原地报错；括号外面的 \\middle 不动", () => {
   assert.equal(t(String.raw`\left( x`), String.raw`\left( x`);
+  assert.equal(t(String.raw`a \middle| b`), String.raw`a \middle| b`);
 });

@@ -39,8 +39,32 @@ test("括号里只有一层分数：\\left( \\right) 按普通括号排，不撑
   assert.equal(linePx(lr), linePx(plain));
 });
 
-test("分数套分数：括号照 TeX 的规矩长大", () => {
-  assert.ok(delims(html(String.raw`\left(1 + \frac{\frac{a}{b}}{c}\right)`)).length > 0);
+test("行内一律普通括号：分数套分数也不长大", () => {
+  assert.deepEqual(delims(html(String.raw`\left(1 + \frac{\frac{a}{b}}{c}\right)`)), []);
+});
+
+test("容易改坏的写法排出来都不报错", () => {
+  const warn = console.warn;
+  const warned: string[] = [];
+  console.warn = (m: string) => warned.push(m);
+  try {
+    for (const tex of [
+      String.raw`x = \left(a \over b\right)`,
+      String.raw`\left(\color{red} x\right) + y`,
+      String.raw`\quad\left.x\right|_0`,
+      String.raw`\left(\alpha\right.b`,
+      String.raw`\left\lt x \right\gt`,
+      String.raw`\left\{ x \middle| x > 0 \right\}`,
+      String.raw`\left[\frac{a}{b}\right]^2`,
+    ]) {
+      const h = html(tex);
+      assert.doesNotMatch(h, /katex-error/, tex);
+      assert.equal(annotation(h), tex);
+    }
+    assert.deepEqual(warned, []);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test("公式里存的 TeX 就是作者写的（改名、换括号都不露出来）", () => {

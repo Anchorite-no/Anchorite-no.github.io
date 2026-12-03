@@ -1,10 +1,12 @@
 // 行内公式排版之前，对作者写的 TeX 做两件事（src/markdown/inline-math.ts 用）：
 // 1. \frac 改名成 \mfrac（行内分数的宏，见 inline-math.ts）。化学式 \ce{…}、\pu{…} 的参数原样不动：mhchem 自己用 \frac
 //    拼出小分数（系数 1/2 这种），不能被换掉。
-// 2. \left … \right：里面最多只有一层分数（或者没有分数）、也没有本来就高的东西（\dfrac、\displaystyle、矩阵……），
-//    就按普通括号排；分数套分数才让括号按 TeX 的规矩长大。行内分数是满号、贴着分数线排，普通括号刚好；
-//    \left( \right) 按 TeX 的规矩要盖住内容的九成，档位只有 1.2 / 1.8 / 2.4 / 3.0 倍字高，一层分数就跳到 2.4 倍，
-//    比分数高一截，分数看着就小了，那一行也被撑高（用户：「只有一层分数……如果里面又写成双重分数了，那再把它变成大括号」）。
+// 2. \left … \right 一律按普通括号排。会长大的括号在行内太挤（用户：「在行内的话，不应该采用这种大括号。可以在行外；
+//    因为这种大括号虽然视觉效果比较好，但在行内明显过挤了」）：按 TeX 的规矩它要盖住内容的九成，档位只有
+//    1.2 / 1.8 / 2.4 / 3.0 倍字高，一层分数就跳到 2.4 倍，比分数高一截，分数看着就小了，那一行也被撑高。
+//    独立公式（$$…$$）不经过这里，括号照常长大。
+//    \left … \right 在 TeX 里本身是一组（里面的 \over 只管到这一组为止），换成普通括号时里面的内容包一层 {…}，分组不变；
+//    顺带 f\left(x\right) 那一点多出来的空隙也没了。
 //
 // 先把 TeX 拆成一串记号（控制序列、单个字符、空白、注释、{…} 组），改完再原样拼回去：没改到的地方一个字符都不变。
 
@@ -65,63 +67,23 @@ function skipBlank(toks: Tok[], i: number): number {
   return i;
 }
 
-/** 从 i 开始读一个参数（一组 {…} 或者一个记号），返回参数的内容和读完以后的位置。 */
-function readArg(toks: Tok[], i: number): { arg: Tok[]; next: number } {
+/** 从 i 开始读一个参数（一组 {…} 或者一个记号），返回读完以后的位置。 */
+function argEnd(toks: Tok[], i: number): number {
   const j = skipBlank(toks, i);
-  const t = toks[j];
-  if (!t) return { arg: [], next: j };
-  return { arg: t.k === "group" ? t.children : [t], next: j + 1 };
+  return toks[j] ? j + 1 : j;
 }
 
-const FRACS = ["frac", "dfrac", "tfrac", "cfrac", "mfrac", "binom", "dbinom", "tbinom"];
-const INFIX = ["over", "atop", "choose", "above", "brace", "brack"];
-/** 本来就高的东西：有它们在，括号照 TeX 的规矩长。 */
-const TALL = ["dfrac", "cfrac", "dbinom", "displaystyle", "begin", "substack"];
 const CHEM = ["ce", "pu"];
 
-/** 分数套了几层（没有分数是 0）。化学式里的不算。 */
-export function fracDepth(toks: Tok[]): number {
-  const infix = toks.findIndex((t) => isCs(t, ...INFIX));
-  if (infix >= 0) return 1 + Math.max(fracDepth(toks.slice(0, infix)), fracDepth(toks.slice(infix + 1)));
-  let depth = 0;
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (isCs(t, ...CHEM)) {
-      i = readArg(toks, i + 1).next - 1;
-    } else if (isCs(t, ...FRACS, "genfrac")) {
-      let next = i + 1;
-      const args: Tok[][] = [];
-      for (let n = isCs(t, "genfrac") ? 6 : 2; n > 0; n--) {
-        const r = readArg(toks, next);
-        args.push(r.arg);
-        next = r.next;
-      }
-      const [num, den] = args.slice(-2);
-      depth = Math.max(depth, 1 + Math.max(fracDepth(num), fracDepth(den)));
-      i = next - 1;
-    } else if (t.k === "group") {
-      depth = Math.max(depth, fracDepth(t.children));
-    }
-  }
-  return depth;
-}
-
-function hasTall(toks: Tok[]): boolean {
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (isCs(t, ...CHEM)) i = readArg(toks, i + 1).next - 1;
-    else if (isCs(t, ...TALL)) return true;
-    else if (t.k === "group" && hasTall(t.children)) return true;
-  }
-  return false;
-}
-
-/** \left 的定界符换成普通括号时怎么写：\left. 什么都不写；\left< 是尖括号（普通写法里 < 是小于号）。 */
-function plainDelim(d: Tok | undefined): Tok[] {
-  if (!d || d.k === "group") return d ? [d] : [];
+/**
+ * \left 的定界符换成普通括号时怎么写：\left. 什么都不写（紧跟着的是包内容的 {，前后的控制词不会拼到一起）；
+ * \left< 和 \left\lt 是尖括号（单独写时 < 和 \lt 是小于号），> 和 \gt 同理。
+ */
+function plainDelim(d: Tok): Tok[] {
+  if (d.k === "group") return [d];
   if (d.raw === ".") return [];
-  if (d.raw === "<") return [{ k: "cs", name: "langle", raw: "\\langle " }];
-  if (d.raw === ">") return [{ k: "cs", name: "rangle", raw: "\\rangle " }];
+  if (d.raw === "<" || isCs(d, "lt")) return [{ k: "cs", name: "langle", raw: "\\langle " }];
+  if (d.raw === ">" || isCs(d, "gt")) return [{ k: "cs", name: "rangle", raw: "\\rangle " }];
   return [d];
 }
 
@@ -135,19 +97,19 @@ function matchRight(toks: Tok[], i: number): number {
   return -1;
 }
 
-/** 行内公式排版之前改写：\frac → \mfrac；一层分数以内的 \left … \right 换成普通括号。 */
-export function rewriteInline(toks: Tok[], plainMiddle = false): Tok[] {
+/** 行内公式排版之前改写：\frac → \mfrac；\left … \right → 普通括号（里面包一层 {…}），\middle 跟着换。 */
+export function rewriteInline(toks: Tok[], inPair = false): Tok[] {
   const out: Tok[] = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (isCs(t, ...CHEM)) {
       // 化学式：命令和它的参数原样抄过去。
-      const r = readArg(toks, i + 1);
-      out.push(...toks.slice(i, r.next));
-      i = r.next - 1;
+      const end = argEnd(toks, i + 1);
+      out.push(...toks.slice(i, end));
+      i = end - 1;
     } else if (isCs(t, "frac")) {
       out.push({ k: "cs", name: "mfrac", raw: "\\mfrac" });
-    } else if (isCs(t, "middle") && plainMiddle) {
+    } else if (isCs(t, "middle") && inPair && toks[skipBlank(toks, i + 1)]) {
       const d = skipBlank(toks, i + 1);
       out.push(...plainDelim(toks[d]));
       i = d;
@@ -160,15 +122,11 @@ export function rewriteInline(toks: Tok[], plainMiddle = false): Tok[] {
         out.push(t);
         continue;
       }
-      const inner = toks.slice(open + 1, close);
-      if (fracDepth(inner) <= 1 && !hasTall(inner)) {
-        out.push(...plainDelim(toks[open]), ...rewriteInline(inner, true), ...plainDelim(toks[shut]));
-      } else {
-        out.push(...toks.slice(i, open + 1), ...rewriteInline(inner, false), ...toks.slice(close, shut + 1));
-      }
+      const inner = rewriteInline(toks.slice(open + 1, close), true);
+      out.push(...plainDelim(toks[open]), { k: "group", children: inner, closed: true }, ...plainDelim(toks[shut]));
       i = shut;
     } else if (t.k === "group") {
-      out.push({ k: "group", children: rewriteInline(t.children, plainMiddle), closed: t.closed });
+      out.push({ k: "group", children: rewriteInline(t.children, inPair), closed: t.closed });
     } else {
       out.push(t);
     }
