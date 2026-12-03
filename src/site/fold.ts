@@ -3,12 +3,14 @@
 // 点标题：框的高度是一根弹簧（和换页同一个手感，从静止起步），框的下沿往下走。里面的字不动，动的是框能看见的范围，
 // 和打开文章时正文从标题底下卷开是同一个说法：眼睛先落在第一行，第一行一开始就在它最后的位置上，不用追着字读。
 // 下面的字不另做动画：框每一帧真的变高，它们被框的下沿推着走，速度和下沿一模一样（推它们的东西看得见）。
-// 箭头转多少也读这根弹簧（框开了几成，箭头就转了几成）：两样东西是一件事，节奏一样。收起来是同一条路倒着走。
+// 箭头不跟这根弹簧：它回答的是「点到了吗」，要在点下去的同一帧就转（CSS 的 settle 曲线，出手起步，和没有 JS 时
+// 一样），朝这一下要去的那一头（data-fold-to）。框是点了以后的结果，从静止起步、慢慢卷开。原来箭头读框的进度，
+// 头三帧只转了一成，用户说「转得稍微慢了一点」。收起来是同一条路倒着走。
 // 半路再点：从此刻的高度和速度掉头，瞄准点从此刻出发。收起来时 open 一直留到框合上那一刻才拿掉，半路掉头时里面的东西还在。
 //
 // 只接管点标题（鼠标、触屏、键盘的回车和空格都是 click）。别的方式打开的（Ctrl F 搜到收着的字、跳到里面的锚点、
 // 打印前全打开）由浏览器一下打开：它要马上滚到那段字上，不能等框慢慢长。没有 JS 时就是浏览器原生的一下打开。
-// 框外的样子（只在下沿裁、箭头跟着进度）在 prose.css 的 [data-folding] 里。
+// 框外的样子（只在下沿裁、箭头朝要去的那一头）在 prose.css 的 [data-folding] 里。
 
 import { boost, feel } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
@@ -44,11 +46,9 @@ function measure(d: HTMLDetailsElement, s: Fold): void {
   d.style.height = locked;
 }
 
-/** 按弹簧此刻的高度画框，箭头转到同样的几成。 */
+/** 按弹簧此刻的高度画框。 */
 function paint(d: HTMLDetailsElement, s: Fold): void {
   d.style.height = `${s.h.x.toFixed(2)}px`;
-  const span = s.opened - s.closed;
-  d.style.setProperty("--fold", (span > 0 ? (s.h.x - s.closed) / span : s.goal).toFixed(4));
 }
 
 /** 落定：收起的这时才拿掉 open（高度已经正好是收着的高度），再拿掉锁，排版和最后一帧一样。 */
@@ -57,8 +57,8 @@ function finish(d: HTMLDetailsElement, s: Fold): void {
   folds.delete(d);
   if (!s.goal) d.open = false;
   d.style.removeProperty("height");
-  d.style.removeProperty("--fold");
   delete d.dataset.folding;
+  delete d.dataset.foldTo;
 }
 
 const tick = (dt: number): boolean => {
@@ -103,6 +103,7 @@ function toggle(d: HTMLDetailsElement): void {
     for (const c of d.children) if (c.tagName !== "SUMMARY") s.watch.observe(c);
   }
   d.dataset.folding = "";
+  d.dataset.foldTo = s.goal ? "open" : "closed";
   measure(d, s);
   paint(d, s);
   run(tick);

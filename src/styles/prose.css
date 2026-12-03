@@ -517,7 +517,8 @@
  * 正在开收（src/site/fold.ts）：高度锁在弹簧此刻的值上，里面的字照最后的样子排好不动，只在框的下沿裁掉，
  * 框长到哪儿露到哪儿。上、左、右不裁（键盘聚焦时标题外面那圈框露在框外，不能被裁掉一截）。
  * 用 clip-path 不用 overflow：overflow 会让框里第一段、最后一段的外边距不再穿出来，开始和落定那一下会跳。
- * 箭头转多少读同一根弹簧的进度（--fold，0 收着、1 打开），不再自己走过渡。
+ * 箭头朝这一下要去的那一头转（data-fold-to），走自己的过渡：点下去同一帧就转，不等框慢慢起步（收到一半 open 还在，
+ * 不能看 [open]）。
  */
 .prose details[data-folding] {
   box-sizing: border-box;
@@ -525,8 +526,11 @@
 }
 
 .prose details[data-folding] > summary::after {
-  rotate: calc(var(--fold, 0) * 90deg);
-  transition: none;
+  rotate: 0deg;
+}
+
+.prose details[data-folding][data-fold-to="open"] > summary::after {
+  rotate: 90deg;
 }
 
 @media (hover: hover) {
