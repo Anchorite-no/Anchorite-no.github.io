@@ -115,9 +115,10 @@
   font-size: 0.88em;
 }
 
+/* 左右的空白放在每一行上（不放在 pre 上）：高亮、增删的那一行底色铺满整行，横着滚到头也是满的。 */
 .prose pre {
   margin: 1.6em 0;
-  padding: 16px 18px;
+  padding: 16px 0;
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--line);
   font-family: var(--font-mono);
@@ -126,16 +127,128 @@
   overflow-x: auto;
 }
 
+/* 代码和最长的那一行一样宽（至少和框一样宽），每一行再撑满它：每行一样长。 */
 .prose pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
   font: inherit;
 }
 
-/* Shiki 的明暗两套：暗色时用 --shiki-dark。 */
+.prose pre .line {
+  position: relative;
+  display: inline-block;
+  min-width: 100%;
+  padding: 0 18px;
+}
+
+/* 空行也要有一行高（高亮的空行底色才有地方画）。伪元素里的字复制不到。 */
+.prose pre .line:empty::before {
+  content: " ";
+}
+
+/* 行高亮：{2,4-5} 或者行尾写 // [!code highlight]。左边一道墨色。 */
+.prose pre .line.highlighted {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+/* 增删：// [!code ++] / [!code --]。代码块本来就是彩色的（主题配色），增删沿用大家熟悉的红绿，压得很淡；左边的符号复制不到。 */
+.prose pre .line.diff.add {
+  background: rgb(46 160 67 / 0.12);
+}
+
+.prose pre .line.diff.remove {
+  background: rgb(248 81 73 / 0.12);
+}
+
+.prose pre .line.diff::after {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  color: var(--muted);
+}
+
+.prose pre .line.diff.add::after {
+  content: "+";
+}
+
+.prose pre .line.diff.remove::after {
+  content: "−";
+}
+
+/* 词高亮：/词/ 或者 // [!code word:词]。 */
+.prose pre .highlighted-word {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* 聚焦：// [!code focus]。别的行淡下去，手放到代码上就都回来（颜色走 CSS 曲线）。 */
+.prose pre.has-focused .line:not(.focused) {
+  opacity: 0.35;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .prose pre.has-focused:hover .line:not(.focused) {
+    opacity: 1;
+  }
+}
+
+/* 行号：showLineNumbers。计数器画的，复制代码时不会带上。 */
+.prose pre.line-numbers code {
+  counter-reset: line;
+}
+
+.prose pre.line-numbers .line::before {
+  content: counter(line);
+  counter-increment: line;
+  display: inline-block;
+  width: 2ch;
+  margin-right: 18px;
+  color: var(--muted);
+  text-align: right;
+  opacity: 0.7;
+}
+
+/* 带标题的代码块（title="…"）：标题和代码是一个整体，一个框。框用真的边（pre 自己的底色会盖住外面的内阴影）。 */
+.prose .code-block {
+  margin: 1.6em 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.prose .code-block > pre {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 是 figcaption，但不是图注：靠左、贴着代码。 */
+.prose .code-title {
+  margin: 0;
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-align: start;
+}
+
+/*
+ * Shiki 的明暗两套：暗色时用 --shiki-dark。底色只换 pre 自己的；每个字只换颜色，不碰底色
+ * （不然高亮行、增删行、词高亮的底色全被盖掉）。
+ */
 @media (prefers-color-scheme: dark) {
-  .prose .astro-code,
-  .prose .astro-code span {
+  .prose .astro-code {
     color: var(--shiki-dark) !important;
     background-color: var(--shiki-dark-bg) !important;
+  }
+
+  .prose .astro-code span[style*="--shiki-dark"] {
+    color: var(--shiki-dark) !important;
   }
 }
 
@@ -144,6 +257,338 @@
   padding: 0.2em 0;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+.prose h4 {
+  margin: 1.6em 0 0.4em;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* ==高亮==：一道灰笔压在字的下半截，和行内代码（整块灰底）分得开。折行时每一行各画各的。 */
+.prose mark {
+  padding: 0 0.1em;
+  background: linear-gradient(transparent 55%, var(--mark) 55%);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.prose kbd {
+  padding: 0.15em 0.45em;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 -1.5px 0 var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+  white-space: nowrap;
+}
+
+/* 上下标不把这一行撑高。 */
+.prose :is(sub, sup) {
+  position: relative;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+.prose sup {
+  top: -0.5em;
+}
+
+.prose sub {
+  bottom: -0.25em;
+}
+
+/* 表格：只有横线，左右和正文对齐；窄屏比栏宽时在外面那层盒子里横着滚（src/markdown/figure.ts）。 */
+.prose .table-wrap {
+  margin: 1.6em 0;
+  overflow-x: auto;
+}
+
+.prose table {
+  border-collapse: collapse;
+  font-size: 0.9375em;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose :is(th, td) {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.prose :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.prose :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* 表头的线重一点。对齐按表格里写的冒号（align 属性），没写就靠左。 */
+.prose th {
+  border-bottom-color: var(--muted);
+  font-weight: 600;
+}
+
+.prose th:not([align]) {
+  text-align: start;
+}
+
+/* 任务列表：方框放在圆点原来的位置；勾上的是墨色实心带勾。只是显示，点不动。 */
+.prose .task-list-item {
+  list-style: none;
+}
+
+.prose .task-list-item > input {
+  appearance: none;
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0 0.45em 0 -1.4em;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  vertical-align: -0.12em;
+}
+
+.prose .task-list-item > input:checked {
+  background: var(--ink)
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 8.5l2.6 2.5L12 5.5'/></svg>")
+    center / 100% no-repeat;
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .prose .task-list-item > input:checked {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23181818' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 8.5l2.6 2.5L12 5.5'/></svg>");
+  }
+}
+
+/* 定义列表：术语一行，解释缩进在下面。 */
+.prose dl {
+  margin: 0 0 1.2em;
+}
+
+.prose dt {
+  font-weight: 600;
+}
+
+.prose dd {
+  margin: 0.1em 0 0.6em 1.4em;
+}
+
+/* 脚注：正文里是上标的数字；页底一条线隔开，小一号、淡一点。那一节的标题只给读屏（astro.config.mjs）。 */
+.prose [data-footnote-ref] {
+  padding: 0 0.15em;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .prose [data-footnote-ref]:hover {
+    text-decoration: underline;
+  }
+}
+
+.prose .footnotes {
+  margin-top: 3em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375em;
+}
+
+.prose .footnotes p {
+  margin: 0 0 0.4em;
+}
+
+.prose [data-footnote-backref] {
+  text-decoration: none;
+}
+
+/* 图片和图：单独一段的图片（src/markdown/figure.ts）、mermaid 画的图（src/markdown/mermaid.ts）居中，图注在下面。 */
+.prose .figure {
+  margin: 1.8em 0;
+}
+
+.prose .figure img {
+  display: block;
+  margin: 0 auto;
+}
+
+.prose figcaption {
+  margin-top: 0.7em;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.prose .diagram {
+  --diagram-scale: 1.15;
+  margin: 1.8em 0;
+  overflow-x: auto;
+}
+
+/*
+ * 图里的颜色从 --paper、--ink 调出来，明暗主题跟着变。它会先看 --line、--muted 这些名字有没有给，站点正好也用这几个名字：
+ * --line 是站点很淡的分隔线色，拿来画连线就看不清了，这里清掉，让它用自己从前景色调出来的灰。
+ */
+/*
+ * 大小：图里节点的字是 13、连线上的是 11，正文是 17。整张放大 --diagram-scale（节点的字到 15 左右）；比栏宽就缩到栏宽，
+ * 但最多缩到原大的 0.85（字不小于 11），再窄（手机）就在这一格里横着滚，不把字缩到看不清。--w 是图本来的宽（mermaid.ts）。
+ */
+.prose .diagram svg {
+  --line: initial;
+  display: block;
+  width: calc(var(--w, 100%) * var(--diagram-scale));
+  max-width: 100%;
+  min-width: calc(var(--w, 0px) * 0.85);
+  height: auto;
+  margin: 0 auto;
+}
+
+/* 图里的字跟着正文的字体（内嵌样式里的字体声明已经去掉了，mermaid.ts）；类图、ER 图里的类型名用等宽。 */
+.prose .diagram .mono {
+  font-family: var(--font-mono);
+}
+
+/* 画不出来的图：代码原样留着，紧跟一句话说为什么。 */
+.prose .diagram-failed {
+  margin-top: -0.8em;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/*
+ * 能折叠的东西（<details>、折叠的提示块）：标题是能按的一整行，悬停时浓一点，按下更浓；右边一个箭头，打开时转下来。
+ * 展开的内容现在是一下子出来的，从标题底下卷开的动画以后和你推了再做。
+ */
+.prose summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--ms-calm) var(--ease-calm);
+}
+
+.prose summary::-webkit-details-marker {
+  display: none;
+}
+
+.prose summary::after {
+  content: "";
+  flex: none;
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: auto;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
+    center / contain no-repeat;
+  transition: rotate var(--ms-settle) var(--ease-settle);
+}
+
+.prose details[open] > summary::after {
+  rotate: 90deg;
+}
+
+@media (hover: hover) {
+  .prose summary:hover {
+    background-color: var(--hover);
+  }
+}
+
+.prose summary[data-pressed],
+html:not([data-press-ready]) .prose summary:active {
+  background-color: var(--hover-strong);
+}
+
+/* 写在正文里的 <details>：一个细线框。 */
+.prose details:not(.callout) {
+  margin: 1.6em 0;
+  padding: 0 16px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.prose details:not(.callout) > summary {
+  margin: 0 -16px;
+  padding: 8px 16px;
+}
+
+.prose details:not(.callout)[open] {
+  padding-bottom: 4px;
+}
+
+.prose details:not(.callout)[open] > summary {
+  margin-bottom: 0.4em;
+}
+
+/*
+ * 提示块（src/markdown/callout.ts）：和引用一样是左边一道线，但线是墨色的、字不变淡，顶上一行图标和标签。
+ * 五种只靠图标和标签分，不上颜色（站点是黑白的）。
+ */
+.prose .callout {
+  margin: 1.6em 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--ink);
+}
+
+.prose .callout-title {
+  margin: 0 0 0.25em;
+  font-weight: 600;
+}
+
+.prose p.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prose .callout-title::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.prose details.callout > summary {
+  margin-left: -8px;
+  padding: 2px 8px;
+}
+
+.prose details.callout:not([open]) > summary {
+  margin-bottom: 0;
+}
+
+.prose .callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+.prose .callout[data-kind="note"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='6.25'/><path d='M8 7.25v3.75M8 4.9v.1'/></svg>");
+}
+
+.prose .callout[data-kind="tip"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M6.25 12.25h3.5M6.75 14.5h2.5M8 1.5a4.5 4.5 0 0 0-2.75 8.06c.47.36.75.92.75 1.51v.18h4v-.18c0-.59.28-1.15.75-1.51A4.5 4.5 0 0 0 8 1.5z'/></svg>");
+}
+
+.prose .callout[data-kind="important"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M2.25 3.5a1 1 0 0 1 1-1h9.5a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H7.5L4.5 13.75v-2.5H3.25a1 1 0 0 1-1-1z'/><path d='M8 4.75v3M8 9.4v.1'/></svg>");
+}
+
+.prose .callout[data-kind="warning"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M7.13 2.25a1 1 0 0 1 1.74 0l5.9 10.25a1 1 0 0 1-.87 1.5H2.1a1 1 0 0 1-.87-1.5z'/><path d='M8 6.25v3M8 11.4v.1'/></svg>");
+}
+
+.prose .callout[data-kind="caution"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.4 1.75h5.2l3.65 3.65v5.2l-3.65 3.65H5.4L1.75 10.6V5.4z'/><path d='M8 4.75v3.75M8 10.9v.1'/></svg>");
 }
 
 /* 小标题：从侧边的轴跳过来时停在离顶上一点的地方，到了亮一下再退（颜色的变化走 CSS 曲线）。 */

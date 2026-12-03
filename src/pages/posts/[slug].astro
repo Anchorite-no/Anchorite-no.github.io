@@ -19,7 +19,8 @@ interface Props {
 const { post } = Astro.props;
 const { Content, headings } = await render(post);
 // 侧边的轴：每个大标题、小一级的标题一横。少于两个就不放（一节没什么好找的）。
-const marks = headings.filter((h) => h.depth === 2 || h.depth === 3);
+// 页底脚注那一节的标题只给读屏用（看不见），不算一节。
+const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug !== "footnote-label");
 ---
 
 <Site title={`${post.data.title} - Anchorite`} description={post.data.description}>

@@ -16,6 +16,8 @@
   --accent-soft: rgb(0 0 0 / 0.06);
   --hover: rgb(0 0 0 / 0.04);
   --hover-strong: rgb(0 0 0 / 0.08);
+  /* ==高亮==：一道灰色的笔，压在字的下半截（prose.css）。 */
+  --mark: rgb(0 0 0 / 0.12);
   /* 按下去的东西：往里沉，底色浓一点。暗色下 --object、--ink 跟着换，这一条不用重写。 */
   --object-pressed: color-mix(in srgb, var(--object), var(--ink) 4%);
   --shadow-rest: 0 0 0 1px rgb(0 0 0 / 0.08);
@@ -44,6 +46,7 @@
     --accent-soft: rgb(255 255 255 / 0.08);
     --hover: rgb(255 255 255 / 0.05);
     --hover-strong: rgb(255 255 255 / 0.1);
+    --mark: rgb(255 255 255 / 0.2);
     --shadow-rest: 0 0 0 1px rgb(255 255 255 / 0.1);
     --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.12), 0 8px 24px rgb(0 0 0 / 0.4);
   }

@@ -1,0 +1,49 @@
+// 代码块的两样附加（Shiki transformer，读 ``` 后面那一行的 meta）：
+// - title="文件名"：代码块顶上一条标题，和代码块是一个整体（<figure> + <figcaption>）。
+// - showLineNumbers（或 lineNumbers）：行号。行号用 CSS 计数器画，不是真的字，复制代码时不会带上。
+// 行高亮（{2,4-5} 或 // [!code highlight]）、diff（// [!code ++] / [!code --]）、聚焦（// [!code focus]）、
+// 词高亮（/词/）用 @shikijs/transformers 现成的，见 astro.config.mjs。
+
+import type { Element, ElementContent, Root } from "hast";
+import type { ShikiTransformer } from "shiki";
+
+export interface CodeMeta {
+  title?: string;
+  lineNumbers: boolean;
+}
+
+export function parseCodeMeta(raw: string | undefined): CodeMeta {
+  const s = raw ?? "";
+  const title = /\btitle=(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(s);
+  return {
+    title: (title?.[1] ?? title?.[2] ?? title?.[3])?.trim() || undefined,
+    lineNumbers: /(?:^|\s)(?:showLineNumbers|lineNumbers)(?:\s|$)/.test(s),
+  };
+}
+
+/** 有标题的代码块：pre 外面套一个 figure，标题在上面。 */
+export function wrapWithTitle(root: Root, title: string): void {
+  const pre = root.children.find((c): c is Element => c.type === "element" && c.tagName === "pre");
+  if (!pre) return;
+  const caption: ElementContent = {
+    type: "element",
+    tagName: "figcaption",
+    properties: { className: ["code-title"] },
+    children: [{ type: "text", value: title }],
+  };
+  const figure: Element = { type: "element", tagName: "figure", properties: { className: ["code-block"] }, children: [caption, pre] };
+  root.children[root.children.indexOf(pre)] = figure;
+}
+
+export function transformerCodeMeta(): ShikiTransformer {
+  return {
+    name: "anchorite:code-meta",
+    pre(node) {
+      if (parseCodeMeta(this.options.meta?.__raw).lineNumbers) this.addClassToHast(node, "line-numbers");
+    },
+    root(root) {
+      const { title } = parseCodeMeta(this.options.meta?.__raw);
+      if (title) wrapWithTitle(root, title);
+    },
+  };
+}
