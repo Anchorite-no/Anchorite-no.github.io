@@ -30,6 +30,9 @@ test("写错了说人话：缺 round、round 超出、不认识的名字、开�
     return got.error;
   };
   assert.match(err("caption: x"), /要写 round/);
+  assert.match(err("round:\ncaption: x"), /要写 round/);
+  assert.match(err("round: 0x3\ncaption: x"), /0 到 8 之间的整数/);
+  assert.match(err("round: 3\nround: 4\ncaption: x"), /round 写了两次/);
   assert.match(err("round: 9\ncaption: x"), /0 到 8 之间的整数/);
   assert.match(err("round: 2.5\ncaption: x"), /0 到 8 之间的整数/);
   assert.match(err("round: 2"), /要写 caption/);

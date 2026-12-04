@@ -62,14 +62,18 @@ export function parseStage(source: string): { options: StageOptions } | { error:
     if (!line.trim()) continue;
     const m = /^\s*([A-Za-z]+)\s*[:：]\s*(.*?)\s*$/.exec(line);
     if (!m) return { error: `这个舞台没放出来：「${line.trim()}」这一行看不懂，每一行要写成「名字: 值」。` };
-    raw[m[1].toLowerCase()] = m[2];
+    const key = m[1].toLowerCase();
+    // 同一个名字写了两次：后一行会悄悄盖掉前一行，说出来。
+    if (key in raw) return { error: `这个舞台没放出来：${key} 写了两次，留一行就行。` };
+    raw[key] = m[2];
   }
   const known = ["round", "caption", "measure", "quick", "play", "trace", "compare"];
   const unknown = Object.keys(raw).find((k) => !known.includes(k));
   if (unknown) return { error: `这个舞台没放出来：不认识「${unknown}」，能写的是 ${known.join("、")}。` };
 
-  if (raw.round === undefined) return { error: "这个舞台没放出来：要写 round，第几轮（0 到 8）。" };
-  const round = Number(raw.round);
+  // 空着（「round:」后面没填）也算没写：Number("") 是 0，不拦的话会悄悄放成第 0 轮。只认纯数字。
+  if (!raw.round) return { error: "这个舞台没放出来：要写 round，第几轮（0 到 8）。" };
+  const round = /^\d+$/.test(raw.round) ? Number(raw.round) : NaN;
   if (!Number.isInteger(round) || round < 0 || round >= ROUND_COUNT) {
     return { error: `这个舞台没放出来：round 写的是「${raw.round}」，要写 0 到 ${ROUND_COUNT - 1} 之间的整数。` };
   }

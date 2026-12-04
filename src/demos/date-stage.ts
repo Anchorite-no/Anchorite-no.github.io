@@ -156,7 +156,7 @@ const ground = (el: HTMLElement): void => {
 };
 
 /**
- * 早几轮文章页上自己的那一份文字（.copy）：照着列表上那一个的样子另做一个（浅拷贝带上组件样式的标记），
+ * 早几轮文章页上自己的那一份文字（.copy）：照着列表上那一个的样子另做一个（浅拷贝带上它的 class，样子跟着 date-stage.css 走），
  * 放进文章页。这是那几轮的毛病本身，舞台照实演出来；飞的那几样从来不这样做。
  */
 const copyOf = (of: HTMLElement): HTMLElement => {
