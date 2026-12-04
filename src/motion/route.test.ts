@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backTo, hashId, pageKey, revealAt, shouldHandle, sideOf, stepTrail, type ClickInfo } from "./route.ts";
+import {
+  backTo,
+  drivesFocus,
+  hashId,
+  pageKey,
+  revealAt,
+  shouldHandle,
+  sideOf,
+  stepTrail,
+  type ClickInfo,
+  type KeyInfo,
+} from "./route.ts";
 
 const here = "https://anchorite-no.github.io/";
 const plain: ClickInfo = { button: 0, meta: false, ctrl: false, shift: false, alt: false, defaultPrevented: false };
@@ -95,4 +106,34 @@ test("回列表时露出那一行：从顶上就看得见不滚，不然放在�
   assert.equal(revealAt(2000, 46, 86, 800, 5000), 2000 + 23 - 443);
   assert.equal(revealAt(4900, 46, 86, 800, 4300), 4300);
   assert.equal(revealAt(780, 46, 86, 800, 0), 0);
+});
+
+const key = (k: string, mods: Partial<Omit<KeyInfo, "key">> = {}): KeyInfo => ({
+  key: k,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  ...mods,
+});
+
+test("键盘在走焦点：Tab（含 Shift+Tab）、回车、浏览器的前进后退", () => {
+  for (const k of [key("Tab"), key("Enter")]) assert.equal(drivesFocus(k), true, k.key);
+  for (const side of ["ArrowLeft", "ArrowRight"]) {
+    assert.equal(drivesFocus(key(side, { alt: true })), true, `Alt ${side}`);
+    assert.equal(drivesFocus(key(side, { meta: true })), true, `⌘ ${side}`);
+  }
+  assert.equal(drivesFocus(key("[", { meta: true })), true);
+  assert.equal(drivesFocus(key("]", { meta: true })), true);
+});
+
+test("滚着读、单按修饰键、别的快捷键：不算键盘在走焦点", () => {
+  for (const k of [" ", "PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+    assert.equal(drivesFocus(key(k)), false, `滚动键 ${JSON.stringify(k)}`);
+  }
+  for (const k of ["Shift", "Control", "Alt", "Meta", ""]) assert.equal(drivesFocus(key(k)), false, `修饰键 ${k}`);
+  assert.equal(drivesFocus(key("f", { ctrl: true })), false, "Ctrl F");
+  assert.equal(drivesFocus(key("f", { meta: true })), false, "⌘ F");
+  assert.equal(drivesFocus(key("Enter", { ctrl: true })), false, "Ctrl 回车是开新标签页");
+  assert.equal(drivesFocus(key("Tab", { ctrl: true })), false, "Ctrl Tab 是换标签页");
+  assert.equal(drivesFocus(key("ArrowLeft", { ctrl: true, alt: true })), false);
 });

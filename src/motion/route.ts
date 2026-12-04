@@ -50,6 +50,27 @@ export function shouldHandle(click: ClickInfo, link: LinkInfo, here: string): UR
   return url;
 }
 
+export interface KeyInfo {
+  key: string;
+  alt: boolean;
+  ctrl: boolean;
+  meta: boolean;
+}
+
+/**
+ * 这一下键盘是不是在走焦点：Tab 挪焦点、回车按链接、浏览器的前进后退（Alt ← →，Mac 上 ⌘ [ ] 和 ⌘ ← →）。
+ * 滚着读（空格、翻页、方向键、Home、End）、单按修饰键、别的快捷键（Ctrl F 这类）都不算：
+ * 按过这些再用鼠标点工具栏的后退、侧滑后退，回到列表时不该画框。纯函数，测试用。
+ */
+export function drivesFocus(k: KeyInfo): boolean {
+  const plain = !k.alt && !k.ctrl && !k.meta;
+  if (k.key === "Tab" || k.key === "Enter") return plain;
+  const sideways = k.key === "ArrowLeft" || k.key === "ArrowRight";
+  if (k.alt && !k.ctrl && !k.meta) return sideways;
+  if (k.meta && !k.alt && !k.ctrl) return sideways || k.key === "[" || k.key === "]";
+  return false;
+}
+
 /** 缓存的键：同一页不同锚点算一页。 */
 export function pageKey(url: URL): string {
   return url.pathname.replace(/\/index\.html?$/i, "/") + url.search;
@@ -236,11 +257,10 @@ let backing = 0;
 /** 退回去最多等多久（毫秒）就放开。 */
 const BACK_WAIT = 1_000;
 /**
- * 最后一下是键盘（不算单按的 Shift、Ctrl 这类）还是指针。换页以后挪过去的焦点只在键盘来的时候画框：
+ * 最近是不是在用键盘走焦点（见 drivesFocus），指针一按下就不算了。换页以后挪过去的焦点只在键盘来的时候画框：
  * 点链接、按后退钮、侧滑后退都分不出是谁发起的，不记的话只能交给浏览器猜，iPhone 上的 WebKit 会猜成要画。
  */
 let keyed = false;
-const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
 /** 浏览器的 Navigation API（有的浏览器没有）：只用到它列出这一串历史的那一点。 */
 interface NavLike {
@@ -384,7 +404,11 @@ export function initRouter(): void {
   document.addEventListener("pointerdown", prefetch, { passive: true });
   document.addEventListener("focusin", prefetch);
 
-  addEventListener("keydown", (e) => (keyed ||= !MODIFIERS.has(e.key)), { capture: true, passive: true });
+  addEventListener(
+    "keydown",
+    (e) => (keyed ||= drivesFocus({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey })),
+    { capture: true, passive: true },
+  );
   addEventListener("pointerdown", () => (keyed = false), { capture: true, passive: true });
 
   addEventListener("popstate", (e) => {
