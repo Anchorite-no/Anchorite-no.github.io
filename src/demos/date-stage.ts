@@ -13,12 +13,12 @@
 //
 // 量：每一程记下各部分「动了超过 1 像素」和「剩下不到 1 像素」是第几帧（按每秒 60 帧数），掉头时顺着原方向
 // 又冲出去多远，停下以后写在舞台下面（data-measure）。
-// 轨迹（默认开着）：像课本上的频闪照片。一条细线是各部分正中走过的路，线上每隔 1/20 秒（舞台里的时间，慢放时也一样）
-// 一个点，点越稀那一段越快。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
+// 轨迹（默认开着）：像课本上的频闪照片。各部分正中走过的路上，每隔 1/120 秒（舞台里的时间，慢放时也一样）一个小点，
+// 两帧之间按位置插出来；点越稀那一段越快，起步和收尾慢的地方点挤成一条实线。一条很淡的细线把点连起来。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
 //
 // 自己播。用户（2026-12-04）：「这个动画应该可以自己动，而不是我每次要点」「它默认带一些轨迹，就是那种教学一样的轨迹，
 // 以及比较慢一点的速度」。所以这个舞台和 demo.ts 里「读者动它才动」不一样：它是讲课用的，像动图一样自己放。
-// 舞台有一半进了屏幕才放：打开、停一会儿、回到列表、停一会儿，一遍遍放，默认放慢 3 倍；出了屏幕就不再起下一程。
+// 舞台有一半进了屏幕才放：打开、停一会儿、回到列表、停一会儿，一遍遍放，默认放慢 5 倍；出了屏幕就不再起下一程。
 // 读者一点舞台里的行或「文章」就接手，自动播放停下（「自动播放」弹起来），再按它接着放。系统开了「减少动态效果」时
 // 默认不自己放。data-play="turn" 的舞台（第 8 轮）自己放的是「打开，第 5 帧就返回」。
 // 其余照 demo.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
@@ -37,14 +37,14 @@ const VIEWS: View[] = ["list", "post"];
 const KINDS: Kind[] = ["year", "md", "title"];
 const NAME: Record<Kind, string> = { year: "年份", md: "月日", title: "标题" };
 
-/** 慢放时时间慢几倍（默认开着）。 */
-const SLOW = 3;
+/** 慢放时时间慢几倍（默认开着）。用户先嫌原速快，3 倍也「还是有点快」（2026-12-04），定 5 倍。 */
+const SLOW = 5;
 /** 「打开，第几帧就返回」。 */
 const QUICK = 5;
 /** 数帧按每秒多少帧数（和构建日志里量的一样）。 */
 const FPS = 60;
-/** 轨迹线上每隔几帧点一个点：1/20 秒一个。 */
-const MARK = 3;
+/** 轨迹上每秒（舞台里的时间）点多少个点。用户嫌 1/20 秒一个太稀（2026-12-04），改成 1/120 秒一个。 */
+const DOTS = 120;
 /** 自己放：进了屏幕多久开始第一程、打开以后停多久、回到列表以后停多久（毫秒，真实时间）。 */
 const PLAY = { first: 700, open: 1400, list: 1100 };
 /** 第 0 轮整页淡出再淡入一共多久（毫秒，不算慢放）：和 DateStage.astro 里那两段 CSS 过渡加起来一样。 */
@@ -99,6 +99,9 @@ interface Mover {
   /** 在终点字号下盒子多宽、多高（轨迹画盒子正中走过的路）。 */
   w: number;
   h: number;
+  /** 上一帧盒子的正中（轨迹在两帧之间插点用）。 */
+  cx: number;
+  cy: number;
   /** 这一程慢半拍。 */
   lag: boolean;
   /** 这一程的频率倍数、瞄准点时间常数的倍数（整体对齐时路短的那部分调它们）。 */
@@ -221,6 +224,8 @@ class DateStage extends Demo {
   #io: IntersectionObserver | null = null;
   #time = 0;
   #dot = 0;
+  /** 轨迹上一次记点时舞台里的时间。 */
+  #last = 0;
   #pending = -1;
   #leg: Leg | null = null;
   #tick: Tick = (dt) => this.#frame(dt);
@@ -251,6 +256,8 @@ class DateStage extends Demo {
         ts: 0,
         w: 0,
         h: 0,
+        cx: 0,
+        cy: 0,
         lag: false,
         pace: 1,
         aimK: 1,
@@ -564,7 +571,8 @@ class DateStage extends Demo {
     }
     this.#leg = { to, t0: this.#time, parts, turn: resting.size < parts.length };
     if (fresh) this.#wipe();
-    this.#dot = this.#time;
+    this.#dot = this.#last = this.#time;
+    for (const m of parts) [m.cx, m.cy] = this.#center(m);
     // 上一程量到的那句不清掉（清掉的话下面的正文会往上缩），先淡下去，这一程量完再换。
     this.#say?.toggleAttribute("data-stale", !!this.#say.textContent);
     this.#idle();
@@ -790,29 +798,42 @@ class DateStage extends Demo {
     this.#draw();
   }
 
-  /** 轨迹：每过 1/60 秒（舞台里的时间，慢放时也一样）记下每个正在飞的东西盒子的正中，记了新的就重画。 */
+  /** 盒子此刻的正中（相对舞台）。盒子跟着字号缩放：此刻的宽高按字号比例从终点的宽高换算。 */
+  #center(m: Mover): [number, number] {
+    const k = m.ts > 0 ? m.s.x / m.ts : 1;
+    return [m.x.x + (m.w * k) / 2, m.y.x + (m.h * k) / 2];
+  }
+
+  /**
+   * 轨迹：每过 1/120 秒（舞台里的时间，慢放时也一样）记下每个正在飞的东西盒子的正中，记了新的就重画。
+   * 一帧往往跨过不止一个记点的时刻（原速时一帧 1/60 秒），夹在上一帧和这一帧之间的按时间比例插出位置，点之间的时间间隔一样。
+   */
   #sample(): void {
-    if (!this.#trace) {
-      this.#dot = this.#time;
-      return;
-    }
+    const now = this.#time;
+    const from = this.#last;
+    const here = new Map<Mover, [number, number]>();
+    for (const m of this.#movers) if (m.flying && m.color) here.set(m, this.#center(m));
     let added = false;
-    while (this.#dot <= this.#time) {
-      for (const m of this.#movers) {
-        if (!m.flying || !m.color) continue;
-        // 盒子跟着字号缩放：此刻的宽高按字号比例从终点的宽高换算。
-        const k = m.ts > 0 ? m.s.x / m.ts : 1;
-        let p = this.#paths.get(m);
-        if (!p) this.#paths.set(m, (p = { color: m.color, pts: [] }));
-        p.pts.push([m.x.x + (m.w * k) / 2, m.y.x + (m.h * k) / 2]);
-        added = true;
+    if (this.#trace) {
+      while (this.#dot <= now) {
+        const f = now > from ? (this.#dot - from) / (now - from) : 1;
+        for (const [m, [x, y]] of here) {
+          let p = this.#paths.get(m);
+          if (!p) this.#paths.set(m, (p = { color: m.color, pts: [] }));
+          p.pts.push([m.cx + (x - m.cx) * f, m.cy + (y - m.cy) * f]);
+          added = true;
+        }
+        this.#dot += 1 / DOTS;
       }
-      this.#dot += 1 / FPS;
+    } else {
+      this.#dot = now;
     }
+    for (const [m, [x, y]] of here) [m.cx, m.cy] = [x, y];
+    this.#last = now;
     if (added) this.#draw();
   }
 
-  /** 画轨迹：一条淡的细线是走过的路，线上每 1/20 秒一个实心点（频闪照片那样，点越稀越快）。 */
+  /** 画轨迹：每 1/120 秒一个小实心点（频闪照片那样，点越稀越快），一条很淡的细线把点连起来。 */
   #draw(): void {
     const c = this.#canvas;
     const ctx = c.getContext("2d");
@@ -820,18 +841,17 @@ class DateStage extends Demo {
     ctx.clearRect(0, 0, c.width, c.height);
     for (const { color, pts } of this.#paths.values()) {
       ctx.strokeStyle = ctx.fillStyle = color;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
-      ctx.globalAlpha = 0.95;
-      pts.forEach(([x, y], i) => {
-        if (i % MARK) return;
+      ctx.globalAlpha = 0.9;
+      for (const [x, y] of pts) {
         ctx.beginPath();
-        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
         ctx.fill();
-      });
+      }
     }
     ctx.globalAlpha = 1;
   }
