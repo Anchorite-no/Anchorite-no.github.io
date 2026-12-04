@@ -294,8 +294,9 @@ a {
   outline-offset: 2px;
 }
 
-/* 程序挪过去的焦点（换页以后落在标题上）不画框。 */
-[tabindex="-1"]:focus:not(:focus-visible) {
+/* 换页以后焦点落在标题上（tabindex="-1"），只是给读屏一个落脚处，标题本身不能操作：不画框。
+   不能只排除 :not(:focus-visible)：iPhone 上的 WebKit 把代码挪过去的焦点也算 :focus-visible，点开文章，标题就套上一圈黑框。 */
+[tabindex="-1"]:focus {
   outline: none;
 }
 

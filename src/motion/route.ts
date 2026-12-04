@@ -235,6 +235,12 @@ let address = "";
 let backing = 0;
 /** 退回去最多等多久（毫秒）就放开。 */
 const BACK_WAIT = 1_000;
+/**
+ * 最后一下是键盘（不算单按的 Shift、Ctrl 这类）还是指针。换页以后挪过去的焦点只在键盘来的时候画框：
+ * 点链接、按后退钮、侧滑后退都分不出是谁发起的，不记的话只能交给浏览器猜，iPhone 上的 WebKit 会猜成要画。
+ */
+let keyed = false;
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
 /** 浏览器的 Navigation API（有的浏览器没有）：只用到它列出这一串历史的那一点。 */
 interface NavLike {
@@ -378,6 +384,9 @@ export function initRouter(): void {
   document.addEventListener("pointerdown", prefetch, { passive: true });
   document.addEventListener("focusin", prefetch);
 
+  addEventListener("keydown", (e) => (keyed ||= !MODIFIERS.has(e.key)), { capture: true, passive: true });
+  addEventListener("pointerdown", () => (keyed = false), { capture: true, passive: true });
+
   addEventListener("popstate", (e) => {
     clearTimeout(backing);
     backing = 0;
@@ -465,12 +474,15 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
   });
 
   // 焦点：回到列表时落在刚才那一行的链接上；进了文章落在标题上（读屏会念出来）。不滚动。
+  // 框画不画由这一程是不是键盘来的定（见 keyed）；标题那边 CSS 里一律不画（global.css）。
+  // focusVisible 还没进 TypeScript 自带的类型；Chrome 144、Safari 18.4、Firefox 104 起认它。
   const incoming = document.querySelector<HTMLElement>("main[data-swap]");
   const row = moved.map((m) => m.closest("a")).find((a) => a && incoming?.contains(a));
   const focus = row ?? incoming?.querySelector<HTMLElement>("h1") ?? incoming;
   if (focus) {
     if (!row && !focus.hasAttribute("tabindex")) focus.setAttribute("tabindex", "-1");
-    focus.focus({ preventScroll: true });
+    const options: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: keyed };
+    focus.focus(options);
   }
 
   dispatchEvent(new CustomEvent("route", { detail: url }));
