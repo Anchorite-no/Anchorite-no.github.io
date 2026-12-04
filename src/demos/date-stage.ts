@@ -216,7 +216,7 @@ class DateStage extends Demo {
   #rate = 1;
   #trace = false;
   /** 轨迹：这一程每个东西每一帧在哪（盒子的正中，相对舞台）。 */
-  #paths = new Map<Mover, { color: string; pts: [number, number][] }>();
+  #paths = new Map<Mover, { color: string; pts: [number, number, number][] }>();
   /** 自己放：开着没有、舞台在不在屏幕里、下一程的计时器、放的是不是「打开第 5 帧就返回」。 */
   #auto = false;
   #seen = false;
@@ -227,7 +227,13 @@ class DateStage extends Demo {
   #autoBtn: HTMLElement | null = null;
   #io: IntersectionObserver | null = null;
   #time = 0;
-  #dot = 0;
+  /**
+   * 轨迹的节拍：这一程从舞台里的哪个时刻起算、下一个记点的是第几帧。大小点按这个帧号定（每 MAJOR 帧一个大点），
+   * 不按每条轨迹自己记了几个点：中途落定又飞起来的、半路才加入的，大点都落在这一程的第 0、5、10…帧上，几条轨迹对得齐，
+   * 也和舞台下面写的「第几帧」对得上。轨迹关着时节拍照样往前走，只是不记。
+   */
+  #t0 = 0;
+  #n = 0;
   /** 轨迹上一次记点时舞台里的时间。 */
   #last = 0;
   #pending = -1;
@@ -578,7 +584,8 @@ class DateStage extends Demo {
     // 那一截看着像多减了一下速）。正中按刚量过的盒子重算（#measure 换了宽高和终点字号）。
     if (fresh) {
       this.#wipe();
-      this.#dot = this.#last = this.#time;
+      this.#t0 = this.#last = this.#time;
+      this.#n = 0;
     }
     for (const m of parts) [m.cx, m.cy] = this.#center(m);
     // 上一程量到的那句不清掉（清掉的话下面的正文会往上缩），先淡下去，这一程量完再换。
@@ -826,19 +833,16 @@ class DateStage extends Demo {
     const here = new Map<Mover, [number, number]>();
     for (const m of this.#movers) if (m.flying && m.color) here.set(m, this.#center(m));
     let added = false;
-    if (this.#trace) {
-      while (this.#dot <= now) {
-        const f = now > from ? (this.#dot - from) / (now - from) : 1;
-        for (const [m, [x, y]] of here) {
-          let p = this.#paths.get(m);
-          if (!p) this.#paths.set(m, (p = { color: m.color, pts: [] }));
-          p.pts.push([m.cx + (x - m.cx) * f, m.cy + (y - m.cy) * f]);
-          added = true;
-        }
-        this.#dot += 1 / DOTS;
+    // 第 n 帧的时刻现算（t0 + n / 60），不一帧帧累加，免得浮点误差越积越多。
+    for (let at = this.#t0 + this.#n / DOTS; at <= now; at = this.#t0 + ++this.#n / DOTS) {
+      if (!this.#trace) continue;
+      const f = now > from ? (at - from) / (now - from) : 1;
+      for (const [m, [x, y]] of here) {
+        let p = this.#paths.get(m);
+        if (!p) this.#paths.set(m, (p = { color: m.color, pts: [] }));
+        p.pts.push([m.cx + (x - m.cx) * f, m.cy + (y - m.cy) * f, this.#n]);
+        added = true;
       }
-    } else {
-      this.#dot = now;
     }
     for (const [m, [x, y]] of here) [m.cx, m.cy] = [x, y];
     this.#last = now;
@@ -858,13 +862,13 @@ class DateStage extends Demo {
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
-      pts.forEach(([x, y], i) => {
-        const big = i % MAJOR === 0;
+      for (const [x, y, n] of pts) {
+        const big = n % MAJOR === 0;
         ctx.globalAlpha = big ? 0.95 : 0.35;
         ctx.beginPath();
         ctx.arc(x, y, big ? 1.8 : 0.8, 0, Math.PI * 2);
         ctx.fill();
-      });
+      }
     }
     ctx.globalAlpha = 1;
   }
