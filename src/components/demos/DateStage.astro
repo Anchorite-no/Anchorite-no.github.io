@@ -4,8 +4,10 @@
 // - round：第几轮的做法（0 到 8，见 date-stage.ts 的 ROUNDS）。
 // - compare：舞台下面能切到上一轮，在同一个地方来回比（第 0 轮没有上一轮）。
 // - measure：每一程停下以后，在舞台下面写出各部分第几帧动起来、第几帧停住。
-// - trace：轨迹开关先开着（每 1/60 秒点一个点，点的疏密就是快慢）。
+// - trace：轨迹开着（默认开）。细线是走过的路，线上每 1/20 秒一个点，点的疏密就是快慢。
 // - quick：多一个「打开，第 5 帧就返回」，看半路掉头。
+// - play：自己放什么。cycle（默认）打开、停一会儿、返回、停一会儿；turn 打开第 5 帧就返回。
+// 舞台进了屏幕就自己放，默认放慢 3 倍；读者一点舞台里的行或「文章」就接手（见 date-stage.ts 开头）。
 // 没有 JS 时只是一张图：列表停在那里，下面一句图注说这一轮做的是什么。行和「文章」先是 disabled、不带 data-press，
 // 不能聚焦、按不下去，不假装能点；有 JS 时 date-stage.ts 再接上。
 interface Props {
@@ -15,8 +17,9 @@ interface Props {
   measure?: boolean;
   trace?: boolean;
   quick?: boolean;
+  play?: "cycle" | "turn";
 }
-const { round, caption, compare = round > 0, measure = false, trace = false, quick = false } = Astro.props;
+const { round, caption, compare = round > 0, measure = false, trace = true, quick = false, play = "cycle" } = Astro.props;
 
 const year = "2026 年";
 const rows = [
@@ -27,7 +30,7 @@ const rows = [
 ---
 
 <figure class="date-demo">
-  <date-stage data-round={round}>
+  <date-stage data-round={round} data-play={play}>
     <div class="stage" data-stage>
       <div class="bar">
         <span class="site">Anchorite</span>
@@ -65,6 +68,7 @@ const rows = [
       <div class="fly" data-fly></div>
     </div>
     <div class="tools">
+      <button type="button" class="toggle" data-auto data-press aria-pressed="true">自动播放</button>
       {
         compare && (
           <span class="switch" role="group" aria-label="和上一轮比">
@@ -77,7 +81,7 @@ const rows = [
           </span>
         )
       }
-      <button type="button" class="toggle" data-slow data-press aria-pressed="false">慢放 4 倍</button>
+      <button type="button" class="toggle" data-slow data-press aria-pressed="true">慢放 3 倍</button>
       {round > 0 && (
         <button type="button" class="toggle" data-trace data-press aria-pressed={String(trace)}>
           轨迹
