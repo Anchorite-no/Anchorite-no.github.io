@@ -7,7 +7,7 @@
 // - trace：轨迹开着（默认开）。走过的路上每 1/120 秒一个小点，点的疏密就是快慢。
 // - quick：多一个「打开，第 5 帧就返回」，看半路掉头。
 // - play：自己放什么。cycle（默认）打开、停一会儿、返回、停一会儿；turn 打开第 5 帧就返回。
-// 舞台进了屏幕就自己放，默认放慢 5 倍；读者一点舞台里的行或「文章」就接手（见 date-stage.ts 开头）。
+// 舞台进了屏幕就自己放，默认放慢 4 倍；读者一点舞台里的行或「文章」就接手（见 date-stage.ts 开头）。
 // 没有 JS 时只是一张图：列表停在那里，下面一句图注说这一轮做的是什么。行和「文章」先是 disabled、不带 data-press，
 // 不能聚焦、按不下去，不假装能点；有 JS 时 date-stage.ts 再接上。
 interface Props {
@@ -81,7 +81,7 @@ const rows = [
           </span>
         )
       }
-      <button type="button" class="toggle" data-slow data-press aria-pressed="true">慢放 5 倍</button>
+      <button type="button" class="toggle" data-slow data-press aria-pressed="true">慢放 4 倍</button>
       {round > 0 && (
         <button type="button" class="toggle" data-trace data-press aria-pressed={String(trace)}>
           轨迹
