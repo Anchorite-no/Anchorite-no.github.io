@@ -21,6 +21,7 @@ import { rehypeFigure } from "./src/markdown/figure.ts";
 import { rehypeInlineMath } from "./src/markdown/inline-math.ts";
 import { remarkMark } from "./src/markdown/mark.ts";
 import { remarkMermaid } from "./src/markdown/mermaid.ts";
+import { remarkStage } from "./src/markdown/stage.ts";
 
 export default defineConfig({
   site: "https://anchorite-no.github.io",
@@ -40,6 +41,8 @@ export default defineConfig({
         remarkCallout,
         // ```mermaid 在构建时画成 SVG。要在代码高亮之前（高亮是 rehype 那一步），不然它已经被当成代码上了色。
         remarkMermaid,
+        // ```stage 换成日期舞台（文章是普通 .md，好在 Typora 里编辑）。也要在代码高亮之前。
+        remarkStage,
       ],
       // 行内公式自己排，分数用中号（nccmath 的 \mfrac：按独立公式的样式排、八成大）；独立公式和标题里的交给 rehype-katex。
       rehypePlugins: [rehypeInlineMath, rehypeKatex, rehypeFigure],

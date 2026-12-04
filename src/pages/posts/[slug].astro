@@ -8,6 +8,8 @@ import { nextIn } from "../../lib/groups.ts";
 import { dateMorph, getCatalog, postUrl, titleMorph, yearMorphOf, type Group, type Post } from "../../lib/posts.ts";
 import { titleSegments } from "../../lib/segments.ts";
 import "../../styles/prose.css";
+// 文章里 ```stage 代码块换成的日期舞台（src/markdown/stage.ts）：样子和动起来的脚本。
+import "../../styles/date-stage.css";
 
 export async function getStaticPaths() {
   const { posts, groupOf } = await getCatalog();
@@ -139,4 +141,5 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
 
 <script>
   import "../../site/rail.ts";
+  import "../../demos/date-stage.ts";
 </script>

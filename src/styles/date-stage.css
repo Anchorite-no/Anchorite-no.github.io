@@ -1,0 +1,339 @@
+/*
+ * 日期舞台（src/demos/date-stage.ts）的样子。文章里写 ```stage 代码块，构建时换成 <figure class="date-demo">
+ * （src/markdown/stage.ts），所以这里是全站样式，全都限定在 .date-demo 里面；比正文的 .prose p 之类的规则具体，
+ * 不会被正文的段落、图注样式盖掉。
+ */
+
+.date-demo {
+  margin: 1.8em 0;
+}
+
+.date-demo date-stage {
+  display: block;
+  /* 舞台里的字号按舞台的宽来定（cqi），窄屏上大标题也排在一行里。 */
+  container-type: inline-size;
+}
+
+.date-demo .stage {
+  position: relative;
+  height: 248px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--font-text);
+  line-height: 1.5;
+}
+
+.date-demo .bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 18px 0 22px;
+  font-size: 14px;
+}
+
+.date-demo .site {
+  font-weight: 600;
+}
+
+/* 顶栏的「文章」：回列表。在列表上时它就是这一页（下面一道线），按了不走。 */
+.date-demo .nav {
+  position: relative;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+}
+
+.date-demo .nav[aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.date-demo date-stage[data-live] .nav {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .date-demo date-stage[data-live] .nav:hover {
+    background: var(--hover);
+  }
+}
+
+.date-demo .page {
+  position: absolute;
+  z-index: 1;
+  inset: 44px 0 0;
+  padding: 8px 22px 0;
+}
+
+/* 列表页开头一句话，和首页一样：分组标题「2026 年」在它下面，离文章页日期的位置有一段路。 */
+.date-demo .list {
+  padding-top: 22px;
+}
+
+.date-demo .intro {
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.date-demo .group {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.date-demo .rows {
+  display: flex;
+  flex-direction: column;
+  margin: 2px -10px 0;
+}
+
+/* 一行：标题在左，日期在右，整行能点（和首页那一行一样）。 */
+.date-demo .row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+.date-demo .row .part.title {
+  font-size: clamp(12px, calc((100cqi - 130px) / 14), 15px);
+}
+
+.date-demo .row .part.date {
+  font-size: 13px;
+}
+
+.date-demo date-stage[data-live] .row {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .date-demo date-stage[data-live] .row:hover {
+    background: var(--hover);
+  }
+}
+
+.date-demo .row[data-pressed] {
+  background: var(--hover-strong);
+}
+
+/* 文章页：日期、大标题、几行正文。第 3 轮起日期在大标题上面（data-above），之前在下面。 */
+.date-demo .post {
+  display: flex;
+  flex-direction: column;
+}
+
+.date-demo .meta {
+  order: 1;
+  display: flex;
+  gap: 0.3em;
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.date-demo date-stage[data-above] .meta {
+  order: 0;
+  margin: 0 0 4px;
+}
+
+.date-demo .ptitle {
+  order: 0;
+  margin: 2px 0 0;
+}
+
+.date-demo date-stage[data-above] .ptitle {
+  order: 1;
+  margin: 0 0 14px;
+}
+
+.date-demo .ptitle .part.title {
+  font-size: clamp(17px, calc((100cqi - 44px) / 15), 26px);
+}
+
+.date-demo .body {
+  order: 2;
+  display: grid;
+  gap: 9px;
+}
+
+.date-demo .body i {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--well);
+}
+
+.date-demo .body i:nth-child(2) {
+  width: 92%;
+}
+
+.date-demo .body i:nth-child(3) {
+  width: 58%;
+}
+
+/* 一样东西的位置：里面放着它（标题、月日或年份）。它飞走时这个位置锁成原来的大小，旁边的东西不跟着挪。 */
+.date-demo .home {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.date-demo .part {
+  display: inline-block;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.date-demo .part.title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.date-demo .part.date {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 飞的时候：在舞台最上面一层，位置和字号由弹簧逐帧给（translate、font-size）。 */
+.date-demo .fly {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.date-demo .fly > .part {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* 轨迹画在两页底下：点不压在字上，落定的字盖住最后几个点。 */
+.date-demo .trace {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 没有 JS：只看得见列表那一页，按钮不假装能点。 */
+.date-demo date-stage:not([data-live]) .post,
+.date-demo date-stage:not([data-live]) .tools,
+.date-demo date-stage:not([data-live]) .say {
+  display: none;
+}
+
+/* 有 JS：两页叠在一起，透明度在动的时候由弹簧逐帧写在 style 上，停下以后交给这两条。 */
+.date-demo date-stage[data-live] .page {
+  opacity: 0;
+}
+
+.date-demo date-stage[data-live] .page[data-on] {
+  opacity: 1;
+}
+
+/*
+ * 第 0 轮：整页淡出，再淡入，固定时长（那一轮本来的做法）。--k 是慢放的倍数。
+ * 离开的一页先淡掉，要去的那一页等它淡完再慢慢出来。
+ */
+.date-demo date-stage[data-live][data-fade] .page {
+  transition: opacity calc(220ms * var(--k, 1)) ease;
+}
+
+.date-demo date-stage[data-live][data-fade] .page[data-on] {
+  transition: opacity calc(420ms * var(--k, 1)) ease calc(220ms * var(--k, 1));
+}
+
+.date-demo .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.date-demo .tools button {
+  position: relative;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .date-demo .tools button:hover {
+    color: var(--ink);
+  }
+}
+
+.date-demo .tools button[aria-pressed="true"] {
+  background: var(--object);
+  box-shadow: var(--shadow-rest);
+  color: var(--ink);
+}
+
+.date-demo .tools button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+/* 上一轮 / 这一轮：一个底，两个钮，按下去的那个浮在上面。 */
+.date-demo .switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--well);
+}
+
+.date-demo .switch button {
+  padding: 3px 11px;
+}
+
+/*
+ * 量到的数：两行的位置一直留着，正文不跟着跳。新的一程开始时旧的那句不清掉，只淡下去（data-stale），
+ * 新的量完直接换上；行数不同时高度才变。
+ */
+.date-demo .say {
+  min-height: 3.2em;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.date-demo .say[data-stale] {
+  opacity: 0.4;
+}
+
+.date-demo figcaption {
+  margin-top: 0.7em;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
