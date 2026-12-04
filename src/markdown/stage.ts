@@ -57,19 +57,20 @@ const NO = new Set(["false", "no", "off", "否", "关"]);
 
 /** 读代码块里的设定。成功给设定，失败给那句话。 */
 export function parseStage(source: string): { options: StageOptions } | { error: string } {
-  const raw: Record<string, string> = {};
+  const known = ["round", "caption", "measure", "quick", "play", "trace", "compare"];
+  // 没有原型的对象：「constructor」「toString」这类名字不会被当成已经写过。
+  const raw: Record<string, string> = Object.create(null);
   for (const line of source.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const m = /^\s*([A-Za-z]+)\s*[:：]\s*(.*?)\s*$/.exec(line);
     if (!m) return { error: `这个舞台没放出来：「${line.trim()}」这一行看不懂，每一行要写成「名字: 值」。` };
     const key = m[1].toLowerCase();
+    // 先认名字，再查重：不认识的名字写了两次，一次就说中「不认识」。
+    if (!known.includes(key)) return { error: `这个舞台没放出来：不认识「${key}」，能写的是 ${known.join("、")}。` };
     // 同一个名字写了两次：后一行会悄悄盖掉前一行，说出来。
     if (key in raw) return { error: `这个舞台没放出来：${key} 写了两次，留一行就行。` };
     raw[key] = m[2];
   }
-  const known = ["round", "caption", "measure", "quick", "play", "trace", "compare"];
-  const unknown = Object.keys(raw).find((k) => !known.includes(k));
-  if (unknown) return { error: `这个舞台没放出来：不认识「${unknown}」，能写的是 ${known.join("、")}。` };
 
   // 空着（「round:」后面没填）也算没写：Number("") 是 0，不拦的话会悄悄放成第 0 轮。只认纯数字。
   if (!raw.round) return { error: "这个舞台没放出来：要写 round，第几轮（0 到 8）。" };
