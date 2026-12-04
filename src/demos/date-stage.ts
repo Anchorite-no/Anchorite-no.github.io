@@ -303,7 +303,7 @@ class DateStage extends Demo {
         // click 和 pointerup 在同一个任务里：等它先跑（点到了就已经接手），没点到再接着放。
         setTimeout(() => {
           this.#hold = false;
-          if (this.#auto && !this.#busy()) this.#later(PLAY.list);
+          if (this.#auto && !this.#busy()) this.#later(this.#view === "post" ? PLAY.open : PLAY.list);
         });
       };
       const up = (): void => free();
