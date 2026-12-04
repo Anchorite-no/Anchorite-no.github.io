@@ -13,8 +13,11 @@
 //
 // 量：每一程记下各部分「动了超过 1 像素」和「剩下不到 1 像素」是第几帧（按每秒 60 帧数），掉头时顺着原方向
 // 又冲出去多远，停下以后写在舞台下面（data-measure）。
-// 轨迹（默认开着）：像课本上的频闪照片。各部分正中走过的路上，每隔 1/120 秒（舞台里的时间，慢放时也一样）一个小点，
-// 两帧之间按位置插出来；点越稀那一段越快，起步和收尾慢的地方点挤成一条实线。一条很淡的细线把点连起来。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
+// 轨迹（默认开着）：像课本上的频闪照片。各部分正中走过的路上，每一帧（1/60 秒，舞台里的时间，慢放时也一样）一个淡的小点，
+// 每 5 帧一个实的大点，两帧之间按位置插出来；点越稀那一段越快，起步和收尾慢的地方点挨在一起。一条很淡的细线把点连起来。
+// 为什么分大小点：试过 1/20 秒一个（用户：太稀）、1/120 秒一个（用户：「两个点要有一点区别，不然年份这个直接变成一条线」）。
+// 年份只走 58 像素，每帧一个点时中段点距才 2～3.6 像素、收尾挤成一截线；每 5 帧一个大点，年份的大点隔 7～17 像素，
+// 分得开；月日最快时每帧五十多像素，小点把路补上。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
 //
 // 自己播。用户（2026-12-04）：「这个动画应该可以自己动，而不是我每次要点」「它默认带一些轨迹，就是那种教学一样的轨迹，
 // 以及比较慢一点的速度」。所以这个舞台和 demo.ts 里「读者动它才动」不一样：它是讲课用的，像动图一样自己放。
@@ -43,8 +46,9 @@ const SLOW = 4;
 const QUICK = 5;
 /** 数帧按每秒多少帧数（和构建日志里量的一样）。 */
 const FPS = 60;
-/** 轨迹上每秒（舞台里的时间）点多少个点。用户嫌 1/20 秒一个太稀（2026-12-04），改成 1/120 秒一个。 */
-const DOTS = 120;
+/** 轨迹上每秒（舞台里的时间）点多少个小点：每一帧一个；每 MAJOR 个里有一个大点（见文件开头为什么这样分）。 */
+const DOTS = 60;
+const MAJOR = 5;
 /** 自己放：进了屏幕多久开始第一程、打开以后停多久、回到列表以后停多久（毫秒，真实时间）。 */
 const PLAY = { first: 700, open: 1400, list: 1100 };
 /** 第 0 轮整页淡出再淡入一共多久（毫秒，不算慢放）：和 DateStage.astro 里那两段 CSS 过渡加起来一样。 */
@@ -211,7 +215,7 @@ class DateStage extends Demo {
   #canvas!: HTMLCanvasElement;
   #rate = 1;
   #trace = false;
-  /** 轨迹：这一程每个东西每 1/60 秒在哪（盒子的正中，相对舞台）。 */
+  /** 轨迹：这一程每个东西每一帧在哪（盒子的正中，相对舞台）。 */
   #paths = new Map<Mover, { color: string; pts: [number, number][] }>();
   /** 自己放：开着没有、舞台在不在屏幕里、下一程的计时器、放的是不是「打开第 5 帧就返回」。 */
   #auto = false;
@@ -570,8 +574,12 @@ class DateStage extends Demo {
       m.color = getComputedStyle(m.el).color;
     }
     this.#leg = { to, t0: this.#time, parts, turn: resting.size < parts.length };
-    if (fresh) this.#wipe();
-    this.#dot = this.#last = this.#time;
+    // 新起一程才重新计时；半路掉头时记点的时刻接着走（上一帧已经记到此刻附近，拨回来会在掉头处多记一个点，
+    // 那一截看着像多减了一下速）。正中按刚量过的盒子重算（#measure 换了宽高和终点字号）。
+    if (fresh) {
+      this.#wipe();
+      this.#dot = this.#last = this.#time;
+    }
     for (const m of parts) [m.cx, m.cy] = this.#center(m);
     // 上一程量到的那句不清掉（清掉的话下面的正文会往上缩），先淡下去，这一程量完再换。
     this.#say?.toggleAttribute("data-stale", !!this.#say.textContent);
@@ -668,7 +676,10 @@ class DateStage extends Demo {
     if (!flying.length) return;
     for (const v of VIEWS) {
       const ms = flying.filter((m) => m.at === v);
-      if (ms.length) this.#measure(ms, v);
+      if (!ms.length) continue;
+      this.#measure(ms, v);
+      // 盒子的宽高换了，正中会跳一截：从新的正中接着记，不在旧的和新的之间插出一串像真走过的点。
+      for (const m of ms) [m.cx, m.cy] = this.#center(m);
     }
   }
 
@@ -805,8 +816,9 @@ class DateStage extends Demo {
   }
 
   /**
-   * 轨迹：每过 1/120 秒（舞台里的时间，慢放时也一样）记下每个正在飞的东西盒子的正中，记了新的就重画。
-   * 一帧往往跨过不止一个记点的时刻（原速时一帧 1/60 秒），夹在上一帧和这一帧之间的按时间比例插出位置，点之间的时间间隔一样。
+   * 轨迹：每过 1/60 秒（舞台里的时间，慢放时也一样）记下每个正在飞的东西盒子的正中，记了新的就重画。
+   * 记点的时刻和屏幕刷新的时刻对不上（慢放时一帧不到 1/60 秒，卡顿时一帧跨过几个），夹在上一帧和这一帧之间的按时间比例
+   * 插出位置，点之间的时间间隔一样。
    */
   #sample(): void {
     const now = this.#time;
@@ -833,7 +845,7 @@ class DateStage extends Demo {
     if (added) this.#draw();
   }
 
-  /** 画轨迹：每 1/120 秒一个小实心点（频闪照片那样，点越稀越快），一条很淡的细线把点连起来。 */
+  /** 画轨迹：每一帧一个淡的小点、每 5 帧一个实的大点（频闪照片那样，点越稀越快），一条很淡的细线把点连起来。 */
   #draw(): void {
     const c = this.#canvas;
     const ctx = c.getContext("2d");
@@ -841,17 +853,18 @@ class DateStage extends Demo {
     ctx.clearRect(0, 0, c.width, c.height);
     for (const { color, pts } of this.#paths.values()) {
       ctx.strokeStyle = ctx.fillStyle = color;
-      ctx.globalAlpha = 0.25;
+      ctx.globalAlpha = 0.15;
       ctx.lineWidth = 1;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
-      ctx.globalAlpha = 0.9;
-      for (const [x, y] of pts) {
+      pts.forEach(([x, y], i) => {
+        const big = i % MAJOR === 0;
+        ctx.globalAlpha = big ? 0.95 : 0.35;
         ctx.beginPath();
-        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.arc(x, y, big ? 1.8 : 0.8, 0, Math.PI * 2);
         ctx.fill();
-      }
+      });
     }
     ctx.globalAlpha = 1;
   }
