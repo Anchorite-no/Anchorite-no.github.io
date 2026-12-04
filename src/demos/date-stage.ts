@@ -215,6 +215,8 @@ class DateStage extends Demo {
   #seen = false;
   #timer = 0;
   #turn = false;
+  /** 读者正按着舞台里的行或「文章」（还没松手）：这时不起下一程。 */
+  #hold = false;
   #autoBtn: HTMLElement | null = null;
   #io: IntersectionObserver | null = null;
   #time = 0;
@@ -288,6 +290,29 @@ class DateStage extends Demo {
       this.#takeOver();
       this.#go("list", this.#row, e.detail === 0);
     });
+    // 读者正要操作：按下去还没松手时先不起下一程（松手的那次 click 才算接手；手指拿去滚页面、在外面松手就接着放）；
+    // 用键盘把焦点移到行或「文章」上就算接手，自动播放不在读者正操作的东西底下换页、挪焦点。
+    const target = (e: Event): boolean => !!(e.target as Element | null)?.closest?.("[data-row], [data-back]");
+    this.listen(this.#stage, "pointerdown", (e) => {
+      if (!this.#auto || !target(e)) return;
+      this.#hold = true;
+      clearTimeout(this.#timer);
+      const free = (): void => {
+        removeEventListener("pointerup", up);
+        removeEventListener("pointercancel", free);
+        // click 和 pointerup 在同一个任务里：等它先跑（点到了就已经接手），没点到再接着放。
+        setTimeout(() => {
+          this.#hold = false;
+          if (this.#auto && !this.#busy()) this.#later(PLAY.list);
+        });
+      };
+      const up = (): void => free();
+      addEventListener("pointerup", up);
+      addEventListener("pointercancel", free);
+    });
+    this.listen(this.#stage, "focusin", (e) => {
+      if (target(e) && (e.target as Element).matches(":focus-visible")) this.#takeOver();
+    });
     for (const b of this.querySelectorAll<HTMLElement>("[data-r]")) {
       this.listen(b, "click", () => this.#pick(Number(b.dataset.r)));
     }
@@ -336,13 +361,17 @@ class DateStage extends Demo {
       this.#setAuto(auto.getAttribute("aria-pressed") === "true" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
       this.listen(auto, "click", () => this.#setAuto(!this.#auto));
     }
+    // 「进了屏幕」按露出来至少一半算：isIntersecting 只管有没有重叠，露一条边也算，所以看比例。只在进出变了的时候动计时器，
+    // 来回轻轻滚动时不打乱节奏。
     this.#io = new IntersectionObserver(
       ([e]) => {
-        this.#seen = e.isIntersecting;
-        if (this.#seen && !this.#busy()) this.#later(PLAY.first);
-        else if (!this.#seen) clearTimeout(this.#timer);
+        const seen = e.isIntersecting && e.intersectionRatio >= 0.5;
+        if (seen === this.#seen) return;
+        this.#seen = seen;
+        if (seen && !this.#busy()) this.#later(PLAY.first);
+        else if (!seen) clearTimeout(this.#timer);
       },
-      { threshold: 0.5 },
+      { threshold: [0, 0.5] },
     );
     this.#io.observe(this.#stage);
   }
@@ -359,25 +388,29 @@ class DateStage extends Demo {
   #setAuto(on: boolean): void {
     this.#auto = on;
     this.#autoBtn?.setAttribute("aria-pressed", String(on));
+    // 自己放的时候量到的数每两三秒换一次，读屏不跟着念；读者接手以后，他点一下、量出一个数，才念。
+    this.#say?.setAttribute("aria-live", on ? "off" : "polite");
     if (on && !this.#busy() && this.#pending < 0) this.#later(300);
     else if (!on) clearTimeout(this.#timer);
   }
 
-  /** 读者自己点了：自动播放停下，从此刻起归读者。 */
+  /** 读者自己点了：自动播放停下，从此刻起归读者。自己放时排好的「第 5 帧就返回」也作废，不替读者把文章页关掉。 */
   #takeOver(): void {
-    if (this.#auto) this.#setAuto(false);
+    if (!this.#auto) return;
+    this.#setAuto(false);
+    this.#pending = -1;
   }
 
   /** 过 `ms` 毫秒放下一程（只在开着、舞台在屏幕里时）。 */
   #later(ms: number): void {
     clearTimeout(this.#timer);
-    if (!this.#auto || !this.#seen) return;
+    if (!this.#auto || !this.#seen || this.#hold) return;
     this.#timer = window.setTimeout(() => this.#next(), ms);
   }
 
   /** 自己放的下一程：在列表上就打开第一行（turn：第 5 帧就返回），在文章页上就回列表。 */
   #next(): void {
-    if (!this.#auto || !this.#seen || this.#busy() || this.#pending >= 0) return;
+    if (!this.#auto || !this.#seen || this.#hold || this.#busy() || this.#pending >= 0) return;
     const to: View = this.#view === "list" ? "post" : "list";
     const R = this.#R();
     this.#go(to, to === "post" ? 0 : this.#row, false);
@@ -478,7 +511,8 @@ class DateStage extends Demo {
     }
     if (to === "list") this.#back.setAttribute("aria-current", "page");
     else this.#back.removeAttribute("aria-current");
-    if (focused || keyboard) (to === "post" ? this.#back : r.button).focus({ preventScroll: true });
+    // 焦点跟着读者走；自己放的时候不挪（读者没在操作它）。
+    if (!this.#auto && (focused || keyboard)) (to === "post" ? this.#back : r.button).focus({ preventScroll: true });
 
     if (R.fade) {
       // 第 0 轮：整页的透明度交给 CSS 过渡（固定时长），什么都不飞。
