@@ -985,14 +985,14 @@ html:not([data-press-ready]) .prose summary:active {
     --step: calc(var(--gap) + (var(--row) - var(--gap)) * var(--q, 0));
     --pad: calc(4px + 4px * var(--q, 0));
     z-index: 1;
+    right: 100%;
+    width: 20px;
+    pointer-events: none;
   }
 
   /* 没有 JS、键盘走进来：没人开关，就直接按展开的样子排，焦点落在哪一节看得见。 */
   .rail:not([data-foldable]):has(:focus-visible) {
     --q: 1;
-    right: 100%;
-    width: 20px;
-    pointer-events: none;
   }
 
   .rail-inner {

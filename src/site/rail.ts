@@ -243,7 +243,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   let bar = 0;
   let anchor = 0;
   // 放不下、目录里面要滚的时候，展开、收起的一路上目录滚到哪由这里管（managed）：读到的那一节待在中间（centered），
-  // 再加上开始这一程时差的那一点（bias），差的随开到几成缩到 0，起点不跳，开和收走同一条路。手一碰目录就归手。
+  // 再加上接管那一刻差的那一点（bias）。差的只随开到几成变：从接管时的 q0 往两头都缩到 0（开足、收起时都正好居中），
+  // 半路掉头还在同一条路上，速度不突变；只有从静止起步、或者手碰过目录以后才重新记差多少。手一碰目录就归手。
   let managed = false;
   let bias = 0;
   let q0 = 0;
@@ -266,7 +267,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     const shift = Math.max(Math.min(-anchor * (step - gap) - (pad - 4), hi), lo);
     rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
     if (managed && list.scrollHeight > list.clientHeight + 1) {
-      const k = unfold ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q0 > 0 ? q / q0 : 0;
+      const k = q >= q0 ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q / q0;
       list.scrollTop = centered(step, pad) + bias * k;
     }
   };
@@ -298,11 +299,13 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       anchor = at;
     }
     unfold = to;
-    // 这一程从此刻接着管目录滚到哪：记下此刻和「该在的地方」差多少。
-    const step = ticks[0].getBoundingClientRect().height;
-    bias = list.scrollTop - centered(step, 4 + 4 * fold.x);
-    q0 = fold.x;
-    managed = narrow.matches;
+    // 从静止起步、或者手刚碰过目录：从此刻接着管目录滚到哪，记下此刻和「该在的地方」差多少。正在管着的（半路掉头）不重记。
+    if (!managed && narrow.matches) {
+      const step = ticks[0].getBoundingClientRect().height;
+      bias = list.scrollTop - centered(step, 4 + 4 * fold.x);
+      q0 = fold.x;
+      managed = true;
+    }
     // 瞄准点从此刻出发：掉头时只带着速度，不留「还想往原处去」的那股劲。
     fold.release(fold.v);
     rail.toggleAttribute("data-open", open);
@@ -313,8 +316,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     run(folding);
   };
   toggle.addEventListener("click", (e) => setOpen(!unfold, e.detail === 0), on);
-  // 手碰到目录（滚轮、手指、键盘）：目录滚到哪归手，不再一帧一帧拽回去。
-  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) list.addEventListener(type, () => (managed = false), on);
+  // 手碰到目录（滚轮、手指、键盘、焦点走进来让浏览器把那一行滚进来）：目录滚到哪归手，不再一帧一帧拽回去。
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown", "focusin"]) list.addEventListener(type, () => (managed = false), on);
   // 收回去：手放到别处（不是目录、不是开关）、滚轮、Esc。
   const shut = (e: Event) => {
     if (!unfold) return;
