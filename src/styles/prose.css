@@ -856,6 +856,11 @@ html:not([data-press-ready]) .prose summary:active {
   list-style: none;
 }
 
+/* 窄屏那一串点上的开关：宽屏上一横一横本身就能点、悬停长字，用不着它。 */
+.rail-toggle {
+  display: none;
+}
+
 /* 横和读到哪了的那一横都按这一块的顶算位置（第 i 行的正中是 (i + 0.5) 行高）。 */
 .rail-marks {
   position: relative;
@@ -963,14 +968,22 @@ html:not([data-press-ready]) .prose summary:active {
 /*
  * 窄屏：贴在屏幕左边那条 20 像素的边里（正文的左边），吸在屏幕四分之一高处，平常淡着，滚动时、手指按在上面时、
  * 键盘走进来时出来，停下一会儿淡掉；淡掉的半路还点得到（data-lit），淡完了才点不到，看得见就点得到。
- * 只点不拖（左边缘是系统返回手势的地方），不长字、不鼓（手指没有悬停）。
  * 什么时候算窄：栏左边放不下轴（离正文 24 + 那一列 48 = 72）就算。栏 800 + 两边各 72 + 滚动条约 17 = 961，
  * 960 及以下用窄屏的样子（不然轴被裁到屏幕外，看不见也点不到）。媒体查询里用不了 --column，栏宽改了这里跟着改。
+ *
+ * 手指比一横粗得多，横上又没有字，点哪一横都是瞎点。所以窄屏上一节是一个小点（排紧，看得出这篇有几节、读到哪了），
+ * 整串是一个开关（44 宽，src/site/rail.ts）：点一下，每个点往下挪到自己那一行、旁边长出节名，底板从这串点那儿铺开；
+ * 每行 32～44 高、带字，点哪行跳哪行，同时收回成一串点。点、行、字都是同一组链接，开到几成是一根弹簧（--q），
+ * 行高、底板、字的深浅都按它算。只点不拖（左边缘是系统返回手势的地方），手指没有悬停，不鼓。
+ * --gap：收着时点和点的间距；--row：开着时一行多高（屏幕放得下就 44，节多了压一压，最矮 32）；--panel：开着时多宽。
  */
 @media (max-width: 960px) {
   .rail {
-    --tick: 12px;
-    --tick-small: 7px;
+    --gap: 9px;
+    --row: clamp(32px, calc((100vh - var(--head) - 48px) / var(--n, 1)), 44px);
+    --panel: min(280px, calc(100vw - 40px));
+    --step: calc(var(--gap) + (var(--row) - var(--gap)) * var(--q, 0));
+    z-index: 1;
     right: 100%;
     width: 20px;
     pointer-events: none;
@@ -982,26 +995,131 @@ html:not([data-press-ready]) .prose summary:active {
     transition: opacity var(--ms-calm) var(--ease-calm);
   }
 
-  .rail[data-awake] .rail-inner,
+  .rail:is([data-awake], [data-open]) .rail-inner,
   .rail:has(:focus-visible) .rail-inner {
     opacity: 1;
   }
 
-  .rail:is([data-awake], [data-lit], :has(:focus-visible)) .rail-inner {
+  .rail:is([data-awake], [data-lit], [data-open], :has(:focus-visible)) .rail-inner {
     pointer-events: auto;
   }
 
+  /* 开关盖住整串点，比点宽一圈（44），至少 44 高。开着时让给下面的行。 */
+  .rail-toggle {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    top: calc(var(--n, 1) * var(--gap) / 2);
+    left: 0;
+    width: 44px;
+    height: max(44px, calc(var(--n, 1) * var(--gap) + 16px));
+    padding: 0;
+    border: 0;
+    background: none;
+    translate: 0 -50%;
+    cursor: pointer;
+  }
+
+  .rail[data-open] .rail-toggle {
+    pointer-events: none;
+  }
+
+  /* 读到的那一节留在原来那个点旁边（--shift，rail.ts 算，出了屏幕就整体挪回来）。 */
+  .rail-marks {
+    translate: 0 var(--shift, 0px);
+  }
+
+  /* 底板：从这一串点那么大铺开成目录那么大，跟着开到几成走。 */
+  .rail-marks::before {
+    content: "";
+    position: absolute;
+    top: calc(-4px - 4px * var(--q, 0));
+    bottom: calc(-4px - 4px * var(--q, 0));
+    left: 2px;
+    width: calc(16px + (var(--panel) - 16px) * var(--q, 0));
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: 0 0 0 1px var(--line);
+    opacity: clamp(0, calc(var(--q, 0) * 3), 1);
+    pointer-events: none;
+  }
+
+  .rail ol {
+    position: relative;
+  }
+
   .rail [data-rail-tick] {
-    padding-right: 3px;
+    display: block;
+    width: calc(20px + (var(--panel) - 20px) * var(--q, 0));
+    padding: 0;
+    pointer-events: none;
   }
 
-  .rail .label {
-    display: none;
+  .rail[data-open] [data-rail-tick] {
+    pointer-events: auto;
   }
 
+  .rail .tick {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    translate: -50% -50%;
+  }
+
+  .rail [data-rail-tick][data-level="3"] .tick {
+    width: 3px;
+    height: 3px;
+  }
+
+  /* 按着开关：点浓一下（只浓不缩，data-flat），和全站按下一样走出手的那条曲线，按下的同一帧就看得出。有鼠标的窄窗口，手放上去也浓一点。 */
+  .rail:has(.rail-toggle[data-pressed]) .tick {
+    background: var(--ink);
+    transition: background-color var(--ms-tap) var(--ease-tap);
+  }
+
+  @media (hover: hover) {
+    .rail-toggle:hover ~ .rail-marks .tick {
+      background: var(--ink);
+    }
+  }
+
+  /* 节名：从点的右边长出来，开到四分之一以后才渐渐看得见，跟着往右挪到位。宽屏上那层底色和细框不要。 */
+  .rail .label,
+  .rail[data-tight] .label {
+    right: auto;
+    left: 22px;
+    max-width: calc(var(--panel) - 34px);
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 0.9375rem;
+    opacity: clamp(0, calc((var(--q, 0) - 0.25) * 4 / 3), 1);
+    translate: calc(-8px * (1 - var(--q, 0))) -50%;
+    transition: none;
+  }
+
+  .rail [data-rail-tick][data-level="3"] .label {
+    left: 34px;
+    max-width: calc(var(--panel) - 46px);
+    color: var(--muted);
+  }
+
+  .rail [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+    opacity: clamp(0, calc((var(--q, 0) - 0.25) * 4 / 3), 1);
+    translate: calc(-8px * (1 - var(--q, 0))) -50%;
+  }
+
+  /* 读到哪了：墨色的点，比别的点大一圈，跟着滚动在点和点之间连续地走。 */
   .rail[data-placed] .here {
-    right: 3px;
-    width: calc(var(--tick) + 4px);
+    right: auto;
+    left: 10px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    translate: -50% -50%;
   }
 }
 

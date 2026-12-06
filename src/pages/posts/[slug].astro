@@ -118,7 +118,11 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       marks.length >= 2 && (
         <div class="rail" data-rail data-unroll="whole" style={`--n: ${marks.length}`}>
           <div class="rail-inner" data-rail-inner>
-            <nav class="rail-marks" aria-label="这一篇的小标题">
+            {/* 窄屏才有：盖在那一串点上的开关，点一下展开成带字的目录（src/site/rail.ts）。 */}
+            <button class="rail-toggle" type="button" aria-expanded="false" aria-controls="rail-list" data-rail-toggle data-press data-flat>
+              <span class="visually-hidden">这一篇的小标题</span>
+            </button>
+            <nav class="rail-marks" id="rail-list" aria-label="这一篇的小标题">
               <ol>
                 {marks.map((h) => (
                   <li>

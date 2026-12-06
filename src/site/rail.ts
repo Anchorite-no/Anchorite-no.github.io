@@ -5,7 +5,9 @@
 // 手靠近：附近几横鼓起来（照手的高度直接算，一比一；鼓不鼓是一根弹簧）。
 // 点一行（或者它的字）：亮的那一横按行走一根弹簧滑到那一行，页面跟着它滚过去，记一条历史，到了那个小标题亮一下再退；
 // 后退、前进也这样滚回去。
-// 窄屏上贴着左边、平常淡着，滚动时出来、停下一会儿淡掉。没有 JS 时它就是一列锚点链接，照样一行一行排好。
+// 窄屏上贴着左边、平常淡着，滚动时出来、停下一会儿淡掉。手指比一横粗、横上又没有字，所以窄屏上一节是一个小点，
+// 整串是一个开关：点一下展开成带字的目录（每个点挪到自己那一行，旁边长出节名），点哪行跳哪行，同时收回成一串点。
+// 没有 JS 时它就是一列锚点链接，照样一行一行排好。
 // 打开文章时这一列（‹ 和轴）整块一起浮上来（data-unroll="whole"，见 src/motion/morph.ts），和正文同时、晚出发一点。
 // 这一列最上面是回列表的 ‹（宽屏才有，点下去怎么回去见 src/motion/route.ts）：悬停时和横一样长出字，字往哪边长
 // 也按这一列量。没有轴的文章这一列只有它。
@@ -62,7 +64,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   const inner = rail.querySelector<HTMLElement>("[data-rail-inner]");
   const list = rail.querySelector<HTMLElement>(".rail-marks");
   const here = rail.querySelector<HTMLElement>("[data-rail-here]");
-  if (!prose || !inner || !list || !here) return null;
+  const toggle = rail.querySelector<HTMLButtonElement>("[data-rail-toggle]");
+  if (!prose || !inner || !list || !here || !toggle) return null;
   const ticks = [...rail.querySelectorAll<HTMLAnchorElement>("a[data-rail-tick]")];
   const heads = ticks.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
 
@@ -75,8 +78,12 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   let max = 0;
   // 离底不到一像素就算到底：滚动的位置按屏幕的物理像素取整（缩放 150% 时最多只滚得到 2157.33），量到的高度却是整数。
   const reading = () => hereAt(scrollY >= max - 1 ? max : scrollY, stops, max);
+  // 亮的那一个此刻在第几行（连续的）：窄屏展开时按它把读到的那一节留在原来那个点旁边。
+  let at = 0;
   const mark = () => {
-    if (!jump) here.style.setProperty("--at", reading().toFixed(4));
+    if (jump) return;
+    at = reading();
+    here.style.setProperty("--at", at.toFixed(4));
   };
   const place = () => {
     max = Math.max(document.documentElement.scrollHeight - innerHeight, 0);
@@ -101,9 +108,11 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   // 滚动：亮的那一横跟着走；窄屏上醒过来，停下一会儿再淡掉（淡入淡出是 CSS）。手指按在轴上也算醒着。
   // 看得见就点得到：淡掉的半路还点得到（data-lit），淡完了才点不到。
   // 淡完了没有，等淡出的过渡结束时看一眼（不逐帧去读）；键盘焦点在轴上时 CSS 让它亮着，不会淡，也就一直点得到。
+  // 展开着的时候一直看得见（CSS 按 data-open），不淡、不收点得到。
   let sleep = 0;
   const unlit = () => {
-    if (!rail.hasAttribute("data-awake") && parseFloat(getComputedStyle(inner).opacity) < 0.02) rail.removeAttribute("data-lit");
+    if (rail.hasAttribute("data-awake") || rail.hasAttribute("data-open")) return;
+    if (parseFloat(getComputedStyle(inner).opacity) < 0.02) rail.removeAttribute("data-lit");
   };
   inner.addEventListener("transitionend", unlit, on);
   // 转屏、拖窗口跨过窄屏的断点时淡出的过渡会被取消，等不到 transitionend：窗口一变就再看一眼，不留一块看不见却点得到的地方。
@@ -117,11 +126,15 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       unlit();
     }, RAIL.idle * 1000);
   };
+  // 展开着时用户自己滚了页面（手指拖、键盘、拖滚动条）：收回去。跳的时候是我们在滚，不算；跳完以后还会来一个
+  // 滚动事件，所以跳的每一帧都把「展开时页面在哪」挪到此刻。
+  let openAt = 0;
   addEventListener(
     "scroll",
     () => {
       mark();
       wake();
+      if (unfold && !jump && Math.abs(scrollY - openAt) > 2) setOpen(false, false);
     },
     on,
   );
@@ -193,7 +206,10 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     const row = done ? j.goal : j.r.x;
     window.scrollTo({ top: scrollAt(row, stops, max), behavior: "instant" });
     j.set = scrollY;
+    openAt = scrollY;
+    at = row;
     here.style.setProperty("--at", row.toFixed(4));
+    if (fold.x > 0.0005) drawFold();
     if (!done) return true;
     jump = null;
     if (j.head) light(j.head);
@@ -209,11 +225,101 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     }
     run(fly);
   };
-  // 在横上按（改去别的行）不算接管；按 ‹、别处都算。
+  // 在横上按（改去别的行）不算接管；按开关、别处都算。
   const takeover = (e: Event) => {
     if (!(e.target instanceof Node && list.contains(e.target))) letGo();
   };
   for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(type, takeover, on);
+
+  // 窄屏的开关。开到几成是一根弹簧（--q），行高、底板、节名的深浅都由 CSS 按它算；随时可以掉头，从此刻的位置和速度接着走。
+  // 读到的那一节留在原来那个点旁边：展开那一刻亮的那个点在第 anchor 行，行高从 --gap 变成此刻的行高，它就往下
+  // 多走了 anchor ×（行高 − --gap），整串往上挪回这么多；底板出了屏幕（顶栏底下、屏幕底）就整体挪回来。
+  // 按展开那一刻算，不按此刻读到哪：点了一行，跳的同时收回去，整串还是收回到展开时的地方（来去同路），
+  // 每个点都只朝一个方向走，不会先被跳着的读数拽上去再落下来。
+  const narrow = matchMedia("(max-width: 960px)");
+  const fold = new Spring(0);
+  let unfold = 0;
+  let gap = 0;
+  let bar = 0;
+  let anchor = 0;
+  const drawFold = () => {
+    const q = fold.x;
+    rail.style.setProperty("--q", q.toFixed(4));
+    if (q <= 0.0005) {
+      rail.style.removeProperty("--shift");
+      return;
+    }
+    const step = ticks[0].getBoundingClientRect().height;
+    const top = inner.getBoundingClientRect().top;
+    const pad = 4 + 4 * q;
+    const tall = ticks.length * step;
+    const lo = bar + 8 + pad - top;
+    const hi = innerHeight - 8 - pad - tall - top;
+    const shift = Math.max(Math.min(-anchor * (step - gap), hi), lo);
+    rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
+  };
+  const folding = (dt: number): boolean => {
+    const f = feel();
+    fold.step(unfold, f.move * boost(), dt, { aim: f.aim / boost() });
+    const done = fold.settled(unfold, 0.0005);
+    if (done) {
+      fold.x = unfold;
+      fold.v = 0;
+    }
+    drawFold();
+    return !done;
+  };
+  // 收着的时候行只有一个点那么高、看不见字，交给开关；键盘和读屏也只走开关（宽屏上一横一横照常能走到）。
+  const syncInert = () => list.toggleAttribute("inert", narrow.matches && !unfold);
+  syncInert();
+  /** 开或收。`keyed`：是键盘收的，焦点要是在目录里，交回开关（不然随着目录收起就丢了）。 */
+  const setOpen = (open: boolean, keyed: boolean) => {
+    const to = open ? 1 : 0;
+    if (to === unfold) return;
+    if (open) {
+      const root = getComputedStyle(document.documentElement);
+      gap = parseFloat(getComputedStyle(rail).getPropertyValue("--gap")) || 0;
+      bar = parseFloat(root.getPropertyValue("--head")) || 0;
+      openAt = scrollY;
+      anchor = at;
+    }
+    unfold = to;
+    // 瞄准点从此刻出发：掉头时只带着速度，不留「还想往原处去」的那股劲。
+    fold.release(fold.v);
+    rail.toggleAttribute("data-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    if (!open && keyed && list.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+    syncInert();
+    wake();
+    run(folding);
+  };
+  toggle.addEventListener("click", (e) => setOpen(!unfold, e.detail === 0), on);
+  // 收回去：手放到别处（不是目录、不是开关）、滚轮、Esc。
+  const shut = (e: Event) => {
+    if (!unfold) return;
+    if (e instanceof KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false, true);
+      return;
+    }
+    if (e.type !== "wheel" && e.target instanceof Node && (list.contains(e.target) || toggle.contains(e.target))) return;
+    setOpen(false, false);
+  };
+  for (const type of ["wheel", "keydown", "pointerdown"]) addEventListener(type, shut, on);
+  // 窗口拖宽、转屏跨过断点：宽屏上没有开关，直接收起（布局整个换了，不是同一个东西在动）。
+  narrow.addEventListener(
+    "change",
+    () => {
+      if (!narrow.matches && unfold) {
+        unfold = 0;
+        fold.hold(0);
+        rail.removeAttribute("data-open");
+        toggle.setAttribute("aria-expanded", "false");
+        drawFold();
+      }
+      syncInert();
+    },
+    on,
+  );
 
   // 点一行：记一条历史，跳过去，到了那个小标题亮一下。带修饰键、中键的照浏览器的来。
   rail.addEventListener(
@@ -227,6 +333,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       e.preventDefault();
       pushJump(head.id, stops[i]);
       go(i + 0.5, head);
+      // 窄屏：跳的同时收回成一串点，亮的那个点一路跟着滚动走到那一节。
+      if (unfold) setOpen(false, e.detail === 0);
     },
     { signal: on.signal },
   );
