@@ -242,7 +242,14 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   let gap = 0;
   let bar = 0;
   let anchor = 0;
-  let opening = false;
+  // 放不下、目录里面要滚的时候，展开、收起的一路上目录滚到哪由这里管（managed）：读到的那一节待在中间（centered），
+  // 再加上开始这一程时差的那一点（bias），差的随开到几成缩到 0，起点不跳，开和收走同一条路。手一碰目录就归手。
+  let managed = false;
+  let bias = 0;
+  let q0 = 0;
+  /** 目录里面滚到哪，读到的那一节正好在中间（按此刻的行高和留白；滚不到的那部分浏览器会夹住）。 */
+  const centered = (step: number, pad: number) =>
+    Math.min(Math.max(pad + anchor * step - list.clientHeight / 2, 0), Math.max(list.scrollHeight - list.clientHeight, 0));
   const drawFold = () => {
     const q = fold.x;
     rail.style.setProperty("--q", q.toFixed(4));
@@ -258,9 +265,9 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     const hi = innerHeight - 8 - list.offsetHeight - top;
     const shift = Math.max(Math.min(-anchor * (step - gap) - (pad - 4), hi), lo);
     rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
-    // 放不下、要在里面滚的时候：展开的一路上让读到的那一节待在中间（展开好了就交给手）。
-    if (opening && list.scrollHeight > list.clientHeight + 1) {
-      list.scrollTop = pad + anchor * step - list.clientHeight / 2;
+    if (managed && list.scrollHeight > list.clientHeight + 1) {
+      const k = unfold ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q0 > 0 ? q / q0 : 0;
+      list.scrollTop = centered(step, pad) + bias * k;
     }
   };
   const folding = (dt: number): boolean => {
@@ -272,7 +279,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       fold.v = 0;
     }
     drawFold();
-    opening = !done && unfold === 1;
+    if (done) managed = false;
     return !done;
   };
   // 收着的时候行只有一个点那么高、看不见字，交给开关；键盘和读屏也只走开关（宽屏上一横一横照常能走到）。
@@ -291,7 +298,11 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       anchor = at;
     }
     unfold = to;
-    opening = open;
+    // 这一程从此刻接着管目录滚到哪：记下此刻和「该在的地方」差多少。
+    const step = ticks[0].getBoundingClientRect().height;
+    bias = list.scrollTop - centered(step, 4 + 4 * fold.x);
+    q0 = fold.x;
+    managed = narrow.matches;
     // 瞄准点从此刻出发：掉头时只带着速度，不留「还想往原处去」的那股劲。
     fold.release(fold.v);
     rail.toggleAttribute("data-open", open);
@@ -302,6 +313,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     run(folding);
   };
   toggle.addEventListener("click", (e) => setOpen(!unfold, e.detail === 0), on);
+  // 手碰到目录（滚轮、手指、键盘）：目录滚到哪归手，不再一帧一帧拽回去。
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) list.addEventListener(type, () => (managed = false), on);
   // 收回去：手放到别处（不是目录、不是开关）、滚轮、Esc。
   const shut = (e: Event) => {
     if (!unfold) return;
