@@ -112,11 +112,13 @@ export function reflowProgress(R: Reflow, s: number): number {
 
 /**
  * 新的一程要去的排法（各段左上角 `at`、字号 `s`）是不是这一程的起点或终点（掉头回去，或者掉头以后又往前）：
- * 各段相对第一段的位置差不到 1 像素、字号差不到半像素。是的话接着用这一程的规划，同一条路倒着走或者接着走。
+ * 各段相对第一段的位置差不到 `px` 像素、字号差不到 `fs` 像素。是的话接着用这一程的规划，同一条路倒着走或者接着走。
+ * 换页时两页排出来的一样，量的误差在 1 像素以内，默认宽一点；排版变了要不要接着用（relayout）得严：字号哪怕差一点，
+ * 进度就到不了 1，偏移落定时归不了零。
  */
-export function sameEnds(R: Reflow, at: Pt[], s: number): boolean {
+export function sameEnds(R: Reflow, at: Pt[], s: number, px = 1, fs = 0.5): boolean {
   const rel = at.map((p): Pt => [p[0] - at[0][0], p[1] - at[0][1]]);
   const like = (e: { rel: Pt[]; s: number }) =>
-    e.rel.length === rel.length && Math.abs(e.s - s) < 0.5 && e.rel.every((p, i) => Math.abs(p[0] - rel[i][0]) < 1 && Math.abs(p[1] - rel[i][1]) < 1);
+    e.rel.length === rel.length && Math.abs(e.s - s) < fs && e.rel.every((p, i) => Math.abs(p[0] - rel[i][0]) < px && Math.abs(p[1] - rel[i][1]) < px);
   return like(R.from) || like(R.to);
 }

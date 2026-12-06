@@ -154,6 +154,14 @@ test("认得出又回到了这一程的哪一头（整体挪了也认）；排�
   assert.ok(!sameEnds(R, A, 15));
 });
 
+test("排版变了要不要接着用：严的比法连零点几像素的字号变化也不认（不然进度到不了 1，落定时偏移归不了零）", () => {
+  const R = planReflow(A, B, LIST.s, POST.s, LIST.L, POST.L);
+  assert.ok(R);
+  assert.ok(sameEnds(R, B, 28.3));
+  assert.ok(!sameEnds(R, B, 28.3, 0.25, 1e-3));
+  assert.ok(sameEnds(R, B.map((p): Pt => [p[0] + 40, p[1] + 9]), 28, 0.25, 1e-3));
+});
+
 test("不用规划：只有一段、字号一样、哪一段都不换行；有的往下换有的往上换也不规划", () => {
   assert.equal(planReflow([[0, 0]], [[0, 100]], 17, 28, 25, 36), null);
   assert.equal(planReflow(A, B, 17, 17, 25.5, 25.5), null);
