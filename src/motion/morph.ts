@@ -598,17 +598,33 @@ function reflowInto(pl: Planned): void {
 }
 
 /**
- * 这一程不再按换行的走法走（改去了第三处、窗口变了）：此刻的偏移并进弹簧，画出来的位置不变（纯粹换坐标系），
- * 之后按直线接着走。
+ * 这一程不再按换行的走法走（改去了第三处、两头的换行变了）：此刻的偏移连同它的速度、加速度一起并进弹簧，
+ * 画出来的位置、速度、加速度都接得上（缝里正横着滑的那截不顿一下），之后按直线接着走。
+ * 偏移跟着进度走，进度跟着字号走：偏移的速度 = 偏移对进度的变化率 × 进度的速度，加速度再加上二阶那一份；
+ * 偏移对进度的变化率在此刻前后各取一点算。瞄准点按 goStraight 的办法摆，让此刻的加速度正好是原来画出来的那么多。
  */
 function bake(pl: Planned): void {
-  reflowInto(pl);
-  for (const m of pl.parts) {
-    m.x.shift(m.dx);
-    m.y.shift(m.dy);
+  const R = pl.plan;
+  const s = pl.parts[0].s;
+  const span = R.to.s - R.from.s;
+  const q = reflowProgress(R, s.x);
+  const w = 2 * Math.PI * feel().move * boost() * pl.parts[0].pace;
+  const qv = s.v / span;
+  const qa = (w * w * (s.aim - s.x) - 2 * w * s.v) / span;
+  const e = 1e-3;
+  const [lo, mid, hi] = [reflowOffsets(R, q - e), reflowOffsets(R, q), reflowOffsets(R, q + e)];
+  pl.parts.forEach((m, i) => {
+    [m.x, m.y].forEach((sp, k) => {
+      const d1 = (hi[i][k] - lo[i][k]) / (2 * e);
+      const d2 = (hi[i][k] - 2 * mid[i][k] + lo[i][k]) / (e * e);
+      const a = w * w * (sp.aim - sp.x) - 2 * w * sp.v + d2 * qv * qv + d1 * qa;
+      sp.x += mid[i][k];
+      sp.v += d1 * qv;
+      sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
+    });
     m.dx = m.dy = 0;
     reflows.delete(m);
-  }
+  });
 }
 
 /**
@@ -787,9 +803,13 @@ function shiftEnd(m: Mover, P: Path, d: Pt, w: number): void {
 export function relayout(): void {
   const all = [...movers.values()].filter((m) => m.el.isConnected);
   if (!all.length) return;
-  // 排版变了，两头的换行也可能变了：换行的走法并进弹簧，这一程按直线接着走（画出来的位置不变）。
-  for (const pl of new Set(reflows.values())) bake(pl);
   measureTargets(all);
+  // 排版变了：终点那一头的换行、字号没变（多半只是整体挪了位置，样式表晚到、滚动条出来）就接着用原来的走法，偏移只看
+  // 相对的排版；变了就把走法并进弹簧，这一程按直线接着走（画出来的位置、速度不变）。
+  for (const pl of new Set(reflows.values())) {
+    const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
+    if (!sameEnds(pl.plan, to, pl.parts[0].ls)) bake(pl);
+  }
   const w0 = 2 * Math.PI * feel().move * boost();
   for (const m of all) {
     const w = w0 * m.pace;
