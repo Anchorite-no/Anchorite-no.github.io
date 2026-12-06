@@ -22,6 +22,9 @@ import { Spring } from "../motion/spring.ts";
 
 let stop: (() => void) | null = null;
 
+/** 单独按下时不滚动、也不挪焦点的键。 */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
 /** 到了：那个小标题亮一下，过一会儿退掉（颜色的变化是 CSS）。 */
 function light(head: HTMLElement): void {
   head.setAttribute("data-arrived", "");
@@ -343,7 +346,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   };
   for (const type of ["wheel", "touchstart", "pointerdown"]) list.addEventListener(type, hands, on);
   // 键也算手：Tab 的 keydown 先清掉旧的钉，接着来的 focusin 再钉新的那一行；方向键、翻页键滚目录不被拽回去。
-  list.addEventListener("keydown", hands, on);
+  // 单按 Shift、Ctrl 这类不滚也不挪焦点的键不算（按着 Shift 等 Tab 的时候，那一行还钉着）。
+  list.addEventListener("keydown", (e) => (MODIFIERS.has(e.key) ? undefined : hands()), on);
   // 键盘焦点走进目录的某一行、还在展开（行还在长高）：钉住这一行（见上）。手点的链接也会拿到焦点，那是手，不钉。
   // 已经停下了就交给浏览器自己滚进来。
   list.addEventListener(
