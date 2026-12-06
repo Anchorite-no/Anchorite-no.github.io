@@ -804,8 +804,8 @@ export function relayout(): void {
   const all = [...movers.values()].filter((m) => m.el.isConnected);
   if (!all.length) return;
   measureTargets(all);
-  // 排版变了：终点那一头的相对排版、字号一点没变（只是整体挪了位置，样式表晚到、滚动条出来）就接着用原来的走法，偏移只看
-  // 相对的排版；变了一点（窗口拖宽了，大标题的字号跟着宽度变了零点几像素）也并进弹簧，这一程按直线接着走（画出来的位置、
+  // 排版变了：终点那一头的相对排版、字号一点没变（只是整体挪了位置，比如样式表晚到）就接着用原来的走法，偏移只看
+  // 相对的排版；变了一点（窗口拖宽了、滚动条出来，大标题的字号跟着宽度变了零点几像素）也并进弹簧，这一程按直线接着走（画出来的位置、
   // 速度不变）。字号差一点都不能留：进度到不了 1，偏移落定时归不了零，拿掉样式那一刻跳回去。
   for (const pl of new Set(reflows.values())) {
     const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
