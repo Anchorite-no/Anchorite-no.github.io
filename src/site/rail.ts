@@ -281,7 +281,9 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     if (pin >= 0) {
       const row = pad + (pin + 0.5) * step;
       if (Number.isNaN(pinY)) pinY = row - list.scrollTop;
-      else list.scrollTop = row - pinY;
+      // 钉的是这一行的正中；贴着上下沿的行往两头长高时，整行连同留白还要在看得见的范围里。
+      const edge = pad + pin * step;
+      list.scrollTop = Math.min(Math.max(row - pinY, edge + step + pad - list.clientHeight), edge - pad);
     } else if (managed && list.scrollHeight > list.clientHeight + 1) {
       const k = q >= q0 ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q / q0;
       list.scrollTop = centered(step, pad) + bias * k;
@@ -340,7 +342,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     pin = -1;
   };
   for (const type of ["wheel", "touchstart", "pointerdown"]) list.addEventListener(type, hands, on);
-  list.addEventListener("keydown", () => (managed = false), on);
+  // 键也算手：Tab 的 keydown 先清掉旧的钉，接着来的 focusin 再钉新的那一行；方向键、翻页键滚目录不被拽回去。
+  list.addEventListener("keydown", hands, on);
   // 键盘焦点走进目录的某一行、还在展开（行还在长高）：钉住这一行（见上）。手点的链接也会拿到焦点，那是手，不钉。
   // 已经停下了就交给浏览器自己滚进来。
   list.addEventListener(
