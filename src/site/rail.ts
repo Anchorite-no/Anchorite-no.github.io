@@ -242,14 +242,17 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   let gap = 0;
   let bar = 0;
   let anchor = 0;
-  // 放不下、目录里面要滚的时候，展开、收起的一路上目录滚到哪由这里管（managed）：第 middle 行待在中间（centered，
-  // 平常是读到的那一节；键盘焦点走进目录，换成焦点那一行），再加上接管那一刻差的那一点（bias）。差的只随开到几成变：
-  // 从接管时的 q0 往两头缩到 0，开足时正好居中，收回到起点时回到接管时的位置；半路掉头还在同一条路上，速度不突变。
-  // 只有从静止起步、手碰过目录、焦点换了一行时才重新记差多少。手一碰目录就归手。
+  // 放不下、目录里面要滚的时候，展开、收起的一路上目录滚到哪由这里管（managed）：读到的那一节（第 middle 行）待在中间
+  // （centered），再加上接管那一刻差的那一点（bias）。差的只随开到几成变：从接管时的 q0 往两头缩到 0，开足时正好居中，
+  // 收回到起点时回到接管时的位置；半路掉头还在同一条路上，速度不突变。只有从静止起步、手碰过目录以后才重新记差多少。
+  // 手一碰目录就归手。展开途中键盘焦点走进目录的某一行（pin）：不再居中，改成把那一行钉在它此刻在目录里的高度，
+  // 行怎么长高它都不被挤出去；钉在哪等浏览器把它滚进来以后（下一帧）再量。
   let managed = false;
   let bias = 0;
   let q0 = 0;
   let middle = 0;
+  let pin = -1;
+  let pinY = NaN;
   /** 目录里面滚到哪，第 middle 行正好在中间（按此刻的行高和留白；滚不到的那部分浏览器会夹住）。 */
   const centered = (step: number, pad: number) =>
     Math.min(Math.max(pad + middle * step - list.clientHeight / 2, 0), Math.max(list.scrollHeight - list.clientHeight, 0));
@@ -275,7 +278,11 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     const hi = innerHeight - 8 - list.offsetHeight - top;
     const shift = Math.max(Math.min(-anchor * (step - gap) - (pad - 4), hi), lo);
     rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
-    if (managed && list.scrollHeight > list.clientHeight + 1) {
+    if (pin >= 0) {
+      const row = pad + (pin + 0.5) * step;
+      if (Number.isNaN(pinY)) pinY = row - list.scrollTop;
+      else list.scrollTop = row - pinY;
+    } else if (managed && list.scrollHeight > list.clientHeight + 1) {
       const k = q >= q0 ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q / q0;
       list.scrollTop = centered(step, pad) + bias * k;
     }
@@ -289,7 +296,10 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       fold.v = 0;
     }
     drawFold();
-    if (done) managed = false;
+    if (done) {
+      managed = false;
+      pin = -1;
+    }
     return !done;
   };
   // 收着的时候行只有一个点那么高、看不见字，交给开关；键盘和读屏也只走开关（宽屏上一横一横照常能走到）。
@@ -311,7 +321,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       managed = false;
     }
     unfold = to;
-    // 从静止起步、或者手刚碰过目录：从此刻接着管目录滚到哪。正在管着的（半路掉头）不重记。
+    // 从静止起步、或者手刚碰过目录、刚钉过焦点那一行：从此刻接着管目录滚到哪。正在管着的（半路掉头）不重记。
+    pin = -1;
     if (!managed && narrow.matches) takeScroll();
     // 瞄准点从此刻出发：掉头时只带着速度，不留「还想往原处去」的那股劲。
     fold.release(fold.v);
@@ -324,19 +335,23 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   };
   toggle.addEventListener("click", (e) => setOpen(!unfold, e.detail === 0), on);
   // 手碰到目录（滚轮、手指、键盘）：目录滚到哪归手，不再一帧一帧拽回去。
-  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) list.addEventListener(type, () => (managed = false), on);
-  // 键盘焦点走进目录的某一行：还在展开（行还在长高）就接着管，只是改成让这一行待在中间，不然浏览器刚把它滚进来，
-  // 行一长高又把它挤出去；已经停下了就交给浏览器自己滚进来。
+  const hands = () => {
+    managed = false;
+    pin = -1;
+  };
+  for (const type of ["wheel", "touchstart", "pointerdown"]) list.addEventListener(type, hands, on);
+  list.addEventListener("keydown", () => (managed = false), on);
+  // 键盘焦点走进目录的某一行、还在展开（行还在长高）：钉住这一行（见上）。手点的链接也会拿到焦点，那是手，不钉。
+  // 已经停下了就交给浏览器自己滚进来。
   list.addEventListener(
     "focusin",
     (e) => {
-      const i = ticks.indexOf((e.target as Element | null)?.closest?.("a[data-rail-tick]") as HTMLAnchorElement);
-      if (i < 0 || !narrow.matches || Math.abs(fold.x - unfold) <= 0.0005) {
-        managed = false;
-        return;
-      }
-      middle = i + 0.5;
-      takeScroll();
+      const a = (e.target as Element | null)?.closest?.("a[data-rail-tick]");
+      const i = a instanceof HTMLAnchorElement ? ticks.indexOf(a) : -1;
+      if (i < 0 || !narrow.matches || !a?.matches(":focus-visible") || Math.abs(fold.x - unfold) <= 0.0005) return hands();
+      managed = false;
+      pin = i;
+      pinY = NaN;
     },
     on,
   );
