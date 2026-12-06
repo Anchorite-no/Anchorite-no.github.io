@@ -2,6 +2,11 @@
 //
 // 标题被切成一段一段（data-seg，见 src/lib/segments.ts），每一段各自是一个会动的东西：换行变了的时候，
 // 每段各自走到新的行上，而不是整块重排一下跳过去。没切段的（日期）整个一起动。
+// 换行的位置变了，各段走直线会互相穿过（行尾那截去下一行行首，横穿正往右让的下一行开头）：一个标题当一个整体规划，
+// 要换行的那截先沉进两行之间的缝、横着滑过去、再落进去，缝不够时只在这两行之间临时撑开（src/motion/reflow.ts）。
+// 一个标题的各段同一程从静止起步、同一根手感，弹簧又是线性的，所以任何时刻都正好走到同样几成，几成就从字号读出来；
+// 走法只是叠在直线位置上的偏移（两头是 0），弹簧照旧管位置、速度、打断。半路掉头回到这一程的起点（或掉头以后又往前），
+// 同一条路倒着走；半路改去第三处、窗口变了，偏移在那一刻并进弹簧（画出来的位置不变），这一程按直线走。
 //
 // 每段的状态放在文档坐标里（左上角的 x、y，字号 s），各一根弹簧；目标是它在新页面里排好的位置和字号。
 // 每一帧：先把每段的字号设成此刻的 s（字是真的按这个字号排出来的，不是缩放的图，所以一直清楚），再量出每段
@@ -42,6 +47,7 @@
 
 import { boost, feel, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { run } from "./loop.ts";
+import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
 import { Spring } from "./spring.ts";
 
@@ -73,6 +79,12 @@ interface Mover {
   aimK: number;
   /** 落定后排出来是一行（量目标时记下）：飞的路上也保持一行（data-flying），本来就折行的照样折。 */
   oneLine: boolean;
+  /** 起步时（从静止抓起来那一刻）、落定后的行距（像素）：标题换行的走法按它算缝有多宽。 */
+  lh: number;
+  llh: number;
+  /** 换行的走法叠在直线位置上的偏移（见 reflows）。 */
+  dx: number;
+  dy: number;
 }
 
 export type Pt = [number, number];
@@ -124,6 +136,12 @@ const movers = new Map<string, Mover>();
 const companions = new Map<Mover, { mate: Mover; rx: number; ry: number }>();
 /** 正在离开的页面，按页面认。 */
 const leavingPages = new Map<string, Leaving>();
+/** 一个标题这一程的换行走法：它的各段（按顺序）共用一份。每段都按自己认。 */
+interface Planned {
+  plan: Reflow;
+  parts: Mover[];
+}
+const reflows = new Map<Mover, Planned>();
 
 /**
  * 相对定位要加多少：此刻该在 `want`，量到的位置是 `measured`（已经带着偏移 `current`）。纯函数，测试用。
@@ -424,7 +442,9 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     movers.delete(key);
   }
   const r = el.getBoundingClientRect();
-  const fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+  const cs = getComputedStyle(el);
+  const fs = parseFloat(cs.fontSize) || 16;
+  const lh = parseFloat(cs.lineHeight) || fs * 1.2;
   const mover: Mover = {
     el,
     box: null,
@@ -443,6 +463,10 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     pace: 1,
     aimK: 1,
     oneLine: true,
+    lh,
+    llh: lh,
+    dx: 0,
+    dy: 0,
   };
   movers.set(key, mover);
   return { mover, resting: true };
@@ -472,6 +496,7 @@ function measureTargets(ms: Mover[]): void {
     m.lx = r.left + scrollX;
     m.ly = r.top + scrollY;
     m.ls = parseFloat(cs.fontSize) || m.ls;
+    m.llh = parseFloat(cs.lineHeight) || m.ls * 1.2;
     if (m.box && !sizes.has(m.box)) sizes.set(m.box, m.box.getBoundingClientRect());
   }
   for (const [box, r] of sizes) {
@@ -492,8 +517,8 @@ function paint(ms: Mover[]): void {
   }
   const rects = ms.map((m) => m.el.getBoundingClientRect());
   ms.forEach((m, i) => {
-    m.ox = offsetFor(m.x.x, rects[i].left + scrollX, m.ox);
-    m.oy = offsetFor(m.y.x, rects[i].top + scrollY, m.oy);
+    m.ox = offsetFor(m.x.x + m.dx, rects[i].left + scrollX, m.ox);
+    m.oy = offsetFor(m.y.x + m.dy, rects[i].top + scrollY, m.oy);
     m.el.style.left = `${m.ox.toFixed(2)}px`;
     m.el.style.top = `${m.oy.toFixed(2)}px`;
   });
@@ -501,6 +526,8 @@ function paint(ms: Mover[]): void {
 
 /** 一段落定（或者被丢掉）：拿掉它的样式；它所在的那一块没有别的段还在动，就解锁。 */
 function release(m: Mover): void {
+  reflows.delete(m);
+  m.dx = m.dy = 0;
   for (const p of ["position", "font-size", "left", "top"]) m.el.style.removeProperty(p);
   m.el.removeAttribute("data-flying");
   const box = m.box;
@@ -511,9 +538,11 @@ const tick = (dt: number): boolean => {
   const f = feel();
   const fr = f.move * boost();
   const live: Mover[] = [];
+  const still = new Set<string>();
   for (const [key, m] of movers) {
     if (!m.el.isConnected) {
       movers.delete(key);
+      reflows.delete(m);
       continue;
     }
     // 这一程慢半拍的（要去的那一页给它标了 data-lag）：同一个频率，瞄准点跟得慢一点。
@@ -533,16 +562,80 @@ const tick = (dt: number): boolean => {
       there = m.x.settled(m.lx, 0.05) && m.y.settled(m.ly, 0.05);
     }
     m.s.step(m.ls, frm, dt, { aim });
-    if (there && m.s.settled(m.ls, 0.01)) {
-      movers.delete(key);
-      release(m);
-    } else {
-      live.push(m);
-    }
+    if (there && m.s.settled(m.ls, 0.01)) still.add(key);
+    live.push(m);
+  }
+  // 同一块里的各段一起落定（一起拿掉样式）：还在动的那几段字号带着小数，浏览器排行时把行高取整，每一行高出一点；
+  // 先落定的那段要是先拿掉样式回到自己排的地方，上面还在动的几行把它往下顶几像素，等它们也落定又弹回来。
+  // 先到的就停在终点等着（还画在那儿），最后一段到了一起拿掉。
+  const moving = new Set<HTMLElement>();
+  for (const [key, m] of movers) if (!still.has(key) && m.box) moving.add(m.box);
+  for (const key of still) {
+    const m = movers.get(key);
+    if (!m || (m.box && moving.has(m.box))) continue;
+    movers.delete(key);
+    release(m);
+    live.splice(live.indexOf(m), 1);
+  }
+  // 换行的走法：每个标题按它此刻的字号读出走到几成，算出各段的偏移。
+  const done = new Set<Planned>();
+  for (const m of live) {
+    const pl = reflows.get(m);
+    if (!pl || done.has(pl)) continue;
+    done.add(pl);
+    reflowInto(pl);
   }
   if (live.length) paint(live);
   return movers.size > 0;
 };
+
+/** 按这个标题此刻走到几成，把各段的偏移写进去。 */
+function reflowInto(pl: Planned): void {
+  const offs = reflowOffsets(pl.plan, reflowProgress(pl.plan, pl.parts[0].s.x));
+  pl.parts.forEach((m, i) => {
+    [m.dx, m.dy] = offs[i];
+  });
+}
+
+/**
+ * 这一程不再按换行的走法走（改去了第三处、窗口变了）：此刻的偏移并进弹簧，画出来的位置不变（纯粹换坐标系），
+ * 之后按直线接着走。
+ */
+function bake(pl: Planned): void {
+  reflowInto(pl);
+  for (const m of pl.parts) {
+    m.x.shift(m.dx);
+    m.y.shift(m.dy);
+    m.dx = m.dy = 0;
+    reflows.delete(m);
+  }
+}
+
+/**
+ * 一个标题这一程怎么换行（见文件开头）。正在按一份走法走、这一程要去的是它的起点或终点（掉头，或者掉头后又往前）：
+ * 接着用，同一条路。别的：旧的并进弹簧；各段都从静止起步、都走直线，就按两头的排版规划一份新的。
+ */
+function replan(ms: Mover[], resting: boolean): void {
+  const old = reflows.get(ms[0]);
+  if (old) {
+    const same = old.parts.length === ms.length && old.parts.every((m, i) => m === ms[i]);
+    if (same && sameEnds(old.plan, ms.map((m): [number, number] => [m.lx, m.ly]), ms[0].ls)) return;
+    bake(old);
+  }
+  if (!resting || ms.length < 2 || ms.some((m) => m.path || reflows.has(m))) return;
+  const plan = planReflow(
+    ms.map((m): [number, number] => [m.x.x, m.y.x]),
+    ms.map((m): [number, number] => [m.lx, m.ly]),
+    ms[0].s.x,
+    ms[0].ls,
+    ms[0].lh,
+    ms[0].llh,
+  );
+  if (!plan) return;
+  const pl: Planned = { plan, parts: ms };
+  for (const m of ms) reflows.set(m, pl);
+  reflowInto(pl);
+}
 
 /** 按进度把位置和速度写进 x、y 两根弹簧：画的时候、改走直线的时候都从这里接着。 */
 function walk(m: Mover, P: Path): void {
@@ -694,6 +787,8 @@ function shiftEnd(m: Mover, P: Path, d: Pt, w: number): void {
 export function relayout(): void {
   const all = [...movers.values()].filter((m) => m.el.isConnected);
   if (!all.length) return;
+  // 排版变了，两头的换行也可能变了：换行的走法并进弹簧，这一程按直线接着走（画出来的位置不变）。
+  for (const pl of new Set(reflows.values())) bake(pl);
   measureTargets(all);
   const w0 = 2 * Math.PI * feel().move * boost();
   for (const m of all) {
@@ -1221,6 +1316,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       [m.pace, m.aimK] = [k, aim > 0 ? tau / aim : 1];
     });
   }
+  // 标题换行的走法（见文件开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
+  for (const p of pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
   paint(list);
   run(tick);
 
