@@ -983,6 +983,7 @@ html:not([data-press-ready]) .prose summary:active {
     --row: clamp(32px, calc((100vh - var(--head) - 48px) / var(--n, 1)), 44px);
     --panel: min(280px, calc(100vw - 40px));
     --step: calc(var(--gap) + (var(--row) - var(--gap)) * var(--q, 0));
+    --pad: calc(4px + 4px * var(--q, 0));
     z-index: 1;
     right: 100%;
     width: 20px;
@@ -1004,12 +1005,13 @@ html:not([data-press-ready]) .prose summary:active {
     pointer-events: auto;
   }
 
-  /* 开关盖住整串点，比点宽一圈（44），至少 44 高。开着时让给下面的行。 */
-  .rail-toggle {
+  /* 开关盖住整串点，比点宽一圈（44），至少 44 高。开着时让给下面的行。脚本接管了才有（data-foldable）：没有 JS 时
+     它按了没反应，键盘和读屏直接走一列锚点链接。 */
+  .rail[data-foldable] .rail-toggle {
     display: block;
     position: absolute;
     z-index: 1;
-    top: calc(var(--n, 1) * var(--gap) / 2);
+    top: calc(4px + var(--n, 1) * var(--gap) / 2);
     left: 0;
     width: 44px;
     height: max(44px, calc(var(--n, 1) * var(--gap) + 16px));
@@ -1024,35 +1026,50 @@ html:not([data-press-ready]) .prose summary:active {
     pointer-events: none;
   }
 
-  /* 读到的那一节留在原来那个点旁边（--shift，rail.ts 算，出了屏幕就整体挪回来）。 */
+  /*
+   * 底板就是这一块本身：从这一串点那么大铺开成目录那么大，跟着开到几成走。读到的那一节留在原来那个点旁边
+   * （--shift，rail.ts 算，出了屏幕就整体挪回来）。节多了屏幕放不下：最高到顶栏底下、屏幕底，里面自己滚，
+   * 滚到头不带着页面滚（页面一滚目录就收了）。
+   */
   .rail-marks {
+    box-sizing: border-box;
+    width: calc(16px + (var(--panel) - 16px) * var(--q, 0));
+    max-height: calc(100vh - var(--head) - 16px);
+    max-height: calc(100dvh - var(--head) - 16px);
+    margin-left: 2px;
+    padding: var(--pad) 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--paper) calc(clamp(0, var(--q, 0) * 3, 1) * 100%), transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) calc(clamp(0, var(--q, 0) * 3, 1) * 100%), transparent);
     translate: 0 var(--shift, 0px);
   }
 
-  /* 底板：从这一串点那么大铺开成目录那么大，跟着开到几成走。 */
-  .rail-marks::before {
-    content: "";
-    position: absolute;
-    top: calc(-4px - 4px * var(--q, 0));
-    bottom: calc(-4px - 4px * var(--q, 0));
-    left: 2px;
-    width: calc(16px + (var(--panel) - 16px) * var(--q, 0));
-    border-radius: 10px;
-    background: var(--paper);
-    box-shadow: 0 0 0 1px var(--line);
-    opacity: clamp(0, calc(var(--q, 0) * 3), 1);
-    pointer-events: none;
-  }
-
-  .rail ol {
-    position: relative;
-  }
-
+  /* 字比收着时的一行高，裁在自己这一行里：不然收着时它探出这一块，整块平白能滚几像素，展开第一帧就跳一下。
+     字只在开到四分之一以后才看得见，那时一行已经比字高，裁不到字。 */
   .rail [data-rail-tick] {
     display: block;
-    width: calc(20px + (var(--panel) - 20px) * var(--q, 0));
+    overflow: hidden;
     padding: 0;
     pointer-events: none;
+  }
+
+  /* 展开以后按着一行：这一行底色浓一点（是目录里的一行，不是按钮，只浓不缩），同一帧就看得出。 */
+  .rail [data-rail-tick]::after {
+    content: "";
+    position: absolute;
+    inset: 2px 6px 2px 2px;
+    border-radius: 6px;
+    background: var(--hover-strong);
+    opacity: 0;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+    pointer-events: none;
+  }
+
+  .rail[data-open] [data-rail-tick][data-pressed]::after {
+    opacity: 1;
+    transition: opacity var(--ms-tap) var(--ease-tap);
   }
 
   .rail[data-open] [data-rail-tick] {
@@ -1062,7 +1079,7 @@ html:not([data-press-ready]) .prose summary:active {
   .rail .tick {
     position: absolute;
     top: 50%;
-    left: 10px;
+    left: 8px;
     width: 5px;
     height: 5px;
     border-radius: 50%;
@@ -1090,8 +1107,8 @@ html:not([data-press-ready]) .prose summary:active {
   .rail .label,
   .rail[data-tight] .label {
     right: auto;
-    left: 22px;
-    max-width: calc(var(--panel) - 34px);
+    left: 20px;
+    max-width: calc(var(--panel) - 32px);
     padding: 0;
     background: none;
     box-shadow: none;
@@ -1102,8 +1119,8 @@ html:not([data-press-ready]) .prose summary:active {
   }
 
   .rail [data-rail-tick][data-level="3"] .label {
-    left: 34px;
-    max-width: calc(var(--panel) - 46px);
+    left: 32px;
+    max-width: calc(var(--panel) - 44px);
     color: var(--muted);
   }
 
@@ -1114,8 +1131,9 @@ html:not([data-press-ready]) .prose summary:active {
 
   /* 读到哪了：墨色的点，比别的点大一圈，跟着滚动在点和点之间连续地走。 */
   .rail[data-placed] .here {
+    top: calc(var(--pad) + var(--at, 0) * var(--step));
     right: auto;
-    left: 10px;
+    left: 8px;
     width: 7px;
     height: 7px;
     border-radius: 50%;

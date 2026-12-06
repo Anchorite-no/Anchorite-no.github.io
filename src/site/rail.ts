@@ -242,6 +242,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   let gap = 0;
   let bar = 0;
   let anchor = 0;
+  let opening = false;
   const drawFold = () => {
     const q = fold.x;
     rail.style.setProperty("--q", q.toFixed(4));
@@ -251,12 +252,16 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     }
     const step = ticks[0].getBoundingClientRect().height;
     const top = inner.getBoundingClientRect().top;
+    // 上下的留白也跟着从 4 长到 8，多出来的那点一起挪回去。
     const pad = 4 + 4 * q;
-    const tall = ticks.length * step;
-    const lo = bar + 8 + pad - top;
-    const hi = innerHeight - 8 - pad - tall - top;
-    const shift = Math.max(Math.min(-anchor * (step - gap), hi), lo);
+    const lo = bar + 8 - top;
+    const hi = innerHeight - 8 - list.offsetHeight - top;
+    const shift = Math.max(Math.min(-anchor * (step - gap) - (pad - 4), hi), lo);
     rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
+    // 放不下、要在里面滚的时候：展开的一路上让读到的那一节待在中间（展开好了就交给手）。
+    if (opening && list.scrollHeight > list.clientHeight + 1) {
+      list.scrollTop = pad + anchor * step - list.clientHeight / 2;
+    }
   };
   const folding = (dt: number): boolean => {
     const f = feel();
@@ -267,11 +272,13 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       fold.v = 0;
     }
     drawFold();
+    opening = !done && unfold === 1;
     return !done;
   };
   // 收着的时候行只有一个点那么高、看不见字，交给开关；键盘和读屏也只走开关（宽屏上一横一横照常能走到）。
   const syncInert = () => list.toggleAttribute("inert", narrow.matches && !unfold);
   syncInert();
+  rail.setAttribute("data-foldable", "");
   /** 开或收。`keyed`：是键盘收的，焦点要是在目录里，交回开关（不然随着目录收起就丢了）。 */
   const setOpen = (open: boolean, keyed: boolean) => {
     const to = open ? 1 : 0;
@@ -284,6 +291,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       anchor = at;
     }
     unfold = to;
+    opening = open;
     // 瞄准点从此刻出发：掉头时只带着速度，不留「还想往原处去」的那股劲。
     fold.release(fold.v);
     rail.toggleAttribute("data-open", open);
@@ -301,7 +309,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       if (e.key === "Escape") setOpen(false, true);
       return;
     }
-    if (e.type !== "wheel" && e.target instanceof Node && (list.contains(e.target) || toggle.contains(e.target))) return;
+    // 目录里的滚轮是在滚目录（放不下的时候），不收。
+    if (e.target instanceof Node && (list.contains(e.target) || toggle.contains(e.target))) return;
     setOpen(false, false);
   };
   for (const type of ["wheel", "keydown", "pointerdown"]) addEventListener(type, shut, on);

@@ -126,7 +126,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
               <ol>
                 {marks.map((h) => (
                   <li>
-                    <a href={`#${h.slug}`} data-rail-tick data-level={h.depth}>
+                    <a href={`#${h.slug}`} data-rail-tick data-level={h.depth} data-press data-flat>
                       <span class="tick" aria-hidden="true" />
                       <span class="label">{h.text}</span>
                     </a>
