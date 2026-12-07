@@ -66,6 +66,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
   let composer: Composer | null = null;
   /** 触屏、键盘选字时「停一会儿算选好了」的计时。 */
   let settle = 0;
+  /** 「已复制」停一会儿再收起的计时。 */
+  let copyTimer = 0;
   /** 没发出去就关掉的，按句子记着，再点「评论」接着写。 */
   const drafts = new Map<string, string>();
 
@@ -149,6 +151,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const hide = () => {
     // 读者要收起（Esc、点别处、第二次右键）：排着的「停一会儿算选好了」作废，不让它过一会儿又把小条叫回来。
     clearTimeout(settle);
+    resetCopy();
     if (state === "off" || state === "leave") return;
     if (state === "compose" && target && composer) drafts.set(target.key, composer.area.value);
     state = "leave";
@@ -189,6 +192,21 @@ export function makeBar(p: Page, marks: Marks): Bar {
     return { x: (back ? l.left : l.right) - box.left, y: l.top - box.top, h: l.height };
   };
 
+  /** 菜单开着时按钮上的字变了（复制 ↔ 已复制）：宽度跟着，不裁掉「搜索」、不空出一截。 */
+  const refit = () => {
+    if (state !== "menu") return;
+    goal.w = sizes().menu;
+    run(tick);
+  };
+
+  /** 上一回复制的反馈不留到这一回：换了选区、收起时，计时作废，字回到「复制」。 */
+  const resetCopy = () => {
+    clearTimeout(copyTimer);
+    if (copyBtn.textContent === "复制") return;
+    copyBtn.textContent = "复制";
+    refit();
+  };
+
   /** 正在收起时又要出来：位置、大小、出没都从此刻的位置和速度掉头，瞄准点从此刻出发。 */
   const turn = () => {
     if (state !== "leave") return;
@@ -204,6 +222,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 右键菜单开着、选的还是那几句：菜单不退回小条（键盘选完马上右键，「停一会儿算选好了」晚到一步）。
     if (state === "menu" && target?.key === t.key) return;
     turn();
+    if (target?.key !== t.key) resetCopy();
     target = t;
     err.textContent = "";
     bar.dataset.state = "chip";
@@ -220,6 +239,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const t = targetOf(sel);
     if (!t) return false;
     turn();
+    if (target?.key !== t.key) resetCopy();
     target = t;
     err.textContent = "";
     bar.dataset.state = "menu";
@@ -311,9 +331,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
     try {
       await navigator.clipboard.writeText(copied.picked);
       copyBtn.textContent = "已复制";
-      // 「已复制」停一会儿再收起，只收起复制的那一回：这期间读者又选了别的（target 换了），那是新的输入，不动它。
-      setTimeout(() => {
-        copyBtn.textContent = "复制";
+      refit();
+      // 「已复制」停一会儿再收起，只收起复制的那一回（换了选区时 resetCopy 已经把这个计时作废了，判断留着当保险）。
+      clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
         if (target === copied && (state === "chip" || state === "menu")) hide();
       }, 600);
     } catch {
