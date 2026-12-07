@@ -193,7 +193,8 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
       this.focus(true);
     },
     append(md) {
-      editor.commands.insertContentAt(editor.state.doc.content.size, md, { contentType: "markdown" });
+      // 光标、选区不动：读者可能正在别处打字。
+      editor.commands.insertContentAt(editor.state.doc.content.size, md, { contentType: "markdown", updateSelection: false });
     },
     focus(atEnd = true) {
       if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));

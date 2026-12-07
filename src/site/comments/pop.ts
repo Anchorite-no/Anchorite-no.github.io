@@ -50,9 +50,7 @@ export function makePop(p: Page, marks: Marks): Pop {
       o.s.step(o.goal, f.move * boost(), dt, { aim: f.aim / boost() });
       paint(o);
       if (o.goal === 0 && o.s.settled(0, 0.002)) {
-        // 真拿掉了：写着的字记成草稿，再打开这一句（浮层、小条）时放回去。正在发的那个框不记：写着的就是正在发的。
         const c = composers.get(key);
-        if (c && !p.sending.has(c)) putDraft(p, key, c.value());
         if (c && p.boxes.get(key) === c) p.boxes.delete(key);
         composers.delete(key);
         o.el.remove();
@@ -190,8 +188,11 @@ export function makePop(p: Page, marks: Marks): Pop {
   };
 
   const shut = (o: Open) => {
+    // 收起时写着的字记成草稿，再打开这一句（浮层、小条）时放回去；正在发的那个框不记（写着的就是正在发的）。
     // 收起了就不算开着：这时这一句早先发的没发出去，记进草稿、下次打开时说（不说给正在缩回去的框）。
-    if (p.boxes.get(o.key) === composers.get(o.key)) p.boxes.delete(o.key);
+    const c = composers.get(o.key);
+    if (c && !p.sending.has(c)) putDraft(p, o.key, c.value());
+    if (c && p.boxes.get(o.key) === c) p.boxes.delete(o.key);
     o.s.release(o.s.v);
     o.goal = 0;
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");

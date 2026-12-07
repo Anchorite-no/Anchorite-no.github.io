@@ -570,8 +570,8 @@ export function makeComposer(o: ComposeOptions): Composer {
     append(md) {
       if (ed) ed.append(md);
       else {
-        const had = stubText().trim();
-        draft.textContent = had ? [had, md].join(NL + NL) : md;
+        // 只在末尾加一个文字节点：原来的字和光标都不动。
+        draft.append(stubText().trim() ? NL + NL + md : md);
         paintStub();
       }
       paintSend();
