@@ -588,12 +588,27 @@
   display: grid;
 }
 
-.cm-item {
-  padding: 12px 0;
+/*
+ * 一条评论、文末的一组：上下的留白和顶上的分隔线画在里面（::before、::after），框自己上下不留内边距、没有边框。
+ * 新的一条从 0 高长出来（grow.ts 改 height）：高是 0 就真的看不见，不剩一截内边距和线（原来第一帧冒出 25 像素）。
+ */
+.cm-item::before,
+.cm-item::after,
+.comments-thread::before,
+.comments-thread::after {
+  content: "";
+  display: block;
+  /* 线在留白外面（和原来的 border-top + padding 一样：线 1、空 12）。 */
+  box-sizing: content-box;
+  height: 12px;
+}
+
+.cm-item::before,
+.comments-thread::before {
   border-top: 1px solid var(--line);
 }
 
-.cm-list > .cm-item:first-child {
+.cm-list > .cm-item:first-child::before {
   border-top: 0;
 }
 
@@ -705,8 +720,9 @@
   margin-left: 28px;
 }
 
-.cm-replies .cm-item {
-  padding: 8px 0;
+.cm-replies .cm-item::before,
+.cm-replies .cm-item::after {
+  height: 8px;
 }
 
 .cm-reply-box .cm-compose {
@@ -881,11 +897,6 @@
   margin: 40px 0 8px;
   font-size: 1rem;
   font-weight: 600;
-}
-
-.comments-thread {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
 }
 
 .comments-thread .cm-list {

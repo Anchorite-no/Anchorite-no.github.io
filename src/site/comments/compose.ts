@@ -21,7 +21,7 @@ import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
-import { grow, isGrowing, shownHeight } from "./grow.ts";
+import { grow, isGrowing } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
 export interface Composer {
@@ -284,7 +284,7 @@ export function makeComposer(o: ComposeOptions): Composer {
       paintProgress(open ? 1 : 0);
       // 框高和出错那一行的高同一时刻成对记下：框的 ResizeObserver 拿两者的差算打字多出来的那一份。
       restH = box.getBoundingClientRect().height;
-      errH = shownHeight(err);
+      errH = err.hidden ? 0 : err.getBoundingClientRect().height;
       raise?.at(restH);
       raise?.done();
       raise = null;
@@ -495,7 +495,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
-    const e = shownHeight(err);
+    const e = err.hidden ? 0 : err.getBoundingClientRect().height;
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
