@@ -59,7 +59,7 @@ export function initGroups(): void {
     for (const d of groupsIn(main)) {
       const id = d.dataset.group ?? "";
       const home = list && [...d.querySelectorAll<HTMLAnchorElement>("a[href]")].some((a) => pageKey(new URL(a.href)) === leaving);
-      const keepOpen = list ? carried.has(id) || groupsIn(d).some((c) => carried.has(c.dataset.group ?? "")) : d.dataset.where === "post" && carried.has(id);
+      const keepOpen = list ? carried.has(id) : d.dataset.where === "post" && carried.has(id);
       d.open = keep.has(id) || home || keepOpen;
     }
   });
