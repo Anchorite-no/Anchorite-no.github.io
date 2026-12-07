@@ -99,11 +99,15 @@ const misc = [...tree.posts].sort((a, b) => b.data.date.valueOf() - a.data.date.
 
   /*
    * 文件夹名：和组那一行、文章页上的组名同样的字重（换页时是同一个东西飞过来，只变大小、位置、颜色，字重不跳），颜色是灰的。
-   * 从组那一行（墨色，后面带箭头）飞过来：出发那一帧还是原来的样子（data-arriving，src/motion/morph.ts），颜色渐变成灰，
-   * 箭头淡掉。箭头一直留着一个看不见的位置：它淡掉时字不挪。
+   * 从组那一行（墨色，后面带箭头）飞过来：出发那一帧照它此刻的样子画（data-arriving，颜色和箭头的透明度、朝向由换页引擎
+   * 量好给过来，src/motion/morph.ts），之后颜色渐变成灰、箭头转回、淡掉。过渡只在这一程里有（data-tinting）：平时挂着，
+   * 系统切深浅色时它会比别的字慢半拍。箭头一直留着一个看不见的位置：它淡掉时字不挪。
    */
   .shelf-name {
     font-weight: 600;
+  }
+
+  .shelf-name[data-tinting] {
     transition: color var(--ms-calm) var(--ease-calm);
   }
 
@@ -118,12 +122,17 @@ const misc = [...tree.posts].sort((a, b) => b.data.date.valueOf() - a.data.date.
     mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
       center / contain no-repeat;
     opacity: 0;
-    transition: opacity var(--ms-calm) var(--ease-calm);
   }
 
-  .shelf-name[data-arriving~="name"]::after {
-    opacity: 1;
-    transition: none;
+  .shelf-name[data-arriving]::after {
+    opacity: var(--arrive-o, 0);
+    rotate: var(--arrive-r, 0deg);
+  }
+
+  .shelf-name[data-tinting]::after {
+    transition:
+      opacity var(--ms-calm) var(--ease-calm),
+      rotate var(--ms-settle) var(--ease-settle);
   }
 
   ol {

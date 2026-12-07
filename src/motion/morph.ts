@@ -983,6 +983,27 @@ function besideKey(id: string, i: number, mate: Mover): string {
   return `${id}\u0000${i}\u0000${mate.el.dataset.morph ?? ""}`;
 }
 
+/** 正在从换页那一刻的样子渐变过去的：这一程的记号。又换了一程，旧的那一程的过渡结束时不去拿掉新这一程的 data-tinting。 */
+const tinting = new WeakMap<HTMLElement, object>();
+
+/**
+ * 交给新页面的样式以后，颜色、箭头的过渡只在这一程里有（data-tinting）：平时挂着过渡，系统切深浅色时组名会比同一行的
+ * 「几篇」慢半拍变色，那一下不是读者在这一行上做了什么。这一程的过渡都走完（或被换掉）就拿掉；没有要渐变的就当场拿掉。
+ */
+function tint(el: HTMLElement): void {
+  const token = {};
+  tinting.set(el, token);
+  el.dataset.tinting = "";
+  const done = () => {
+    if (tinting.get(el) !== token) return;
+    tinting.delete(el);
+    delete el.dataset.tinting;
+  };
+  const runs = el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
+  if (!runs.length) return done();
+  void Promise.allSettled(runs.map((a) => a.finished)).then(done);
+}
+
 /** 在收着的 <details> 里（不是它的标题那一行）：排出来看不见。 */
 function folded(el: HTMLElement): boolean {
   for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
@@ -1112,12 +1133,15 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       return g;
     });
     moving.push(...got);
-    // 颜色、样子是状态，归 CSS 管：换成新页面的样式那一刻，先照原来的颜色画一帧，再交给新页面的样式。新页面上给了颜色过渡的
-    // （按文件夹的列表上第一层文件夹的名字，从组那一行的墨色变成灰色小标题）就从原来的颜色渐变过去，不在出发那一刻一下变色。
-    // 别的样子（组名后面的箭头）由新页面按 data-arriving（原来的 class，只在这一帧有）自己接。节点挪了父亲，浏览器不算它
-    // 「变了」，不先这样画一帧，过渡不会起来。颜色要趁它还在旧页面上量（拿下来以后量不到）；capture 刚量过，不多排一次版。
-    const was = el.getAttribute("class") ?? "";
+    // 颜色、样子是状态，归 CSS 管：换成新页面的样式那一刻，先照此刻的样子画一帧，再交给新页面的样式，由它的过渡接着变
+    // （按文件夹的列表上第一层文件夹的名字，从组那一行的墨色变成灰色小标题，后面的箭头淡掉）。节点挪了父亲，浏览器不算它
+    // 「变了」，不先这样画一帧，过渡不会起来。此刻的样子要趁它还在旧页面上量（拿下来以后量不到）；capture 刚量过，不多排一次版。
+    // 量的是此刻画出来的值，不是哪一页声明的值：正在淡、正在转的箭头半路掉头，从这一刻的透明度、朝向接着变。
+    // 箭头是伪元素，写不了行内样式：透明度、朝向记成变量（--arrive-o、--arrive-r），新页面在 [data-arriving] 里按它画这一帧。
     const tints = parts.map((part) => getComputedStyle(part).color);
+    const after = getComputedStyle(el, "::after");
+    const bare = after.content === "none" || after.content === "normal" || after.content === "";
+    const look = { o: bare ? "0" : after.opacity, r: bare || after.rotate === "none" ? "0deg" : after.rotate };
     const ghost = el.cloneNode(true) as HTMLElement;
     ghost.style.visibility = "hidden";
     ghost.setAttribute("aria-hidden", "true");
@@ -1130,7 +1154,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       if (a.name !== "style" && a.name !== "aria-hidden" && a.name !== "data-ghost") el.setAttribute(a.name, a.value);
     }
     slot.replaceWith(el);
-    el.dataset.arriving = was;
+    el.dataset.arriving = "";
+    el.style.setProperty("--arrive-o", look.o);
+    el.style.setProperty("--arrive-r", look.r);
     parts.forEach((part, i) => (part.style.color = tints[i]));
     arriving.push({ el, parts });
     moved.push(el);
@@ -1375,7 +1401,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     run(() => {
       for (const { el, parts } of arriving) {
         delete el.dataset.arriving;
+        el.style.removeProperty("--arrive-o");
+        el.style.removeProperty("--arrive-r");
         for (const part of parts) part.style.removeProperty("color");
+        tint(el);
       }
       return false;
     });

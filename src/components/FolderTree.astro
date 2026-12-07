@@ -98,6 +98,26 @@ const countId = folder.folders.length ? `folder-count:${folder.path}` : countMor
     rotate: 90deg;
   }
 
+  /*
+   * 换页飞过来（按时间那边的同一组开没开和这里不一样）：出发那一帧照它此刻的样子画，箭头再转到这一页该朝的方向
+   * （和组那一行同一套，见 GroupList.astro、src/motion/morph.ts）。
+   */
+  .name[data-tinting] {
+    transition: color var(--ms-calm) var(--ease-calm);
+  }
+
+  .name[data-arriving]::after {
+    opacity: var(--arrive-o, 1) !important;
+    rotate: var(--arrive-r, 0deg) !important;
+    transition: none !important;
+  }
+
+  .name[data-tinting]::after {
+    transition:
+      rotate var(--ms-settle) var(--ease-settle),
+      opacity var(--ms-calm) var(--ease-calm);
+  }
+
   .count {
     flex: none;
     color: var(--muted);
