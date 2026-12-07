@@ -11,3 +11,8 @@ CLAUDE.md
 
 # 构建日志：每一次小迭代的记录，写「网站是怎么构建起来的」时用，留在本地。
 BUILD-LOG.md
+
+# 评论登录服务的密钥（server/comments/create-app.ts 写的）。
+server/comments/.env
+server/comments/.env.bak
+server/comments/*.pem

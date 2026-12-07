@@ -1,0 +1,11 @@
+# 在仓库根目录：docker compose -f server/comments/compose.yaml up -d --build
+# 只听本机的 8787，外面由 Caddy / Nginx 加上 HTTPS 转进来（见 README.md）。
+services:
+  comments:
+    build:
+      context: ../..
+      dockerfile: server/comments/Dockerfile
+    env_file: .env
+    ports:
+      - "127.0.0.1:8787:8787"
+    restart: unless-stopped

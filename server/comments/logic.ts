@@ -1,0 +1,175 @@
+// 登录服务里不碰网络的部分：给 GitHub App 签名、认哪些网页能来调、cookie、限频、登录完回到哪。
+// 都是给输入看输出，测试在 logic.test.ts。
+
+import { createPrivateKey, sign } from "node:crypto";
+
+const b64url = (buf: Buffer | string) => Buffer.from(buf).toString("base64url");
+
+/**
+ * GitHub App 的身份证明（JWT，RS256）：拿它去换装在博客仓库上的那个安装的令牌。
+ * 签发时间往前拨 60 秒，防服务器和 GitHub 的钟差一点；GitHub 最多认 10 分钟，这里给 9 分钟。
+ */
+export function appJwt(appId: string, privateKeyPem: string, nowSec: number): string {
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const body = b64url(JSON.stringify({ iat: nowSec - 60, exp: nowSec + 540, iss: appId }));
+  const sig = sign("RSA-SHA256", Buffer.from(`${head}.${body}`), createPrivateKey(privateKeyPem));
+  return `${head}.${body}.${b64url(sig)}`;
+}
+
+/** 这个网页能不能来调（CORS）：只认博客自己和本地开发的地址，原样回给浏览器；别的一律不认。 */
+export function allowOrigin(origin: string | undefined, allowed: readonly string[]): string | null {
+  return origin && allowed.includes(origin) ? origin : null;
+}
+
+/**
+ * 登录完回到哪：只能是认得的网页（防人借这个服务把读者带去别的站）。认得就返回规范的网址，不认得返回 null。
+ * 网址里原来的 # 后面那截去掉：回来时要在那里放一次性的码。
+ */
+export function safeReturn(url: string | null | undefined, allowed: readonly string[]): string | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!allowed.includes(u.origin)) return null;
+  u.hash = "";
+  return u.href;
+}
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (header ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      out[k] = part.slice(i + 1).trim();
+    }
+  }
+  return out;
+}
+
+/** 固定窗口限频：同一个人（或同一个地址）在 windowMs 里最多 limit 次。时间从外面传进来，好测。 */
+export class RateLimit {
+  private hits = new Map<string, { start: number; n: number }>();
+  private readonly limit: number;
+  private readonly windowMs: number;
+  constructor(limit: number, windowMs: number) {
+    this.limit = limit;
+    this.windowMs = windowMs;
+  }
+
+  /** 这一次算不算数：没超就记上返回 true，超了返回 false。 */
+  hit(key: string, now: number): boolean {
+    const h = this.hits.get(key);
+    if (!h || now - h.start >= this.windowMs) {
+      this.hits.set(key, { start: now, n: 1 });
+      if (this.hits.size > 10000) this.sweep(now);
+      return true;
+    }
+    if (h.n >= this.limit) return false;
+    h.n++;
+    return true;
+  }
+
+  private sweep(now: number): void {
+    for (const [k, h] of this.hits) if (now - h.start >= this.windowMs) this.hits.delete(k);
+  }
+}
+
+/** 到时间就忘的小表：一次性的码、读者令牌认出的是谁、文章在不在，都用它记一会儿。 */
+export class TtlMap<V> {
+  private items = new Map<string, { value: V; until: number }>();
+  private readonly ttlMs: number;
+  constructor(ttlMs: number) {
+    this.ttlMs = ttlMs;
+  }
+
+  get(key: string, now: number): V | undefined {
+    const it = this.items.get(key);
+    if (!it) return undefined;
+    if (now >= it.until) {
+      this.items.delete(key);
+      return undefined;
+    }
+    return it.value;
+  }
+
+  set(key: string, value: V, now: number): void {
+    this.items.set(key, { value, until: now + this.ttlMs });
+    if (this.items.size > 10000) for (const [k, it] of this.items) if (now >= it.until) this.items.delete(k);
+  }
+
+  /** 拿出来就删掉（一次性的码只能用一次）。 */
+  take(key: string, now: number): V | undefined {
+    const v = this.get(key, now);
+    this.items.delete(key);
+    return v;
+  }
+
+  delete(key: string): void {
+    this.items.delete(key);
+  }
+}
+
+/** 登录换来的东西，交给读者的浏览器。时间都换成绝对的毫秒，浏览器好判断过没过期。 */
+export interface Grant {
+  token: string;
+  /** 令牌什么时候过期（GitHub App 的用户令牌 8 小时）。0 表示不过期。 */
+  expiresAt: number;
+  refresh: string;
+  refreshExpiresAt: number;
+}
+
+/** GitHub 换令牌接口的回答 → Grant。回答里带着 error（码过期了、用过了）就返回那句错。 */
+export function toGrant(res: Record<string, unknown>, now: number): Grant | string {
+  if (typeof res.error === "string") return typeof res.error_description === "string" ? res.error_description : res.error;
+  if (typeof res.access_token !== "string") return "GitHub 没给令牌";
+  const secs = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : Number(res[k]) || 0);
+  return {
+    token: res.access_token,
+    expiresAt: secs("expires_in") ? now + secs("expires_in") * 1000 : 0,
+    refresh: typeof res.refresh_token === "string" ? res.refresh_token : "",
+    refreshExpiresAt: secs("refresh_token_expires_in") ? now + secs("refresh_token_expires_in") * 1000 : 0,
+  };
+}
+
+/** 放进 <script> 里的 JSON：把 < 转义，内容里的「</script>」就关不掉标签。 */
+export function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
+/**
+ * 登录完 GitHub 把读者送回来的那一页。小窗口登录的（读者还在文章页上）：把令牌交给打开它的那一页，只交给认得的
+ * 那个网址来源，然后关掉自己。整页跳过来的（手机上小窗口被拦了）：带着一次性的码回到文章，文章再拿码来换令牌，
+ * 令牌不进网址和浏览历史。出错了：在这一页上说清楚，给一个回文章的链接。
+ */
+export function callbackPage(o: { origin: string; back: string; grant?: Grant; code?: string; error?: string }): string {
+  const data = scriptJson(o);
+  return `<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${o.error ? "没登录上" : "登录好了"}</title>
+<style>body{font:16px/1.7 system-ui,sans-serif;margin:3em auto;max-width:28em;padding:0 20px;color:#141414}a{color:inherit}</style>
+<p id="msg">${o.error ? "没登录上。" : "登录好了，正在回到文章……"}</p>
+<script>
+const o = ${data};
+const msg = document.getElementById("msg");
+if (o.error) {
+  msg.textContent = "没登录上：" + o.error + "。";
+  const a = document.createElement("a"); a.href = o.back; a.textContent = "回到文章";
+  msg.append(" ", a);
+} else if (window.opener && o.grant) {
+  window.opener.postMessage({ anchoriteLogin: o.grant }, o.origin);
+  window.close();
+  msg.textContent = "登录好了，可以关掉这个窗口。";
+} else {
+  location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code || ""));
+}
+</script>
+</html>`;
+}

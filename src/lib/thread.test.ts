@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkRef, hash, normalize, parseThreadBody, QUOTE, quoteHref, threadBody, threadKey, threadTitle, type QuoteThread } from "./thread.ts";
+
+const site = "https://example.github.io";
+const q: QuoteThread = {
+  kind: "quote",
+  post: "how-the-date-flies",
+  quote: "弹簧的状态就是动画的进度",
+  prefix: "能动的东西都挂在弹簧上：",
+  suffix: "，半路改了目标",
+};
+
+test("哈希：同一段字总是同一个，换一个字就不同", () => {
+  assert.equal(hash("弹簧"), hash("弹簧"));
+  assert.notEqual(hash("弹簧"), hash("弹黄"));
+  assert.match(hash(""), /^[0-9a-z]+$/);
+});
+
+test("帖子的名字只看文章和原文，前后文不算", () => {
+  assert.equal(threadKey({ kind: "post", post: "a" }), "a");
+  assert.equal(threadKey(q), threadKey({ ...q, prefix: "别的", suffix: "" }));
+  assert.notEqual(threadKey(q), threadKey({ ...q, quote: "别的话" }));
+  assert.notEqual(threadKey(q), threadKey({ ...q, post: "b" }));
+});
+
+test("标题：文章帖是 id；一句话的帖是「id ¶ 原文」，长的截断", () => {
+  assert.equal(threadTitle({ kind: "post", post: "notes/a" }), "notes/a");
+  assert.equal(threadTitle(q), "how-the-date-flies ¶ 弹簧的状态就是动画的进度");
+  const long = threadTitle({ ...q, quote: "字".repeat(80) });
+  assert.equal(long, `how-the-date-flies ¶ ${"字".repeat(QUOTE.title)}…`);
+});
+
+test("正文写进去再读出来是同一个帖子", () => {
+  for (const t of [{ kind: "post" as const, post: "notes/a" }, q]) {
+    const back = parseThreadBody(threadBody(site, t));
+    assert.deepEqual(back, { ...t, key: threadKey(t) });
+  }
+});
+
+test("原文里有「-->」也不会把注释截断", () => {
+  const t = { ...q, quote: "箭头 --> 和 <!-- 都是字" };
+  const body = threadBody(site, t);
+  assert.equal(body.match(/-->/g)?.length, 2, "引文一处、注释结尾一处");
+  assert.deepEqual(parseThreadBody(body), { ...t, key: threadKey(t) });
+});
+
+test("不是博客开的帖子认不出", () => {
+  assert.equal(parseThreadBody("随便一个帖子"), null);
+  assert.equal(parseThreadBody("<!-- anchorite {坏的 json} -->"), null);
+  assert.equal(parseThreadBody('<!-- anchorite {"post":"a","kind":"别的"} -->'), null);
+});
+
+test("跳到那一句的链接：短句整句写，长句写头尾，连字符和逗号转义", () => {
+  assert.equal(quoteHref(site, { ...q, quote: "a-b, c" }), `${site}/posts/how-the-date-flies/#:~:text=a%2Db%2C%20c`);
+  const long = quoteHref(site, { ...q, quote: "一二三四五六七八九十" + "中".repeat(20) + "甲乙丙丁戊己庚辛壬癸" });
+  assert.ok(long.endsWith(`#:~:text=${encodeURIComponent("一二三四五六七八九十")},${encodeURIComponent("甲乙丙丁戊己庚辛壬癸")}`));
+});
+
+test("外面送来的描述：收拾空白，截短前后文，坏的说清楚为什么", () => {
+  assert.equal(normalize("  弹簧\n  的状态 "), "弹簧 的状态");
+  assert.deepEqual(checkRef({ kind: "quote", post: "a", quote: " 一句\n话 ", prefix: "x".repeat(50) + "前", suffix: "后" + "y".repeat(50) }), {
+    kind: "quote",
+    post: "a",
+    quote: "一句 话",
+    prefix: "x".repeat(QUOTE.context - 1) + "前",
+    suffix: "后" + "y".repeat(QUOTE.context - 1),
+  });
+  assert.deepEqual(checkRef({ kind: "post", post: "notes/第一篇" }), { kind: "post", post: "notes/第一篇" });
+  assert.equal(typeof checkRef(null), "string");
+  assert.equal(typeof checkRef({ kind: "post", post: "../etc" }), "string");
+  assert.equal(typeof checkRef({ kind: "post", post: "a b" }), "string");
+  assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "   ", prefix: "", suffix: "" }), "string");
+  assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "字".repeat(QUOTE.max + 1), prefix: "", suffix: "" }), "string");
+});
