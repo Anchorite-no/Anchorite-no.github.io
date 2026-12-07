@@ -307,12 +307,14 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   copyBtn.addEventListener("click", async () => {
     if (!target) return;
+    const copied = target;
     try {
-      await navigator.clipboard.writeText(target.picked);
+      await navigator.clipboard.writeText(copied.picked);
       copyBtn.textContent = "已复制";
+      // 「已复制」停一会儿再收起，只收起复制的那一回：这期间读者又选了别的（target 换了），那是新的输入，不动它。
       setTimeout(() => {
         copyBtn.textContent = "复制";
-        hide();
+        if (target === copied && (state === "chip" || state === "menu")) hide();
       }, 600);
     } catch {
       showErr("复制不了，按 Ctrl C 吧。");
