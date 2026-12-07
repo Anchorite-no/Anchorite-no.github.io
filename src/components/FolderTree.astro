@@ -1,47 +1,33 @@
 ---
-// 按文件夹的列表里第二层往下的一个文件夹（第一层是一块，src/pages/folders.astro）：收着是一行（文件夹名、里面一共几篇），
-// 点它就地卷开，里面先是子文件夹、再是文章，
-// 各按名字排（src/lib/groups.ts 的 buildTree）。开收、按下、箭头和组那一行（GroupList.astro）是同一套。
+// 按文件夹的列表里的一组：第二层的一个文件夹（第一层是分类，当小标题，src/pages/folders.astro；src/lib/groups.ts）。
+// 收着是一行（组名、几篇），点它就地卷开，里面是这一组的文章排成一列（更深的文件夹里的也算进来，按在组里的路径排）。
+// 开收、按下、箭头和按时间那边组的那一行（GroupList.astro）是同一套。
 //
-// 和按时间的列表是同一个东西的：直接装着文章的文件夹就是那边的一组，文件夹名用同一个 data-morph，切换排法时
-// 滑过去；文章那一行也是同一个（PostRow）。「几篇」：没有子文件夹的那一层数的就是这一组，和别处同一个数，配对；
-// 装着子文件夹的数的是里面所有的文章，意思不一样，不配对，跟着名字一起淡进淡出。
+// 和按时间的列表是同一个东西：组名、几篇用同一个 data-morph，切换排法时滑过去；文章那一行也是同一个（PostRow）。
 // 没有年份标题，文章那一行日期写全；年份和文章页日期里的年份是同一个（yearMorphOf），同一年的行都叫这个名字，
 // 换页时引擎只认和月日排在一起的那一个（src/motion/morph.ts 的 besideMate）。
-import type { Folder } from "../lib/groups.ts";
-import { countMorph, groupMorph, yearMorphOf, type Group, type Post } from "../lib/posts.ts";
+import { countMorph, groupMorph, yearMorphOf, type Group } from "../lib/posts.ts";
 import PostRow from "./PostRow.astro";
 
 interface Props {
-  folder: Folder<Post>;
-  titleOf: (path: string) => string;
-  groupOf: (post: Post) => Group | undefined;
+  group: Group;
 }
 
-const { folder, titleOf, groupOf } = Astro.props;
-const count = (f: Folder<Post>): number => f.posts.length + f.folders.reduce((n, c) => n + count(c), 0);
-const countId = folder.folders.length ? `folder-count:${folder.path}` : countMorph(folder.path);
+const { group } = Astro.props;
 ---
 
-<details class="group" data-group={folder.path} data-where="list">
+<details class="group" data-group={group.id} data-where="list">
   <summary class="head" data-press data-flat>
-    <span class="name" data-morph={groupMorph(folder.path)} data-lag data-whole="group" data-enter>{titleOf(folder.path)}</span>
-    <span class="count" data-morph={countId} data-lag data-whole="group" data-enter>
-      {count(folder)} 篇
+    <span class="name" data-morph={groupMorph(group.id)} data-lag data-whole="group" data-enter>{group.title}</span>
+    <span class="count" data-morph={countMorph(group.id)} data-lag data-whole="group" data-enter>
+      {group.members.length} 篇
     </span>
   </summary>
   <ol class="members">
     {
-      folder.folders.map((f) => (
+      group.members.map((p) => (
         <li>
-          <Astro.self folder={f} titleOf={titleOf} groupOf={groupOf} />
-        </li>
-      ))
-    }
-    {
-      folder.posts.map((p) => (
-        <li>
-          <PostRow post={p} year={yearMorphOf(p, groupOf(p))} />
+          <PostRow post={p} year={yearMorphOf(p, group)} />
         </li>
       ))
     }

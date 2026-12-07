@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildTree, byName, dirOf, lastSegment, listEntries, newest, nextIn, placeOf, postIdOf, slugOf } from "./groups.ts";
+import { buildTree, byName, dirOf, groupDirOf, lastSegment, listEntries, newest, nextIn, placeOf, postIdOf, slugOf } from "./groups.ts";
 
 const d = (s: string) => new Date(s);
 
@@ -31,6 +31,14 @@ test("_group.md 所在的文件夹；路径最后一段", () => {
   assert.equal(dirOf("courses\\co\\_group.md"), "courses/co");
   assert.equal(lastSegment("courses/co"), "co");
   assert.equal(lastSegment("co"), "co");
+});
+
+test("属于哪一组：第二层文件夹才是一组；第一层是分类，直接放在里面的不属于哪一组；更深的算进第二层那一组", () => {
+  assert.equal(groupDirOf(""), "");
+  assert.equal(groupDirOf("course-notes"), "");
+  assert.equal(groupDirOf("course-notes/computer-organization"), "course-notes/computer-organization");
+  assert.equal(groupDirOf("course-notes/computer-organization/chapter-1"), "course-notes/computer-organization");
+  assert.equal(groupDirOf(String.raw`course-notes\operating-systems`), "course-notes/operating-systems");
 });
 
 test("按名字排：数字按大小比，像资源管理器", () => {

@@ -1,5 +1,10 @@
-// 文章分组：src/content/posts 底下的一个文件夹就是一组，文件夹可以套文件夹。组名写在文件夹里的 _group.md，
-// 不写就用文件夹名。组里按文件名排（像文件夹里那样，数字按大小比：「2」在「10」前面），笔记不一定按时间写。
+// 文章分组：src/content/posts 底下第一层文件夹是分类（一个更大的文件夹，比如「课程笔记」），第二层文件夹才是一组
+// （一门课、一个系列，比如「计算机组成」）。按时间看，一组和一篇散着的文章是同一级；分类只在按文件夹的列表上当小标题。
+// 直接放在第一层里的文章不属于任何一组。第二层里再套的文件夹不另成一组，里面的文章算进第二层那一组（groupDirOf）。
+// 用户定的（2026-12-07）：原先「直接放着文章的文件夹就是一组」，「课程笔记」直接放着一篇，成了只有一篇的组，
+// 在按时间那边和自己的子文件夹并排，到了按文件夹又是它们的上一级，两边层级对不上。
+// 组名写在文件夹里的 _group.md，不写就用文件夹名。组里按文件名排（像文件夹里那样，数字按大小比：「2」在「10」前面），
+// 笔记不一定按时间写。
 // 文章的网址只看文件名、不看放在哪个文件夹：以后把写好的文章挪进一组，已经分享出去的链接照样打得开。
 // 这里都是纯函数：给路径、给文章，算出 id、在哪个文件夹、怎么排、首页两种排法各是什么样。
 
@@ -38,6 +43,15 @@ export function dirOf(entry: string): string {
   return parts.join("/");
 }
 
+/**
+ * 放在 `dir` 这个文件夹里（相对 posts 目录）的文章属于哪一组：第二层文件夹的路径（更深的算进它）；
+ * 不在文件夹里、或者直接放在第一层里的，不属于任何一组，返回空串。
+ */
+export function groupDirOf(dir: string): string {
+  const parts = posix(dir).split("/").filter(Boolean);
+  return parts.length < 2 ? "" : parts.slice(0, 2).join("/");
+}
+
 /** 按名字排，和资源管理器一样：数字按大小比，不分大小写。 */
 export const byName = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" }).compare;
 
@@ -59,7 +73,7 @@ export function newest(members: readonly Dated[]): Date {
 export type Entry<T, G> = { kind: "post"; post: T; date: Date } | { kind: "group"; group: G; members: T[]; date: Date };
 
 /**
- * 按时间的列表上一项一项是什么，从新到旧：不在文件夹里的文章一篇一项；一个文件夹（直接装着文章的那一层）一项，
+ * 按时间的列表上一项一项是什么，从新到旧：不属于哪一组的文章一篇一项；一组（第二层文件夹，见 groupDirOf）一项，
  * 排在里面最新那一篇的日期上（加了新的一篇，这组就排到前面），组员按 `order`（文件名）排。同一天的保持传进来的先后。
  */
 export function listEntries<T extends Dated, G>(

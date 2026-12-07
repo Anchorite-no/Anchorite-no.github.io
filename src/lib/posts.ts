@@ -1,11 +1,11 @@
 import { getCollection, type CollectionEntry } from "astro:content";
-import { buildTree, byName, lastSegment, listEntries, newest, placeOf, type Entry, type Folder } from "./groups.ts";
+import { buildTree, byName, groupDirOf, lastSegment, listEntries, newest, placeOf, type Entry, type Folder } from "./groups.ts";
 
 export type Post = CollectionEntry<"posts">;
 
 /**
- * 一组文章：直接装着文章的一个文件夹（src/lib/groups.ts）。组员按文件名排；在按时间的列表上排在最新那一篇的日期上，
- * 归到那一年。
+ * 一组文章：第二层的一个文件夹（第一层是分类，src/lib/groups.ts），更深的文件夹里的文章也算进来。组员按在这一组里的
+ * 路径排（文件名，数字按大小比）；在按时间的列表上排在最新那一篇的日期上，归到那一年。
  */
 export interface Group {
   /** 文件夹的路径（相对 posts 目录）。 */
@@ -25,6 +25,8 @@ export interface Catalog {
   /** 按文件夹的列表：一棵树，根装着不在任何文件夹里的文章。 */
   tree: Folder<Post>;
   groupOf(post: Post): Group | undefined;
+  /** 第二层的这个文件夹那一组（按文件夹的列表上用）。 */
+  groupAt(path: string): Group | undefined;
   /** 文件夹叫什么：_group.md 里写的组名，没写就是文件夹名。 */
   folderTitle(path: string): string;
 }
@@ -48,11 +50,16 @@ export async function getCatalog(): Promise<Catalog> {
   const place = new Map(posts.map((p) => [p, placeOf(relPath(p))]));
   const nameOf = (p: Post) => place.get(p)?.name ?? p.id;
   const dirOfPost = (p: Post) => place.get(p)?.dir ?? "";
-  const byFile = (a: Post, b: Post) => byName(nameOf(a), nameOf(b));
+  const groupDir = (p: Post) => groupDirOf(dirOfPost(p));
+  // 在这一组里的路径：组里再套的文件夹也按名字排在一起（「第一章/1」「第一章/2」「第二章/1」）。
+  const inGroup = (p: Post) => {
+    const rest = dirOfPost(p).slice(groupDir(p).length + 1);
+    return rest ? `${rest}/${nameOf(p)}` : nameOf(p);
+  };
 
   const members = new Map<string, Post[]>();
   for (const p of posts) {
-    const dir = dirOfPost(p);
+    const dir = groupDir(p);
     if (!dir) continue;
     const list = members.get(dir);
     if (list) list.push(p);
@@ -65,25 +72,25 @@ export async function getCatalog(): Promise<Catalog> {
       id: dir,
       title: folderTitle(dir),
       description: meta.get(dir)?.description,
-      members: [...list].sort(byFile),
+      members: [...list].sort((a, b) => byName(inGroup(a), inGroup(b))),
       date,
       year: date.getUTCFullYear(),
     });
   }
   const groupOf = (post: Post) => {
-    const dir = dirOfPost(post);
+    const dir = groupDir(post);
     return dir ? groups.get(dir) : undefined;
   };
 
   const dated = posts.map((post) => ({ id: post.id, date: post.data.date, post }));
-  const entries = listEntries(dated, (d) => groupOf(d.post), (a, b) => byFile(a.post, b.post)).map(
+  const entries = listEntries(dated, (d) => groupOf(d.post), (a, b) => byName(inGroup(a.post), inGroup(b.post))).map(
     (e): Entry<Post, Group> =>
       e.kind === "post"
         ? { kind: "post", post: e.post.post, date: e.date }
         : { kind: "group", group: e.group, members: e.members.map((m) => m.post), date: e.date },
   );
   const tree = buildTree(posts, dirOfPost, nameOf, folderTitle);
-  return { posts, entries, tree, groupOf, folderTitle };
+  return { posts, entries, tree, groupOf, groupAt: (path) => groups.get(path), folderTitle };
 }
 
 export function postUrl(id: string): string {
