@@ -1434,7 +1434,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       for (const { mover: m, mate } of fresh) {
         // 和同伴是同一个运动状态：位置、速度、瞄准点连同前面几级都照抄同伴的，整体挪开两者目标之差。只抄位置和速度的话，
         // 它的瞄准点全堆在此刻的位置上，同伴被接手接着飞时它却像从此刻出发、一出现就急刹，一串日期在半空拉开。
-        // 同伴正沿路走（横竖两根的瞄准点没人管）：按同伴此刻的速度、加速度摆（cruise）。
+        // 同伴正沿路走（横竖两根的瞄准点没人管）：按同伴此刻的速度、加速度摆（cruise）。这一程的频率倍数、瞄准点倍数、
+        // 慢不慢半拍也照抄：同一个瞄准点按不同的角频率读，加速度就不一样，开头几帧会和同伴拉开再合上。
+        [m.pace, m.aimK, m.lag] = [mate.pace, mate.aimK, mate.lag];
         const w = 2 * Math.PI * flyFreq() * mate.pace;
         const acc = mate.path ? accelOf(mate, w) : null;
         ([[m.x, mate.x, m.lx - mate.lx, 0], [m.y, mate.y, m.ly - mate.ly, 1]] as const).forEach(([sp, of, d, k]) => {
