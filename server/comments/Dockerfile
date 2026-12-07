@@ -5,7 +5,9 @@ WORKDIR /app
 # 没有依赖：Node 24 直接跑 .ts。标成 ES 模块。
 RUN echo '{"type":"module"}' > package.json
 COPY src/lib/thread.ts src/lib/thread.ts
-COPY server/comments/main.ts server/comments/github.ts server/comments/logic.ts server/comments/
+COPY server/comments/main.ts server/comments/github.ts server/comments/logic.ts server/comments/likes.ts server/comments/
+# 喜欢存在这里（compose.yaml 挂卷）：先建好、交给 node，新卷第一次挂上时照这个属主。
+RUN mkdir -p data && chown node:node data
 USER node
 ENV PORT=8787
 EXPOSE 8787

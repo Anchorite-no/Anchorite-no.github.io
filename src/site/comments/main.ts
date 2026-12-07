@@ -8,7 +8,7 @@
 import { makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
 import { makeMarks } from "./marks.ts";
-import { allIds, anchorAll, changed, takeKept, takePending, type Kept, type Page } from "./page.ts";
+import { anchorAll, changed, takeKept, takeLikes, takePending, type Kept, type Page } from "./page.ts";
 import { makePop } from "./pop.ts";
 import { makeSection } from "./section.ts";
 import { buildMap } from "./text.ts";
@@ -47,6 +47,7 @@ function init(): void {
     data: { post: null, quotes: [] },
     anchors: new Map(),
     orphans: [],
+    likes: new Map(),
     mine: new Set(),
     me: api.me(),
     signal: ac.signal,
@@ -76,6 +77,8 @@ function init(): void {
 
   const load = async () => {
     section.loading();
+    // 评论和喜欢一起读。喜欢没读到不拦着评论：数先空着，点的时候再说没点上。
+    const likes = api.likes(p.post).catch(() => null);
     try {
       p.data = await api.load(p.post);
     } catch (e) {
@@ -83,10 +86,10 @@ function init(): void {
       section.failed(e, load);
       return;
     }
+    const got = await likes;
     if (ac.signal.aborted) return;
+    if (got) takeLikes(p, got);
     anchorAll(p);
-    p.mine = await api.mine(allIds(p)).catch(() => new Set<string>());
-    if (ac.signal.aborted) return;
     section.render();
     changed(p, { kind: "load" });
     const k = takeKept(p.post);
@@ -133,7 +136,6 @@ function init(): void {
       const me = await api.resume();
       if (!me || ac.signal.aborted) return;
       p.me = me;
-      p.mine = await api.mine(allIds(p)).catch(() => p.mine);
       changed(p, { kind: "me" });
       const d = takePending(p.post);
       if (!d) return;

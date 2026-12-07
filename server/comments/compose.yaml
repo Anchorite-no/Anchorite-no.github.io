@@ -8,4 +8,10 @@ services:
     env_file: .env
     ports:
       - "127.0.0.1:8787:8787"
+    # 喜欢存在卷上（likes.db）：重建、更新容器不丢。
+    volumes:
+      - likes:/app/data
     restart: unless-stopped
+
+volumes:
+  likes:

@@ -1,21 +1,25 @@
 // 博客评论的登录服务。博客在 GitHub Pages 上，只能发现成的文件；读者用 GitHub 登录、换令牌这一步要一把不能
-// 放进网页的密钥，所以放在这里。它不存任何评论：评论、喜欢都在博客仓库的 GitHub Discussions 里。
+// 放进网页的密钥，所以放在这里。评论在博客仓库的 GitHub Discussions 里，这里不存；喜欢不用登录，这里记数（likes.ts）。
 //
 //   GET  /login?return=<文章网址>   带读者去 GitHub 授权（文章页开一个小窗口打开它）
 //   GET  /callback                  GitHub 送回来：换令牌，交给文章页
 //   POST /claim     {code}           整页跳回来的（小窗口被拦了）：拿一次性的码换令牌
 //   POST /refresh   {refresh}        令牌过期了换新的
 //   GET  /threads?post=<id>          一篇文章的帖子和评论（没登录的读者看的；记 30 秒）
-//   POST /threads   {帖子描述}       找到或开一个帖子（要带读者的令牌）：第一次评论、喜欢一句话之前
+//   POST /threads   {帖子描述}       找到或开一个帖子（要带读者的令牌）：第一次评论之前
+//   GET  /likes?post=<id>&reader=<记号>   一篇文章上的喜欢，和这个浏览器喜欢过哪些（不用登录）
+//   POST /likes     {post, key, on, reader, ref?}   喜欢或取消（不用登录），回这样东西现在几个人喜欢
 //   GET  /health
 //
 // 配置见 .env.example。没有依赖，Node 24 直接跑：node server/comments/main.ts
 
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { checkRef } from "../../src/lib/thread.ts";
+import { checkLike, checkRef, isReader } from "../../src/lib/thread.ts";
 import { GitHub, GitHubError, type Config } from "./github.ts";
+import { Likes } from "./likes.ts";
 import { allowOrigin, callbackPage, pageText, parseCookies, RateLimit, safeReturn, TtlMap, type Grant } from "./logic.ts";
 
 function env(name: string, fallback?: string): string {
@@ -51,6 +55,10 @@ const checkPosts = process.env.CHECK_POSTS !== "0";
 const secureCookie = cfg.publicUrl.startsWith("https://");
 
 const gh = new GitHub(cfg);
+/** 喜欢存在哪：Docker 里是挂了卷的 /app/data（compose.yaml）。 */
+const likesFile = process.env.LIKES_DB ?? "data/likes.db";
+mkdirSync(dirname(likesFile), { recursive: true });
+const likes = new Likes(likesFile);
 const claims = new TtlMap<Grant>(60_000);
 /** 用过的登录（state → 回到哪）：后退回到 GitHub、又被送回来时认得出，安静地回文章。 */
 const used = new TtlMap<string>(30 * 60_000);
@@ -60,6 +68,9 @@ const limits = {
   login: new RateLimit(30, 10 * 60_000),
   read: new RateLimit(120, 60_000),
   open: new RateLimit(30, 60 * 60_000),
+  // 喜欢不用登录，只能按 IP 和浏览器的记号挡刷数：正常读者十分钟点不了这么多下。
+  like: new RateLimit(120, 10 * 60_000),
+  likeReader: new RateLimit(60, 10 * 60_000),
 };
 
 function ipOf(req: IncomingMessage): string {
@@ -233,6 +244,29 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     const t = await gh.ensure(ref);
     return send(res, 200, { id: t.id, number: t.number, url: t.url, key: t.key }, cors);
+  }
+
+  if (url.pathname === "/likes" && req.method === "GET") {
+    if (!limits.read.hit(ip, now)) return oops(res, 429, "读得太频繁了，过一会儿再看", cors);
+    const ref = checkRef({ kind: "post", post: url.searchParams.get("post") });
+    if (typeof ref === "string") return oops(res, 400, ref, cors);
+    const reader = url.searchParams.get("reader");
+    return send(res, 200, likes.forPost(ref.post, isReader(reader) ? reader : undefined), { ...cors, "cache-control": "no-store" });
+  }
+
+  if (url.pathname === "/likes" && req.method === "POST") {
+    if (!origin) return oops(res, 403, "这个网页不能来点喜欢", cors);
+    const ask = checkLike(await readJson(req));
+    if (typeof ask === "string") return oops(res, 400, ask, cors);
+    if (!limits.like.hit(ip, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
+    // 喜欢的那篇文章、那一句在不在博客上（和开帖子一样）；取消不用查：没有的东西取消了也什么都不变。
+    if (ask.on && checkPosts) {
+      const text = await postText(ask.post);
+      if (text === null) return oops(res, 404, "博客上没有这篇文章", cors);
+      if (ask.ref && !text.includes(ask.ref.quote.replace(/\s+/g, ""))) return oops(res, 409, "文章里找不到这句话，可能刚改过，刷新一下再试", cors);
+    }
+    const n = likes.set(ask.post, ask.key, ask.reader, ask.on, now, ask.ref);
+    return send(res, 200, { n }, { ...cors, "cache-control": "no-store" });
   }
 
   return oops(res, 404, "没有这个地址", cors);

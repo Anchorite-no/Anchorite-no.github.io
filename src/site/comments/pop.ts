@@ -130,12 +130,14 @@ export function makePop(p: Page, marks: Marks): Pop {
       p.failed.delete(key);
       k.note(failed);
     }
-    const id = `cm-pop-${t.number}`;
+    // 按句子起名（还没有帖子的句子编号都是 0）：换气泡时新旧两个浮层同时在，名字不能撞。
+    const id = `cm-pop-${t.key.replace(/[^\w-]/g, "-")}`;
     const el = h("div", { class: "cm-pop", id, role: "dialog", "aria-label": "这一句的评论", tabindex: -1, "data-comments-ui": true }, [
       h("blockquote", { class: "cm-quote" }, [quote]),
       h("div", { class: "cm-pop-bar" }, [
-        heartButton(p, () => t.id, () => t.hearts, "喜欢这一句", undefined, "喜欢这一句"),
-        h("a", { class: "cm-link", href: t.url, target: "_blank", rel: "noopener" }, ["在 GitHub 上看"]),
+        heartButton(p, () => t.key, "喜欢这一句", "喜欢这一句", () => (t.ref.kind === "quote" ? t.ref : undefined)),
+        // 只被喜欢过、还没人评论的句子在 GitHub 上没有帖子：不放一个点了去不了哪的链接。
+        t.url ? h("a", { class: "cm-link", href: t.url, target: "_blank", rel: "noopener" }, ["在 GitHub 上看"]) : null,
       ]),
       list,
       k.el,

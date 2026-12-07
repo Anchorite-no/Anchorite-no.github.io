@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkRef, hash, normalize, parseThreadBody, QUOTE, quoteHref, threadBody, threadKey, threadTitle, type QuoteThread } from "./thread.ts";
+import { checkLike, checkRef, commentLikeKey, hash, isReader, normalize, parseThreadBody, QUOTE, quoteHref, threadBody, threadKey, threadTitle, type QuoteThread } from "./thread.ts";
 
 const site = "https://example.github.io";
 const q: QuoteThread = {
@@ -72,4 +72,23 @@ test("外面送来的描述：收拾空白，截短前后文，坏的说清楚�
   assert.equal(typeof checkRef({ kind: "post", post: "a b" }), "string");
   assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "   ", prefix: "", suffix: "" }), "string");
   assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "字".repeat(QUOTE.max + 1), prefix: "", suffix: "" }), "string");
+});
+
+test("喜欢：整篇、一句话、一条评论的键；一句话要带着对得上的原文", () => {
+  const reader = "AbCdEfGhIjKlMnOpQrStUv";
+  assert.ok(isReader(reader));
+  assert.ok(!isReader("short"));
+  assert.ok(!isReader("有中文有中文有中文有中文有中文有中文"));
+  assert.deepEqual(checkLike({ post: "how-it-moves", key: "how-it-moves", on: true, reader }), { post: "how-it-moves", key: "how-it-moves", on: true, reader });
+  const ref: QuoteThread = { kind: "quote", post: "how-it-moves", quote: "反馈最先落在按钮上。", prefix: "前文", suffix: "后文" };
+  const ok = checkLike({ post: "how-it-moves", key: threadKey(ref), on: false, reader, ref });
+  assert.ok(typeof ok !== "string" && ok.ref?.quote === ref.quote && ok.on === false);
+  assert.equal(typeof checkLike({ post: "how-it-moves", key: commentLikeKey("DC_kwDOAbc123"), on: true, reader }), "object");
+  // 键和原文对不上、原文是别的文章的、没带原文、记号不对、on 不是布尔：都不收。
+  assert.equal(checkLike({ post: "how-it-moves", key: "how-it-moves#zzz", on: true, reader, ref }), "喜欢的那一句对不上");
+  assert.equal(checkLike({ post: "how-it-moves", key: threadKey({ ...ref, post: "other" }), on: true, reader, ref: { ...ref, post: "other" } }), "喜欢的那一句对不上");
+  assert.equal(typeof checkLike({ post: "how-it-moves", key: threadKey(ref), on: true, reader }), "string");
+  assert.equal(checkLike({ post: "how-it-moves", key: "how-it-moves", on: true, reader: "x" }), "记号不对");
+  assert.equal(checkLike({ post: "how-it-moves", key: "how-it-moves", on: "yes", reader }), "不知道是喜欢还是取消");
+  assert.equal(typeof checkLike({ post: "../etc", key: "../etc", on: true, reader }), "string");
 });

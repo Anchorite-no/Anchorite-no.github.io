@@ -16,3 +16,6 @@ BUILD-LOG.md
 server/comments/.env
 server/comments/.env.bak
 server/comments/*.pem
+
+# 本机跑评论服务时喜欢存在这里（server/comments/likes.ts，默认 data/likes.db）
+/data/

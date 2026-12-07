@@ -3,23 +3,23 @@
 // 喜欢：点了同一帧心就填上、数加一（先在本地改），没点上再改回来，旁边一句为什么（第 6、7 条）。
 
 import { ago } from "../../lib/date.ts";
-import type { Comment, Thread } from "../../lib/thread.ts";
+import { commentLikeKey, type Comment, type QuoteThread, type Thread } from "../../lib/thread.ts";
 import { pressable } from "../../motion/press.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { needMe, post, saveKept, setHeart, type Page } from "./page.ts";
+import { likeCount, post, saveKept, setHeart, type Page } from "./page.ts";
 
 /**
- * 心形按钮：id() 是帖子或评论的 id，数和填没填按此刻的数据画。还没有帖子（id 是空的，比如还没人评论过的文章）时，
- * 点下去用 open 先开帖子（返回帖子的 id）再喜欢。
+ * 心形按钮：key() 是喜欢的那样东西（src/lib/thread.ts：整篇、一句话和帖子同名，评论是 c: 加 id），数和填没填按此刻的
+ * 数据画。不用登录（登录服务记数）；喜欢一句话时带上那一句的描述（ref），还没人评论过的句子服务靠它记下原文。
  * 每点一下，读者要的那一头（want）翻过来，同一帧照它画；后面一个同步过程把服务对到读者最后要的那一头：
- * 等登录、等网络的时候再点，就是改主意（点回去就是不要了），不会被忽略、也不会排队一下一下去切（第 4、6 条）。
+ * 等网络的时候再点，就是改主意（点回去就是不要了），不会被忽略、也不会排队一下一下去切（第 4、6 条）。
  * words：按钮上写着的字（喜欢这一句、喜欢这一篇）：单独一个心在评论区顶上看不出是什么（第 11 条）。评论上的心
  * 跟着评论，看得懂，只写数。
  */
-export function heartButton(p: Page, id: () => string, count: () => number, label: string, open?: () => Promise<string>, words?: string): HTMLElement {
+export function heartButton(p: Page, key: () => string, label: string, words?: string, ref?: () => QuoteThread | undefined): HTMLElement {
   const n = h("span", { class: "cm-heart-n" });
   const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [heart(), words ? h("span", {}, [words]) : null, n]);
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
@@ -28,9 +28,9 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   let want: boolean | null = null;
   let syncing = false;
   const paint = () => {
-    const mine = p.mine.has(id());
+    const mine = p.mine.has(key());
     const on = want ?? mine;
-    const c = count() + (on === mine ? 0 : on ? 1 : -1);
+    const c = likeCount(p, key()) + (on === mine ? 0 : on ? 1 : -1);
     n.textContent = c > 0 ? String(c) : "";
     btn.setAttribute("aria-pressed", String(on));
   };
@@ -39,17 +39,10 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   const sync = async () => {
     syncing = true;
     try {
-      await needMe(p);
-      let sid = id();
-      // 还没有帖子：读者最后不要了（登录的时候又点回去），就不开帖子（开了是一个公开的空帖子）。
-      if (!sid) {
-        if (!want || !open) return;
-        sid = await open();
-      }
       // 对到读者最后要的那一头；对的时候又点了（want 变了），接着对。
-      while (want !== null && p.mine.has(sid) !== want) await setHeart(p, sid, want);
+      while (want !== null && p.mine.has(key()) !== want) await setHeart(p, key(), want, ref?.());
     } catch (e) {
-      if (!(e instanceof ApiError && e.kind === "cancel")) err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+      err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
     } finally {
       syncing = false;
       want = null;
@@ -58,13 +51,13 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   };
   btn.addEventListener("click", () => {
     err.textContent = "";
-    want = !(want ?? p.mine.has(id()));
+    want = !(want ?? p.mine.has(key()));
     paint();
     if (!syncing) sync();
   });
   const off = (c: { kind: string; id?: string }) => {
     if (!wrap.isConnected) return p.listeners.delete(off);
-    if (c.kind === "me" || c.kind === "load" || c.kind === "thread" || (c.kind === "heart" && c.id === id())) paint();
+    if (c.kind === "load" || (c.kind === "heart" && c.id === key())) paint();
   };
   p.listeners.add(off);
   return wrap;
@@ -120,7 +113,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   }
   const reply = h("button", { type: "button", class: "cm-link", "data-press": true }, ["回复"]);
   pressable(reply);
-  item.append(whoLine(c), body, h("div", { class: "cm-actions" }, [heartButton(p, () => c.id, () => c.hearts, "喜欢这条评论"), reply]));
+  item.append(whoLine(c), body, h("div", { class: "cm-actions" }, [heartButton(p, () => commentLikeKey(c.id), "喜欢这条评论"), reply]));
 
   const parent = top ?? c;
   let list = holder;

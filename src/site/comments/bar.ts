@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, keepFailed, post, putDraft, saveKept, takeDraft, toggleHeart, type Page } from "./page.ts";
+import { heartQuote, keepFailed, post, putDraft, saveKept, takeDraft, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -180,8 +180,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   };
 
   const paintLike = () => {
-    const t = target && p.anchors.get(target.key)?.thread;
-    const on = !!t && p.mine.has(t.id);
+    const on = !!target && p.mine.has(target.key);
     likeBtn.textContent = on ? "已喜欢" : "喜欢";
     likeBtn.setAttribute("aria-pressed", String(on));
   };
@@ -350,9 +349,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     err.textContent = "";
     likeBtn.setAttribute("aria-busy", "");
     try {
-      const have = p.anchors.get(t.key)?.thread;
-      if (have && p.mine.has(have.id)) await toggleHeart(p, have.id);
-      else await heartQuote(p, t.ref);
+      await heartQuote(p, t.ref);
       likeBtn.removeAttribute("aria-busy");
       hide();
       getSelection()?.removeAllRanges();
@@ -465,7 +462,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   });
 
   const off = (c: { kind: string }) => {
-    if (c.kind === "heart" || c.kind === "me") paintLike();
+    if (c.kind === "heart" || c.kind === "load") paintLike();
   };
   p.listeners.add(off);
 

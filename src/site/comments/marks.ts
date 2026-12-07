@@ -16,7 +16,7 @@ import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { bubble, h, heart } from "./dom.ts";
-import type { Anchor, Page } from "./page.ts";
+import { likeCount, type Anchor, type Page } from "./page.ts";
 import { buildMap, rangeOf } from "./text.ts";
 
 interface Line {
@@ -101,15 +101,15 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
 
   const label = (m: Mark) => {
     const t = m.a.thread;
-    return t.commentCount ? `这一句有 ${t.commentCount} 条评论` : `${t.hearts} 人喜欢这一句`;
+    return t.commentCount ? `这一句有 ${t.commentCount} 条评论` : `${likeCount(p, t.key)} 人喜欢这一句`;
   };
-  const kind = (m: Mark) => (m.a.thread.commentCount ? "comment" : m.a.thread.hearts ? "heart" : "none");
+  const kind = (m: Mark) => (m.a.thread.commentCount ? "comment" : likeCount(p, m.a.key) ? "heart" : "none");
 
   /** 气泡里的图标和数（飞着的不换）。 */
   const paintPin = (m: Mark) => {
     if (m.fly) return;
     const t = m.a.thread;
-    const text = t.commentCount ? String(t.commentCount) : String(t.hearts);
+    const text = t.commentCount ? String(t.commentCount) : String(likeCount(p, t.key));
     const k = kind(m);
     if (m.shown === `${k}:${text}`) return;
     m.shown = `${k}:${text}`;
@@ -481,7 +481,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
         // 它要变成这一句的气泡：图标和数先换成气泡的，宽度由弹簧从按钮宽收到气泡宽。
         const old = m.pin;
         m.pin = el;
-        el.replaceChildren(bubble(), h("span", { class: "cm-pin-n", "data-n": String(a.thread.commentCount || a.thread.hearts) }));
+        el.replaceChildren(bubble(), h("span", { class: "cm-pin-n", "data-n": String(a.thread.commentCount || likeCount(p, a.key)) }));
         el.setAttribute("aria-label", label(m));
         el.setAttribute("aria-expanded", "false");
         el.onclick = () => open(key);

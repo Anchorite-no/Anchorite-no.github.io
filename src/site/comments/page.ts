@@ -1,9 +1,9 @@
-// 一篇文章上评论的状态，和几处（小条、浮层、文末）都要用的动作：登录、发评论、喜欢。
+// 一篇文章上评论的状态，和几处（小条、浮层、文末）都要用的动作：登录、发评论、喜欢（不用登录，登录服务记数）。
 // 动作先在本地改好、通知各处重画（读者的那一下同一帧就看得见），再去问服务；失败了改回来，把原因交给调用的那一处
 // 在原地说（第 6、7 条）。
 
 import { findQuote } from "../../lib/anchor.ts";
-import type { Comment, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
+import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 import { ApiError, type Api, type Me } from "./api.ts";
 import type { Composer } from "./compose.ts";
@@ -31,6 +31,9 @@ export interface Page {
   anchors: Map<string, Anchor>;
   /** 找不回位置的（文章改过）：只在文末列出，原句划掉。 */
   orphans: Thread[];
+  /** 每样东西几个人喜欢（键见 src/lib/thread.ts：整篇、一句话和帖子同名，评论是 c: 加 id）。 */
+  likes: Map<string, number>;
+  /** 这个浏览器喜欢过的（同样的键）。 */
   mine: Set<string>;
   me: Me | null;
   signal: AbortSignal;
@@ -99,38 +102,41 @@ export function anchorAll(p: Page): void {
   }
 }
 
-/** 这一篇上所有能点喜欢的东西（帖子、评论、回复）。 */
-export function allIds(p: Page): string[] {
-  const ids: string[] = [];
-  const threads = [...(p.data.post ? [p.data.post] : []), ...p.data.quotes];
-  for (const t of threads) {
-    ids.push(t.id);
-    for (const c of t.comments) {
-      ids.push(c.id);
-      for (const r of c.replies) ids.push(r.id);
-    }
-  }
-  return ids;
+/** 几个人喜欢这样东西。 */
+export function likeCount(p: Page, key: string): number {
+  return p.likes.get(key) ?? 0;
 }
 
-/** 喜欢的东西（帖子或评论）在哪：拿来就地改数。 */
-function subject(p: Page, id: string): { hearts: number } | undefined {
-  for (const t of [...(p.data.post ? [p.data.post] : []), ...p.data.quotes]) {
-    if (t.id === id) return t;
-    for (const c of t.comments) {
-      if (c.id === id) return c;
-      for (const r of c.replies) if (r.id === id) return r;
-    }
-  }
-  return undefined;
+/**
+ * 一句话在这一篇的数据里（还没有就加一个空的：没人评论过、还没有帖子，id 是空的，第一次评论时才开帖子，threadFor）。
+ * 有了它，这一句就能找回位置、画线和气泡。
+ */
+export function sentence(p: Page, ref: QuoteThread): Thread {
+  const key = threadKey(ref);
+  const have = p.data.quotes.find((t) => t.key === key);
+  if (have) return have;
+  const t: Thread = { id: "", number: 0, url: "", key, ref, hearts: 0, commentCount: 0, comments: [] };
+  p.data.quotes.push(t);
+  const at = findQuote(p.map.text, ref);
+  if (at !== null) p.anchors.set(key, { key, thread: t, start: at, end: at + ref.quote.length });
+  return t;
 }
 
-/** 登录了就是那个人；没有就登录（小窗口）。登录完重新问一遍我点过哪些喜欢。 */
+/** 读进来的喜欢放进这一篇的数据：数、我喜欢过哪些；被喜欢过、还没有帖子的句子加进来（找回位置要在这之后）。 */
+export function takeLikes(p: Page, set: LikeSet): void {
+  p.likes = new Map(Object.entries(set.counts));
+  p.mine = new Set(set.mine);
+  for (const ref of set.quotes) {
+    const key = threadKey(ref);
+    if (!p.data.quotes.some((t) => t.key === key)) p.data.quotes.push({ id: "", number: 0, url: "", key, ref, hearts: 0, commentCount: 0, comments: [] });
+  }
+}
+
+/** 登录了就是那个人；没有就登录（小窗口）。只有写评论要登录，喜欢不用。 */
 export async function needMe(p: Page): Promise<Me> {
   if (p.me) return p.me;
   const me = await p.api.login();
   p.me = me;
-  p.mine = await p.api.mine(allIds(p)).catch(() => p.mine);
   changed(p, { kind: "me" });
   return me;
 }
@@ -193,12 +199,19 @@ export function takeKept(post: string): Kept | null {
   }
 }
 
-/** 这个帖子（还没有就开一个）。开了的放进这一篇的数据里，一句话的找好位置。 */
+/**
+ * 这个帖子（还没有就开一个）。开了的放进这一篇的数据里，一句话的找好位置。只被喜欢过的句子已经在数据里、还没有帖子
+ * （id 是空的）：开了以后填上它的 id，线和气泡还是原来那一份。
+ */
 export async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
   const key = threadKey(ref);
   const have = ref.kind === "post" ? p.data.post : p.data.quotes.find((t) => t.key === key);
-  if (have) return have;
+  if (have?.id) return have;
   const t = await p.api.ensure(ref);
+  if (have) {
+    Object.assign(have, { id: t.id, number: t.number, url: t.url });
+    return have;
+  }
   if (ref.kind === "post") p.data.post = t;
   else {
     p.data.quotes.push(t);
@@ -228,36 +241,40 @@ export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: stri
   return { thread, comment };
 }
 
-/** 喜欢 / 不喜欢了。先在本地改（同一帧看得见），失败了改回来再抛出去。 */
-export async function toggleHeart(p: Page, id: string): Promise<void> {
-  await needMe(p);
-  await setHeart(p, id, !p.mine.has(id));
+/** 喜欢 / 不喜欢了。先在本地改（同一帧看得见），失败了改回来再抛出去。不用登录。 */
+export async function toggleHeart(p: Page, key: string, ref?: QuoteThread): Promise<void> {
+  await setHeart(p, key, !p.mine.has(key), ref);
 }
 
-/** 把喜欢设成 on（已经是就什么都不做）。先在本地改（同一帧看得见），失败了改回来再抛出去。要先登录好。 */
-export async function setHeart(p: Page, id: string, on: boolean): Promise<void> {
-  if (p.mine.has(id) === on) return;
-  const s = subject(p, id);
+/**
+ * 把喜欢设成 on（已经是就什么都不做）。先在本地改（同一帧看得见），失败了改回来再抛出去；成功了用服务给的数
+ * （别人同时也点了的话，数跟着对上）。不用登录。
+ */
+export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThread): Promise<void> {
+  if (p.mine.has(key) === on) return;
   const flip = (v: boolean) => {
-    if (v) p.mine.add(id);
-    else p.mine.delete(id);
-    if (s) s.hearts = Math.max(0, s.hearts + (v ? 1 : -1));
-    changed(p, { kind: "heart", id });
+    if (v) p.mine.add(key);
+    else p.mine.delete(key);
+    p.likes.set(key, Math.max(0, likeCount(p, key) + (v ? 1 : -1)));
+    changed(p, { kind: "heart", id: key });
   };
   flip(on);
   try {
-    await p.api.heart(id, on);
+    const n = await p.api.like(p.post, key, on, ref);
+    if (p.mine.has(key) === on && n !== likeCount(p, key)) {
+      p.likes.set(key, n);
+      changed(p, { kind: "heart", id: key });
+    }
   } catch (e) {
     flip(!on);
     throw e;
   }
 }
 
-/** 喜欢一句话：这句还没有帖子就先开一个。 */
-export async function heartQuote(p: Page, ref: ThreadRef): Promise<Thread> {
-  await needMe(p);
-  const t = await threadFor(p, ref);
+/** 喜欢 / 不喜欢一句话：这一句先加进数据里（有了线和气泡的位置），不用开帖子。 */
+export async function heartQuote(p: Page, ref: QuoteThread): Promise<Thread> {
+  const t = sentence(p, ref);
   changed(p, { kind: "thread", thread: t });
-  await toggleHeart(p, t.id);
+  await toggleHeart(p, t.key, ref);
   return t;
 }

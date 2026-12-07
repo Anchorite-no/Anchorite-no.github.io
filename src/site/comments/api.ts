@@ -1,11 +1,12 @@
 // 评论的数据：读帖子、登录、开帖子、发评论、喜欢。
 //
-// 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复、喜欢由浏览器拿着读者自己的令牌直接去 GitHub。
+// 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复由浏览器拿着读者自己的令牌直接去 GitHub。
+// 喜欢不用登录，也找登录服务（它记数，src/lib/thread.ts 的 LikeSet）：认的是这个浏览器自己生成的记号（readerId）。
 // 开发时没配登录服务的地址：用一套假的，存在这个浏览器里，登录一点就成，好在本地把界面全走一遍（慢一点回来，
 // 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子）。
 // 正式的站上没配地址：不开评论（没有入口，正文照常）。
 
-import type { Comment, PostThreads, Thread, ThreadRef } from "../../lib/thread.ts";
+import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 
 /**
@@ -43,12 +44,38 @@ export interface Api {
   logout(): void;
   /** 整页登录回来时接上；没有要接的返回 null。 */
   resume(): Promise<Me | null>;
-  /** 这些帖子、评论里，我点过喜欢的。 */
-  mine(ids: string[]): Promise<Set<string>>;
+  /** 一篇文章上的喜欢，和这个浏览器喜欢过哪些（不用登录）。 */
+  likes(post: string): Promise<LikeSet>;
   ensure(ref: ThreadRef): Promise<Thread>;
   /** html：编辑器渲染好的样子（假的拿它显示；真的不用，GitHub 自己按 Markdown 渲染）。 */
   comment(threadId: string, body: string, replyTo?: string, html?: string): Promise<Comment>;
-  heart(subjectId: string, on: boolean): Promise<void>;
+  /** 喜欢或取消（不用登录）：key 见 src/lib/thread.ts；一句话带着它的描述。返回这样东西现在几个人喜欢。 */
+  like(post: string, key: string, on: boolean, ref?: QuoteThread): Promise<number>;
+}
+
+const READER = "anchorite-reader";
+let memoryReader = "";
+
+/**
+ * 这个浏览器的记号：第一次要用时生成 16 个随机字节，存在本机，之后一直用它（喜欢认它，不认人）。存不了（隐私模式、
+ * 关了存储）就只在这一页用：照样能点，刷新以后认不出点过。
+ */
+function readerId(): string {
+  const make = () => {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  try {
+    let id = localStorage.getItem(READER);
+    if (!id) {
+      id = make();
+      localStorage.setItem(READER, id);
+    }
+    return id;
+  } catch {
+    memoryReader ||= make();
+    return memoryReader;
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,6 +84,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface FakeStore {
   threads: Thread[];
+  /** 喜欢：每样东西几个人、被喜欢过的句子、这个浏览器喜欢过哪些。 */
+  counts?: Record<string, number>;
+  quotes?: QuoteThread[];
   mine: string[];
 }
 
@@ -114,8 +144,12 @@ class Fake implements Api {
     return null;
   }
 
-  async mine(): Promise<Set<string>> {
-    return new Set(this.read().mine);
+  async likes(post: string): Promise<LikeSet> {
+    this.post = post;
+    await this.wait();
+    const s = this.read();
+    const counts = s.counts ?? {};
+    return { counts, quotes: (s.quotes ?? []).filter((q) => counts[threadKey(q)]), mine: s.mine.filter((k) => counts[k]) };
   }
 
   async ensure(ref: ThreadRef): Promise<Thread> {
@@ -166,21 +200,19 @@ class Fake implements Api {
     return c;
   }
 
-  async heart(subjectId: string, on: boolean): Promise<void> {
+  async like(post: string, key: string, on: boolean, ref?: QuoteThread): Promise<number> {
+    this.post = post;
     await this.wait();
     const s = this.read();
-    const had = s.mine.includes(subjectId);
-    if (on === had) return;
-    s.mine = on ? [...s.mine, subjectId] : s.mine.filter((x) => x !== subjectId);
-    const bump = (n: number) => Math.max(0, n + (on ? 1 : -1));
-    for (const t of s.threads) {
-      if (t.id === subjectId) t.hearts = bump(t.hearts);
-      for (const c of t.comments) {
-        if (c.id === subjectId) c.hearts = bump(c.hearts);
-        for (const r of c.replies) if (r.id === subjectId) r.hearts = bump(r.hearts);
-      }
+    const counts = (s.counts ??= {});
+    const had = s.mine.includes(key);
+    if (on !== had) {
+      s.mine = on ? [...s.mine, key] : s.mine.filter((x) => x !== key);
+      counts[key] = Math.max(0, (counts[key] ?? 0) + (on ? 1 : -1));
+      if (ref && !(s.quotes ??= []).some((q) => threadKey(q) === key)) s.quotes.push(ref);
+      this.write(s);
     }
-    this.write(s);
+    return counts[key] ?? 0;
   }
 }
 
@@ -350,15 +382,8 @@ class Real implements Api {
     return this.adopt(g);
   }
 
-  async mine(ids: string[]): Promise<Set<string>> {
-    if (!this.saved || !ids.length) return new Set();
-    const data = await this.gql(
-      `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Reactable { id reactionGroups { content viewerHasReacted } } } }`,
-      { ids },
-    );
-    return new Set(
-      (data.nodes as any[]).filter((n) => n?.reactionGroups?.some((g: any) => g.content === "HEART" && g.viewerHasReacted)).map((n) => n.id as string),
-    );
+  likes(post: string): Promise<LikeSet> {
+    return this.call(`/likes?post=${encodeURIComponent(post)}&reader=${encodeURIComponent(readerId())}`);
   }
 
   async ensure(ref: ThreadRef): Promise<Thread> {
@@ -379,9 +404,13 @@ class Real implements Api {
     return toComment(data.addDiscussionComment.comment);
   }
 
-  async heart(subjectId: string, on: boolean): Promise<void> {
-    const op = on ? "addReaction" : "removeReaction";
-    await this.gql(`mutation($s: ID!) { ${op}(input: { subjectId: $s, content: HEART }) { reaction { content } } }`, { s: subjectId });
+  async like(post: string, key: string, on: boolean, ref?: QuoteThread): Promise<number> {
+    const r = await this.call("/likes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ post, key, on, reader: readerId(), ref }),
+    });
+    return Number(r?.n ?? 0);
   }
 }
 

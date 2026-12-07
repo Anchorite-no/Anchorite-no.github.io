@@ -183,3 +183,62 @@ export interface PostThreads {
   post: Thread | null;
   quotes: Thread[];
 }
+
+// ---- 喜欢：不登录也能点，登录服务记数（server/comments/likes.ts） ----
+//
+// 用户定的（2026-12-07）：喜欢只是点一下表个态，先登录太重；写评论要公开署名，才要登录。所以喜欢不再是 GitHub 上的心，
+// 由登录服务自己记：每个浏览器第一次点时生成一个随机记号（reader），存在本机；同一个记号对同一样东西只算一次，再点是取消。
+
+/**
+ * 一篇文章上的喜欢：每样东西几个人喜欢（键见下面），被喜欢过的句子（还没人评论过的句子没有帖子，页面靠它的原文和前后文
+ * 找回位置、画线），这个浏览器喜欢过哪些。
+ */
+export interface LikeSet {
+  counts: Record<string, number>;
+  quotes: QuoteThread[];
+  mine: string[];
+}
+
+/** 喜欢一条评论的键：c: 加 GitHub 上那条评论的 id。整篇、一句话的键和帖子同名（threadKey）。 */
+export function commentLikeKey(id: string): string {
+  return `c:${id}`;
+}
+
+/** 浏览器自己生成的记号：16 到 64 个 base64url 字符（前端用 16 个随机字节，22 个字符）。 */
+const READER = /^[A-Za-z0-9_-]{16,64}$/;
+/** GitHub 的节点 id：字母、数字、下划线、= 和 -。 */
+const COMMENT_KEY = /^c:[A-Za-z0-9_=-]{1,120}$/;
+
+export function isReader(x: unknown): x is string {
+  return typeof x === "string" && READER.test(x);
+}
+
+/** 点一下喜欢（或取消）：哪篇文章、喜欢的是什么（key）、喜欢还是取消、谁（reader）；一句话的连同原文和前后文。 */
+export interface LikeAsk {
+  post: string;
+  key: string;
+  on: boolean;
+  reader: string;
+  ref?: QuoteThread;
+}
+
+/**
+ * 浏览器送来的「喜欢」像不像样：像样就整理好返回，不像样返回一句为什么。键要对得上：整篇就是文章 id；一句话要带着
+ * 那一句的描述，键是它的 threadKey，文章是同一篇；评论是 c: 加 id。只看形状，不管文章、那一句在不在（登录服务去问博客）。
+ */
+export function checkLike(x: unknown): LikeAsk | string {
+  if (typeof x !== "object" || x === null) return "不是一个对象";
+  const o = x as Record<string, unknown>;
+  const post = checkRef({ kind: "post", post: o.post });
+  if (typeof post === "string") return post;
+  if (typeof o.on !== "boolean") return "不知道是喜欢还是取消";
+  if (!isReader(o.reader)) return "记号不对";
+  const key = o.key;
+  if (typeof key !== "string") return "不知道喜欢的是什么";
+  const base = { post: post.post, key, on: o.on, reader: o.reader };
+  if (key === post.post || COMMENT_KEY.test(key)) return base;
+  const ref = checkRef(o.ref);
+  if (typeof ref === "string") return ref;
+  if (ref.kind !== "quote" || ref.post !== post.post || threadKey(ref) !== key) return "喜欢的那一句对不上";
+  return { ...base, ref };
+}
