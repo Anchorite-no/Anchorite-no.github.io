@@ -6,15 +6,15 @@
 // （气泡就在它右上角外面），窄屏上铺满正文那么宽；放在那一句最后一行的下面，下面放不下、上面放得下就放上面。
 // 点外面、按 Esc、再点一次气泡都是关；Esc 关的时候焦点回到气泡上。
 
-import { COMMENT, feel } from "../../motion/feel.ts";
+import { boost, COMMENT, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
 import { makeComposer } from "./compose.ts";
 import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { heartButton, renderComment, renderList } from "./list.ts";
+import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { post, type Page } from "./page.ts";
+import { post, type Change, type Page } from "./page.ts";
 
 interface Open {
   key: string;
@@ -44,7 +44,7 @@ export function makePop(p: Page, marks: Marks): Pop {
   const tick = (dt: number): boolean => {
     const f = feel();
     for (const [key, o] of live) {
-      o.s.step(o.goal, f.move, dt, { aim: f.aim });
+      o.s.step(o.goal, f.move * boost(), dt, { aim: f.aim / boost() });
       paint(o);
       if (o.goal === 0 && o.s.settled(0, 0.002)) {
         o.el.remove();
@@ -67,7 +67,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const below = line.y + line.h + 10;
     const roomBelow = innerHeight - (box.top + below);
     const above = line.y - 10 - height;
-    const top = roomBelow < height && box.top + above > 0 ? above : below;
+    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const top = roomBelow < height && box.top + above > head ? above : below;
     o.el.style.left = `${left}px`;
     o.el.style.top = `${top}px`;
     const pr = pin.getBoundingClientRect();
@@ -91,9 +92,14 @@ export function makePop(p: Page, marks: Marks): Pop {
         grow(el);
       },
     });
-    const off = (c: { kind: string }) => {
+    // 别处（文末、小条）往这一句发了一条：浮层开着就加进来（这里发的已经在了，不重复）。
+    const off = (c: Change) => {
       if (!k.el.isConnected) return p.listeners.delete(off);
       if (c.kind === "me") k.setMe(p.me);
+      if (c.kind === "thread" && c.thread.key === t.key && c.comment) {
+        const cm = c.comment;
+        setTimeout(() => k.el.isConnected && appendMissing(p, list, t, cm, c.parent));
+      }
     };
     p.listeners.add(off);
     const id = `cm-pop-${t.number}`;

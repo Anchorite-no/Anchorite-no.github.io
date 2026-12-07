@@ -12,7 +12,7 @@
 
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
 import { threadKey, type QuoteThread } from "../../lib/thread.ts";
-import { COMMENT, feel } from "../../motion/feel.ts";
+import { boost, COMMENT, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
@@ -82,14 +82,17 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   const tick = (dt: number): boolean => {
     const f = feel();
+    // 系统开了「减少动态效果」：更快到位（boost），不改成淡入淡出。
+    const fr = f.move * boost();
+    const aim = f.aim / boost();
     for (const [sp, to] of [
       [X, goal.x],
       [Y, goal.y],
       [W, goal.w],
       [H, goal.h],
     ] as const)
-      sp.step(to, f.move, dt, { aim: f.aim });
-    S.step(goal.s, f.move, dt, { aim: f.aim });
+      sp.step(to, fr, dt, { aim });
+    S.step(goal.s, fr, dt, { aim });
     paint();
     const still = X.settled(goal.x, 0.3) && Y.settled(goal.y, 0.3) && W.settled(goal.w, 0.3) && H.settled(goal.h, 0.3) && S.settled(goal.s, 0.002);
     if (still && state === "leave") {
@@ -116,16 +119,25 @@ export function makeBar(p: Page, marks: Marks): Bar {
     run(tick);
   };
 
-  /** 放在 rect（相对 .post-body 的一行）下面；下面放不下就放上面。 */
+  /** 放在 rect（相对 .post-body 的一行）下面；下面放不下、上面（顶栏底下）放得下就放上面。 */
   const below = (line: { y: number; h: number }, hh: number) => {
     const box = p.body.getBoundingClientRect();
+    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     const under = line.y + line.h + COMMENT.below;
-    return box.top + under + hh > innerHeight - 8 && box.top + line.y - COMMENT.below - hh > 0 ? line.y - COMMENT.below - hh : under;
+    return box.top + under + hh > innerHeight - 8 && box.top + line.y - COMMENT.below - hh > head ? line.y - COMMENT.below - hh : under;
   };
 
   const sizes = () => {
     const row = inner.firstElementChild as HTMLElement;
     return { chip: talkBtn.offsetLeft + talkBtn.offsetWidth + 4, menu: row.offsetWidth, h: inner.offsetHeight };
+  };
+
+  /** 出错的话：在小条现在的宽里折行（只露出两个按钮时也不被裁掉一半），小条长高。 */
+  const showErr = (msg: string) => {
+    err.style.maxWidth = `${Math.max(goal.w - 20, 80)}px`;
+    err.textContent = msg;
+    goal.h = inner.offsetHeight;
+    run(tick);
   };
 
   const clearMark = () => CSS.highlights?.delete("cm-pending");
@@ -175,14 +187,21 @@ export function makeBar(p: Page, marks: Marks): Bar {
     return { x: (back ? l.left : l.right) - box.left, y: l.top - box.top, h: l.height };
   };
 
+  /** 正在收起时又要出来：位置、大小、出没都从此刻的位置和速度掉头，瞄准点从此刻出发。 */
+  const turn = () => {
+    if (state !== "leave") return;
+    for (const sp of [X, Y, W, H, S]) sp.release(sp.v);
+  };
+
   const showChip = () => {
-    if (state === "compose" || state === "leave") return;
+    if (state === "compose") return;
     const sel = getSelection();
     const t = targetOf(sel);
     const hand = t && sel && handOf(sel);
     if (!t || !hand) return hide();
     // 右键菜单开着、选的还是那几句：菜单不退回小条（键盘选完马上右键，「停一会儿算选好了」晚到一步）。
     if (state === "menu" && target?.key === t.key) return;
+    turn();
     target = t;
     err.textContent = "";
     bar.dataset.state = "chip";
@@ -198,6 +217,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const sel = getSelection();
     const t = targetOf(sel);
     if (!t) return false;
+    turn();
     target = t;
     err.textContent = "";
     bar.dataset.state = "menu";
@@ -270,19 +290,14 @@ export function makeBar(p: Page, marks: Marks): Bar {
     try {
       const have = p.anchors.get(t.key)?.thread;
       if (have && p.mine.has(have.id)) await toggleHeart(p, have.id);
-      else {
-        await heartQuote(p, t.ref);
-        marks.draw(t.key);
-      }
+      else await heartQuote(p, t.ref);
       likeBtn.removeAttribute("aria-busy");
       hide();
       getSelection()?.removeAllRanges();
     } catch (e) {
       likeBtn.removeAttribute("aria-busy");
       if (e instanceof ApiError && e.kind === "cancel") return;
-      err.textContent = e instanceof ApiError ? `没点上：${e.message}。` : "没点上，再点一次。";
-      goal.h = inner.offsetHeight;
-      run(tick);
+      showErr(e instanceof ApiError ? `没点上：${e.message}。` : "没点上，再点一次。");
     }
   });
 
@@ -298,9 +313,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
         hide();
       }, 600);
     } catch {
-      err.textContent = "复制不了，按 Ctrl C 吧。";
-      goal.h = inner.offsetHeight;
-      run(tick);
+      showErr("复制不了，按 Ctrl C 吧。");
     }
   });
 
@@ -340,7 +353,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   document.addEventListener(
     "selectionchange",
     () => {
-      if (state === "compose" || state === "leave") return;
+      if (state === "compose") return;
       const sel = getSelection();
       if (!sel || sel.isCollapsed) {
         if (state === "chip" || state === "menu") hide();

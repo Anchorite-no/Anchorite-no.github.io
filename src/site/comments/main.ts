@@ -60,7 +60,8 @@ function init(): void {
 
   // 数据变了：线和气泡跟着变（一句话多了一条、有人喜欢了）。
   p.listeners.add((c) => {
-    if (c.kind === "thread" || c.kind === "heart" || c.kind === "load") marks.refresh();
+    if (c.kind === "load") marks.refresh(true);
+    else if (c.kind === "thread" || c.kind === "heart") marks.refresh();
   });
 
   const load = async () => {

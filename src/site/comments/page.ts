@@ -16,7 +16,8 @@ export interface Anchor {
   end: number;
 }
 
-export type Change = { kind: "load" } | { kind: "me" } | { kind: "thread"; thread: Thread; comment?: Comment } | { kind: "heart"; id: string };
+/** parent：comment 是回复时，它回复的那条顶层评论。 */
+export type Change = { kind: "load" } | { kind: "me" } | { kind: "thread"; thread: Thread; comment?: Comment; parent?: string } | { kind: "heart"; id: string };
 
 export interface Page {
   api: Api;
@@ -142,7 +143,7 @@ export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: stri
     thread.comments.push(comment);
     thread.commentCount++;
   }
-  changed(p, { kind: "thread", thread, comment });
+  changed(p, { kind: "thread", thread, comment, parent: parent?.id });
   return { thread, comment };
 }
 

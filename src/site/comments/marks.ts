@@ -42,11 +42,18 @@ interface Mark {
   fly: { el: HTMLElement; x: Spring; y: Spring; w: Spring; merge: boolean; tw: number } | null;
   /** 气泡上显示的数：飞着的时候还是旧的，到了才换。 */
   shown: string;
+  /** 上一次画的是哪种（comment / heart / none）：从 none 变出来的，线才从头画。 */
+  kindShown: string;
+  /** 窄屏的插槽要不要从 0 长出来：读者自己做的（发了、喜欢了）才长；读进来的、换了窗口宽的直接占好位置，正文不被推着动。 */
+  grow: boolean;
 }
 
 export interface Marks {
-  /** 数据变了：加上新的句子，去掉没了的，数换成新的。 */
-  refresh(): void;
+  /**
+   * 数据变了：加上新的句子，去掉没了的，数换成新的。loaded：这是读进来的（安静地淡出来、线是画好的）；
+   * 不然是读者刚做的（新出现的线从句首画到句尾，已经画着的线不动、只换样子）。
+   */
+  refresh(loaded?: boolean): void;
   /** 重新量、重新摆（窗口变了、字体到了、折叠块开收了）。 */
   layout(): void;
   pin(key: string): HTMLElement | null;
@@ -56,8 +63,6 @@ export interface Marks {
   wide(): boolean;
   /** 发出去的那个按钮飞到这一句的气泡上：新的句子它就变成气泡，已有气泡的落到气泡上、数加一。 */
   land(key: string, el: HTMLElement): void;
-  /** 这一句的线从头画（喜欢了一句还没评论的话）。 */
-  draw(key: string): void;
   /**
    * 小条要往这一句发东西了：数据先变（发出去就回来了），但这一句的气泡、数要等按钮飞到了才变，新的句子也不要
    * 自己淡出一个气泡来（那个按钮就是它的气泡）。没发出去就 cancel。
@@ -108,7 +113,8 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     const k = kind(m);
     if (m.shown === `${k}:${text}`) return;
     m.shown = `${k}:${text}`;
-    m.pin.replaceChildren(k === "heart" ? heart() : bubble(), h("span", { class: "cm-pin-n" }, [text]));
+    // 数写在属性里、由 CSS 画（::after）：窄屏上气泡插在正文里，数要是文字，复制、Ctrl F、阅读模式都会带上它。
+    m.pin.replaceChildren(k === "heart" ? heart() : bubble(), h("span", { class: "cm-pin-n", "data-n": text }));
     m.pin.dataset.kind = k;
     m.pin.setAttribute("aria-label", label(m));
     for (const l of m.lines) l.dataset.kind = k;
@@ -135,10 +141,13 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       drawGoal: quiet ? 1 : 0,
       fly: null,
       shown: "",
+      kindShown: "none",
+      grow: !quiet,
     };
     if (quiet) m.pin.dataset.enter = "";
     marks.set(a.key, m);
     paintPin(m);
+    m.kindShown = kind(m);
     return m;
   };
 
@@ -156,8 +165,10 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       else end.insertBefore(slot, end.childNodes[r.endOffset] ?? null);
       m.slot = slot;
       if (!m.fly) slot.append(m.pin);
-      m.slotW.hold(0);
-      slot.style.width = "0px";
+      // 读者自己做的、正在飞过来的：从 0 长出来，看得见是它推开了后面的字。别的直接占好位置。
+      const w = m.grow || m.fly ? 0 : m.pin.offsetWidth + 4;
+      m.slotW.hold(w);
+      slot.style.width = `${w}px`;
     }
     p.map = buildMap(p.prose);
   };
@@ -270,7 +281,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
         } else if (m.slot.style.width !== `${to}px`) {
           m.slot.style.width = `${to}px`;
           reflow = true;
-        }
+        } else if (!m.fly) m.grow = false;
       }
     }
     // 插槽变宽了，后面的字挪了：线跟着重摆。
@@ -377,7 +388,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     run(tick);
   };
 
-  const refresh = () => {
+  const refresh = (loaded = false) => {
     const seen = new Set<string>();
     for (const a of p.anchors.values()) {
       seen.add(a.key);
@@ -386,7 +397,18 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       if (m) {
         m.a = a;
         paintPin(m);
-      } else add(a, true);
+        const now = kind(m);
+        // 原来看不见（还没人评论、喜欢）的这一句现在有了：线从句首画出来。已经画着的不动。
+        if (m.kindShown === "none" && now !== "none" && !loaded) {
+          m.draw.hold(0);
+          m.drawGoal = 1;
+          m.grow = true;
+        }
+        m.kindShown = now;
+      } else {
+        const n = add(a, loaded);
+        if (!loaded) n.drawGoal = 1;
+      }
     }
     for (const [key, m] of marks) {
       if (seen.has(key)) continue;
@@ -457,7 +479,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
         // 它要变成这一句的气泡：图标和数先换成气泡的，宽度由弹簧从按钮宽收到气泡宽。
         const old = m.pin;
         m.pin = el;
-        el.replaceChildren(bubble(), h("span", { class: "cm-pin-n" }, [String(a.thread.commentCount || a.thread.hearts)]));
+        el.replaceChildren(bubble(), h("span", { class: "cm-pin-n", "data-n": String(a.thread.commentCount || a.thread.hearts) }));
         el.setAttribute("aria-label", label(m));
         el.setAttribute("aria-expanded", "false");
         el.onclick = () => open(key);
@@ -473,13 +495,6 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       delete el.dataset.flying;
       m.drawGoal = 0;
       layout();
-    },
-    draw(key) {
-      const m = marks.get(key);
-      if (!m) return;
-      m.draw.hold(0);
-      m.drawGoal = 1;
-      run(tick);
     },
     hot: setHot,
     stop() {

@@ -9,9 +9,9 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { heartButton, renderComment, renderList } from "./list.ts";
+import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, post, type Page } from "./page.ts";
+import { heartQuote, post, type Change, type Page } from "./page.ts";
 import { rangeOf } from "./text.ts";
 
 export interface Section {
@@ -51,18 +51,31 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     setTimeout(() => marks.hot(null), 1600);
   };
 
+  /** 各句那一组：按句子记着，有新评论时往里加，不整块重画。 */
+  const groups = new Map<string, HTMLElement>();
+  const sub = h("h3", { class: "comments-sub" }, ["对句子的评论"]);
+
+  const groupOf = (key: string): HTMLElement | null => {
+    const a = p.anchors.get(key);
+    if (!a || a.thread.ref.kind !== "quote") return null;
+    const q = h("button", { type: "button", class: "cm-quote cm-quote-link", "data-press": true, "data-flat": true }, [a.thread.ref.quote]);
+    pressable(q);
+    q.addEventListener("click", () => jump(a.key));
+    const g = h("div", { class: "comments-thread", "data-key": key }, [q, renderList(p, a.thread)]);
+    groups.set(key, g);
+    return g;
+  };
+
   const renderQuotes = () => {
     quotes.replaceChildren();
+    groups.clear();
     const live = [...p.anchors.values()].filter((a) => a.thread.commentCount > 0).sort((a, b) => a.start - b.start);
     const lost = p.orphans.filter((t) => t.commentCount > 0);
     if (!live.length && !lost.length) return;
-    quotes.append(h("h3", { class: "comments-sub" }, ["对句子的评论"]));
+    quotes.append(sub);
     for (const a of live) {
-      if (a.thread.ref.kind !== "quote") continue;
-      const q = h("button", { type: "button", class: "cm-quote cm-quote-link", "data-press": true, "data-flat": true }, [a.thread.ref.quote]);
-      pressable(q);
-      q.addEventListener("click", () => jump(a.key));
-      quotes.append(h("div", { class: "comments-thread" }, [q, renderList(p, a.thread)]));
+      const g = groupOf(a.key);
+      if (g) quotes.append(g);
     }
     for (const t of lost) {
       if (t.ref.kind !== "quote") continue;
@@ -101,13 +114,47 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     paintCount();
   };
 
-  const off = (c: { kind: string; thread?: { ref: { kind: string } } }) => {
+  /**
+   * 别处发了一条：等发的那一处自己放好（它在 await 之后放，这里晚一轮再看），这里还没有就加上、长出来。
+   * 一句话第一次有评论：那一组按它在正文里的位置插进去，整组长出来。别的组、别的回复框一个不动。
+   */
+  const take = (c: Change) => {
+    if (c.kind !== "thread" || !c.comment) return;
+    const t = c.thread;
+    const cm = c.comment;
+    setTimeout(() => {
+      if (!el.isConnected) return;
+      paintCount();
+      if (t.ref.kind === "post") {
+        let l = list.querySelector<HTMLElement>(".cm-list");
+        if (!l) list.replaceChildren((l = renderList(p, null)));
+        appendMissing(p, l, t, cm, c.parent);
+        return;
+      }
+      const old = groups.get(t.key);
+      if (old) {
+        appendMissing(p, old.querySelector<HTMLElement>(".cm-list")!, t, cm, c.parent);
+        return;
+      }
+      const a = p.anchors.get(t.key);
+      const g = groupOf(t.key);
+      if (!a || !g) return;
+      if (!sub.isConnected) quotes.prepend(sub);
+      const after = [...groups.entries()].filter(([k]) => k !== t.key).map(([k, el]) => [p.anchors.get(k)?.start ?? Infinity, el] as const).find(([s]) => s > a.start);
+      if (after) after[1].before(g);
+      else {
+        const lostFirst = quotes.querySelector("[data-lost]");
+        if (lostFirst) lostFirst.before(g);
+        else quotes.append(g);
+      }
+      grow(g);
+    });
+  };
+
+  const off = (c: Change) => {
     if (!el.isConnected) return p.listeners.delete(off);
     if (c.kind === "me") composer?.setMe(p.me);
-    if (c.kind === "thread" && c.thread?.ref.kind === "quote") {
-      renderQuotes();
-      paintCount();
-    }
+    take(c);
   };
   p.listeners.add(off);
 

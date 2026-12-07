@@ -29,14 +29,30 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   };
   paint();
   pressable(btn);
+  let busy = false;
   btn.addEventListener("click", async () => {
+    if (busy) return;
     err.textContent = "";
+    // 还没有帖子：要先开帖子（等网络），心先在这一帧填上、数加一（第 6 条），开好、喜欢好了按数据重画；
+    // 没成改回来。等着的时候再点不算（不然第二下成了取消）。
+    const opening = !id() && !!first;
+    if (opening) {
+      busy = true;
+      btn.setAttribute("aria-busy", "");
+      btn.setAttribute("aria-pressed", "true");
+      n.textContent = String(count() + 1);
+    }
     try {
-      if (!id() && first) await first();
+      if (opening) await first!();
       else await toggleHeart(p, id());
     } catch (e) {
-      if (e instanceof ApiError && e.kind === "cancel") return;
-      err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+      if (!(e instanceof ApiError && e.kind === "cancel")) err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+    } finally {
+      if (opening) {
+        busy = false;
+        btn.removeAttribute("aria-busy");
+        paint();
+      }
     }
   });
   const off = (c: { kind: string; id?: string }) => {
@@ -132,6 +148,26 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     setOpen(!open);
   });
   return item;
+}
+
+/**
+ * 别处发的一条（在浮层里、小条里、文末另一处），这一串里也要有：已经有了（就是在这里发的）就不加；
+ * 是回复就加到它回复的那条下面。新加的从 0 高长出来，别的东西一个不动（不整块重画：别的回复框里写着的字不丢）。
+ */
+export function appendMissing(p: Page, list: HTMLElement, thread: Thread, c: Comment, parentId?: string): void {
+  if (list.querySelector(`[data-id="${CSS.escape(c.id)}"]`)) return;
+  let el: HTMLElement;
+  if (parentId) {
+    const parent = thread.comments.find((x) => x.id === parentId);
+    const replies = list.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(parentId)}"] > .cm-replies`);
+    if (!parent || !replies) return;
+    el = renderComment(p, thread, c, parent, replies);
+    replies.append(el);
+  } else {
+    el = renderComment(p, thread, c);
+    list.append(el);
+  }
+  grow(el);
 }
 
 /** 一串评论（一个帖子的）。没有就是空的。 */

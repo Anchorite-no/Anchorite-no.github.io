@@ -582,3 +582,14 @@
 .cm-heart span + .cm-heart-n:not(:empty)::before {
   content: "· ";
 }
+
+/* 气泡里的数由 CSS 画：不是正文的字，复制、Ctrl F、阅读模式都碰不到。插槽整个不能选。 */
+.cm-pin-n::after {
+  content: attr(data-n);
+}
+
+.cm-slot,
+.cm-pin {
+  user-select: none;
+  -webkit-user-select: none;
+}
