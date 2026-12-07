@@ -171,6 +171,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   let errShown = false;
   /** 说的是哪一种：编辑器没加载出来（重新加载好了就收），还是没发出去（改了字才收）。 */
   let errKind: "load" | "send" | "note" | null = null;
+  /** 外面要框里说的一句（字是从哪儿搬过来的）：加载失败的话盖过它时记着，加载好了放回来；读者改了字就不要了。 */
+  let note = "";
   /** action：补救的入口，放在这句话后面（第 7 条：补救的入口就在旁边）。 */
   const setErr = (msg: string, kind: "load" | "send" | "note" | null = null, action?: [string, () => void]) => {
     errKind = msg ? kind : null;
@@ -303,6 +305,7 @@ export function makeComposer(o: ComposeOptions): Composer {
         paintTools();
         if (!content) return;
         paintSend();
+        note = "";
         if (!busy) setErr("");
       },
       onSubmit: () => go(),
@@ -334,7 +337,8 @@ export function makeComposer(o: ComposeOptions): Composer {
     return (mounting = (async () => {
       try {
         const e = await mount();
-        if (errKind === "load") setErr("");
+        // 加载好了：失败的那句收掉；之前有说明（字是从哪儿搬过来的）的，说明回来。
+        if (errKind === "load") setErr(note, note ? "note" : null);
         return e;
       } catch {
         if (await reachable()) {
@@ -396,6 +400,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("input", () => {
     paintStub();
     paintSend();
+    note = "";
     if (!busy && (errKind === "send" || errKind === "note")) setErr("");
   });
   // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
@@ -560,6 +565,9 @@ export function makeComposer(o: ComposeOptions): Composer {
       paintSend();
     },
     value: () => (ed ? ed.markdown() : stubText().trim()),
-    note: (msg) => setErr(msg, "note"),
+    note: (msg) => {
+      note = msg;
+      setErr(msg, "note");
+    },
   };
 }

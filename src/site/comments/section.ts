@@ -20,7 +20,7 @@ export interface Section {
   render(): void;
   /** 整页登录回来，接着写对整篇的那条。 */
   /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
-  resume(text: string, note?: string): void;
+  resume(text: string, note?: string, scroll?: boolean): void;
   stop(): void;
 }
 
@@ -172,11 +172,11 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       status.replaceChildren(`读不到评论：${msg}。`, " ", again);
     },
     render: () => render(),
-    resume(text, note) {
+    resume(text, note, scroll = true) {
       render(text);
       composer?.focus();
       if (note) composer?.note(note);
-      el.scrollIntoView({ block: "start" });
+      if (scroll) el.scrollIntoView({ block: "start" });
     },
     stop() {
       p.listeners.delete(off);

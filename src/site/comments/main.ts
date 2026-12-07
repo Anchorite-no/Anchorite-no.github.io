@@ -64,6 +64,10 @@ function init(): void {
     else if (c.kind === "thread" || c.kind === "heart") marks.refresh();
   });
 
+  // 页面打开以后读者自己滚过没有：滚过了，评论读进来时就不再把页面拉到接着写的那一块（第 10 条）。
+  let moved = false;
+  for (const type of ["wheel", "touchstart", "keydown"] as const) addEventListener(type, () => (moved = true), { once: true, passive: true, signal: ac.signal });
+
   const load = async () => {
     section.loading();
     try {
@@ -89,22 +93,31 @@ function init(): void {
    * 那一句锚不上了，要回复的那条没了）：字放进文末的框，框里说一句为什么，不让字悄悄没了（第 7 条）。
    */
   const reopen = (k: Kept) => {
-    if (k.where === "post") return section.resume(k.text);
+    if (k.where === "post") return section.resume(k.text, undefined, !moved);
     let ok = false;
     if (k.where === "quote") ok = bar.resume(k.ref, k.text);
     else if (k.where === "pop") ok = !!pop?.resume(k.key, k.text);
-    else {
-      const root = k.pop ? pop?.resume(k.pop) : sectionEl;
-      const item = root?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
+    else if (k.pop) {
+      // 浮层里那一句的回复：那一条还在就开浮层、开它的回复框；不在了，字放进这一句浮层里写评论的框（还是这一句）。
+      const t = p.anchors.get(k.pop)?.thread;
+      const there = t?.comments.some((c) => c.id === k.id || c.replies.some((r) => r.id === k.id));
+      if (there) {
+        const item = pop?.resume(k.pop)?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
+        item?.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+        ok = !!item;
+      } else ok = !!pop?.resume(k.pop, k.text, "要回复的那一条找不到了，写的字放在这里了，发出去是对这一句说的。");
+    } else {
+      const item = sectionEl.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
       if (item) {
         item.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
         // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
-        // 这一刻回复框还是 0 高，长开以后下面还要一截。
-        if (!k.pop) item.scrollIntoView({ block: "center" });
+        // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（第 10 条）。
+        if (!moved) item.scrollIntoView({ block: "center" });
         ok = true;
       }
     }
-    if (!ok) section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了。" : "原来那一句找不到了（文章可能改过），写的字放在这里了。");
+    // 那一块找不到了：字放进文末对整篇的框，说清楚发出去的意思变了（对整篇说、是一条新评论）。
+    if (!ok) section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了，发出去是一条新评论。" : "原来那一句找不到了（文章可能改过），写的字放在这里了，发出去是对整篇说的。", !moved);
   };
 
   /** 整页登录回来：换令牌，接着写刚才那一条。 */
@@ -117,7 +130,7 @@ function init(): void {
       changed(p, { kind: "me" });
       const d = takePending(p.post);
       if (!d) return;
-      if (d.ref.kind === "post") section.resume(d.text);
+      if (d.ref.kind === "post") section.resume(d.text, undefined, !moved);
       else bar.resume(d.ref, d.text);
     } catch {
       // 码过期了、用过了：当没登录，读者再点一次登录就是。
