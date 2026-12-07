@@ -494,7 +494,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，和展开
   // 同一条规矩：超出屏幕的那一截同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
   // 打字（按键、输入、粘贴）之前、或者上一次处理完框长高时，页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前
-  // 到没到底、在不在界线外」要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚打过字的（RAISE.typed）。
+  // 在不在界线外」要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚打过字的（RAISE.typed）。
   let typedY = NaN;
   let typedAt = -Infinity;
   const typed = () => {
@@ -519,7 +519,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   }).observe(box);
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、
-  // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它上面（到底了）或下面的东西就从手底下挪走，
+  // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它下面（或者原来被挤上去的上面）的东西就从手底下挪走，
   // 松手时点不上、选字被拖出一大片。
   el.addEventListener("focusout", (e) => {
     if (o.open || busy) return;

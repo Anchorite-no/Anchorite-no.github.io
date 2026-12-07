@@ -169,6 +169,10 @@ export function shareOf(d: number, top: number, over: number, gap: number, y: nu
  */
 function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, grown = 0, shift = 0): number {
   const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
+  // 要看得见的那一块在屏幕下面、看不见（评论列表很长，发出去的那一条加在两屏以外）：不管，和在顶栏上面看不见的一样，
+  // 交给浏览器的锚定。不然它长一下，读者手底下刚发完的框平白往上走一截，抬完了那一条也还是看不见。
+  // 按屏幕底算，不按界线：压在屏幕底边、还看得见的「回复」，点开以后照样挤。
+  if (top + headOf() >= root().clientHeight) return 0;
   const line = root().clientHeight - RAISE.room;
   const bottom = el.getBoundingClientRect().bottom + ahead(el);
   // 变之前的下沿：此刻的减去长出来的，再加回编辑器刚把光标滚进屏幕的那一截（shift）。
@@ -295,9 +299,9 @@ export class Raise {
  * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：同一帧跟上，和一程一程长高同一条规矩。
  * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）。
  * 挪多少、从哪挪都按此刻：编辑器打字时会自己把光标滚进屏幕（ProseMirror 的 scrollIntoView），那一下要留着（试过按打字前
- * 的位置放：回车、粘贴出来的那一行被拉回屏幕底下）。可「变之前到没到底、在不在界线外」要按变之前答：`shift` 是编辑器
- * 这一下替它滚了多少（打字前、或者上一次处理完长高时记下的位置，到此刻），判断时加回去。不然同一个起点，打一行停在屏幕底、粘贴一大段却被多挤一截；
- * 没到底时粘贴，编辑器一滚就被当成到底了。浏览器的滚动锚定这时不来叠加：焦点所在的编辑区就是它挑的锚点，往下长、上沿不动
+ * 的位置放：回车、粘贴出来的那一行被拉回屏幕底下）。可「变之前在不在界线外」要按变之前答：`shift` 是编辑器
+ * 这一下替它滚了多少（打字前、或者上一次处理完长高时记下的位置，到此刻），判断时加回去。不然同一个起点，打一行停在屏幕底、粘贴一大段却被多挤一截。
+ * 浏览器的滚动锚定这时不来叠加：焦点所在的编辑区就是它挑的锚点，往下长、上沿不动
  * （量过：文末的框、只挤放不下的回复框，打字时都没多挪）。
  */
 export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, shift = 0): void {
