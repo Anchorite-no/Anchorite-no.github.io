@@ -3,7 +3,7 @@
 // 在原地说（第 6、7 条）。
 
 import { findQuote } from "../../lib/anchor.ts";
-import type { Comment, PostThreads, Thread, ThreadRef } from "../../lib/thread.ts";
+import type { Comment, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 import type { Api, Me } from "./api.ts";
 import type { TextMap } from "./text.ts";
@@ -108,6 +108,39 @@ export function takePending(post: string): Pending | null {
   try {
     const d = JSON.parse(raw) as Pending;
     return d.post === post ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 写评论的框没加载出来、读者点了「刷新」：记下是哪一块（文末、选字的小条、句尾气泡的浮层、某一条下面的回复）和
+ * 写了什么。刷新回来、评论读进来以后重新打开那一块，字放回去（main.ts）。
+ */
+export type Kept = { post: string; text: string } & (
+  | { where: "post" }
+  | { where: "quote"; ref: QuoteThread }
+  | { where: "pop"; key: string }
+  | { where: "reply"; id: string; pop?: string }
+);
+const KEPT = "anchorite-comments-kept";
+
+export function saveKept(d: Kept): void {
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify(d));
+  } catch {
+    // 存不下也照样刷新：读者点的就是刷新。
+  }
+}
+
+export function takeKept(post: string): Kept | null {
+  try {
+    const raw = sessionStorage.getItem(KEPT);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Kept;
+    if (d.post !== post) return null;
+    sessionStorage.removeItem(KEPT);
+    return d;
   } catch {
     return null;
   }

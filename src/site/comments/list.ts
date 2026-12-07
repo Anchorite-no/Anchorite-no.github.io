@@ -9,7 +9,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { needMe, post, setHeart, type Page } from "./page.ts";
+import { needMe, post, saveKept, setHeart, type Page } from "./page.ts";
 
 /**
  * 心形按钮：id() 是帖子或评论的 id，数和填没填按此刻的数据画。还没有帖子（id 是空的，比如还没人评论过的文章）时，
@@ -144,13 +144,14 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     if (v) composer?.focus();
     else reply.focus({ preventScroll: true });
   };
-  reply.addEventListener("click", () => {
+  const ensureBox = (text?: string) => {
     if (!box) {
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
         open: true,
-        keep: `reply:${c.id}`,
-        text: top && c.author ? `@${c.author.login} ` : "",
+        // 刷新回来重新打开这一条的回复框：在浮层里的，先开那一句的浮层（main.ts）。
+        keep: (body) => saveKept({ post: p.post, where: "reply", id: c.id, pop: item.closest(".cm-pop") ? thread.key : undefined, text: body }),
+        text: text ?? (top && c.author ? `@${c.author.login} ` : ""),
         onSend: async (text, html) => {
           const { comment } = await post(p, thread.ref, text, parent.id, html);
           k.clear();
@@ -169,7 +170,15 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
         if (e.key === "Escape") setOpen(false);
       });
     }
+  };
+  reply.addEventListener("click", () => {
+    ensureBox();
     setOpen(!open);
+  });
+  // 刷新回来接着写（main.ts 派发，detail 是刷新前写着的字）。
+  item.addEventListener("cm-reply", (e) => {
+    ensureBox((e as CustomEvent<string>).detail);
+    setOpen(true);
   });
   return item;
 }

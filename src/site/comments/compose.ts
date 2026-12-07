@@ -44,22 +44,31 @@ export interface ComposeOptions {
   /** 一开始就展开（小条里点了「评论」、点了「回复」）；这种由外面收，焦点离开时自己不收。 */
   open?: boolean;
   /**
-   * 这一块的名字（同一个站里唯一，比如帖子的键、评论的 id）：编辑器没加载出来、要刷新页面时，写着的字先存在
-   * sessionStorage 里，刷新回来、这一块再出来时放回去。
+   * 编辑器没加载出来、读者点了「刷新」：刷新之前把写着的字（Markdown）交给外面记下来。外面知道这是哪一块，
+   * 刷新回来重新打开它、字放回去（page.ts 的 saveKept）。
    */
-  keep: string;
+  keep(text: string): void;
 }
 
-const KEEP = "anchorite-keep:";
-/** 刷新前存下的字：拿一次就删掉。 */
-function takeKept(keep: string): string {
-  try {
-    const v = sessionStorage.getItem(KEEP + keep) ?? "";
-    sessionStorage.removeItem(KEEP + keep);
-    return v;
-  } catch {
-    return "";
-  }
+/**
+ * 能打纯文字的那一段里写着什么：自己按 DOM 读，div、p 起新的一行，br 是换行（Chrome 插多行字时会把行包成 div）。
+ * 不用 innerText：浮层、小条刚打开那一刻是 visibility: hidden，innerText 会跳过看不见的字，读出来是空的。
+ */
+const NL = String.fromCharCode(10);
+function plainText(root: Node): string {
+  let out = "";
+  const walk = (n: Node) => {
+    for (const c of n.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) out += (c as Text).data;
+      else if (c instanceof HTMLBRElement) out += NL;
+      else if (c instanceof HTMLElement) {
+        if ((c.tagName === "DIV" || c.tagName === "P") && out && !out.endsWith(NL)) out += NL;
+        walk(c);
+      }
+    }
+  };
+  walk(root);
+  return out;
 }
 
 /** 网站连得上吗：编辑器没加载出来以后，分清是断网了还是网站更新过、旧的代码没了。 */
@@ -120,10 +129,10 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 编辑器加载好之前的替身：那一段本身就能打字（纯文字），已经有的字（草稿）照样显示；加载好以后这些字交给编辑器，
   // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
   // 占位字照样出来。
-  const initial = takeKept(o.keep) || o.text || "";
+  const initial = o.text ?? "";
   const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": o.placeholder }, [initial]);
   const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
-  const stubText = () => draft.innerText.replaceAll(String.fromCharCode(160), " ");
+  const stubText = () => plainText(draft).replaceAll(String.fromCharCode(160), " ");
   const paintStub = () => draft.classList.toggle("is-editor-empty", !stubText().trim());
   paintStub();
   const edit = h("div", { class: "cm-edit" }, [stub]);
@@ -250,7 +259,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("compositionend", () => (composing = false));
 
   /**
-   * 替身里的字，光标、选区两头各插一个记号（读法和交给编辑器的字一样：innerText，换行包成 div 也读得出）；
+   * 替身里的字，光标、选区两头各插一个记号（读法和交给编辑器的字一样：plainText，换行包成 div 也读得出）；
    * 编辑器拿它把光标放回同一个字旁边。光标不在替身里是 null。读完把记号拿掉。
    */
   const A = String.fromCharCode(0xe000);
@@ -314,11 +323,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   let mounting: Promise<MdEditor | null> | null = null;
   let onlineHooked = false;
   const refresh = () => {
-    try {
-      sessionStorage.setItem(KEEP + o.keep, ed ? ed.markdown() : stubText());
-    } catch {
-      // 存不下也照样刷新：读者点的就是刷新。
-    }
+    o.keep(ed ? ed.markdown() : stubText().trim());
     location.reload();
   };
   const tryMount = (): Promise<MdEditor | null> => {

@@ -9,12 +9,12 @@
 import { boost, COMMENT, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
-import { makeComposer } from "./compose.ts";
+import { makeComposer, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { post, type Change, type Page } from "./page.ts";
+import { post, saveKept, type Change, type Page } from "./page.ts";
 
 interface Open {
   key: string;
@@ -25,6 +25,8 @@ interface Open {
 
 export interface Pop {
   toggle(key: string, keyboard: boolean): void;
+  /** 刷新回来重新打开这一句的浮层；text：刷新前写着的字，放回框里、光标进去。返回浮层（找里面的回复）。 */
+  resume(key: string, text?: string): HTMLElement | null;
   close(): void;
   stop(): void;
 }
@@ -38,7 +40,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const k = COMMENT.grow + (1 - COMMENT.grow) * s;
     o.el.style.scale = String(k);
     o.el.style.opacity = String(Math.min(1, s * 1.6));
-    o.el.style.visibility = s < 0.004 ? "hidden" : "visible";
+    // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
+    o.el.style.visibility = s < 0.004 && !o.goal ? "hidden" : "visible";
   };
 
   const tick = (dt: number): boolean => {
@@ -75,7 +78,9 @@ export function makePop(p: Page, marks: Marks): Pop {
     o.el.style.transformOrigin = `${pr.left + pr.width / 2 - box.left - left}px ${pr.top + pr.height / 2 - box.top - top}px`;
   };
 
-  const render = (key: string): HTMLElement | null => {
+  /** 每个浮层里写评论的那一块（刷新回来要把光标放进去）。 */
+  const composers = new Map<string, Composer>();
+  const render = (key: string, text?: string): HTMLElement | null => {
     const a = p.anchors.get(key);
     const t = a?.thread;
     if (!t || t.ref.kind !== "quote") return null;
@@ -83,7 +88,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      keep: key,
+      text,
+      keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
       onSend: async (text, html) => {
         const { comment } = await post(p, t.ref, text, undefined, html);
         k.clear();
@@ -101,6 +107,7 @@ export function makePop(p: Page, marks: Marks): Pop {
       }
     };
     p.listeners.add(off);
+    composers.set(key, k);
     const id = `cm-pop-${t.number}`;
     const el = h("div", { class: "cm-pop", id, role: "dialog", "aria-label": "这一句的评论", tabindex: -1, "data-comments-ui": true }, [
       h("blockquote", { class: "cm-quote" }, [quote]),
@@ -120,16 +127,17 @@ export function makePop(p: Page, marks: Marks): Pop {
     return el;
   };
 
-  const open = (key: string, keyboard: boolean) => {
+  const open = (key: string, keyboard: boolean, text?: string) => {
     let o = live.get(key);
     if (!o) {
-      const el = render(key);
+      const el = render(key, text);
       if (!el) return;
       el.style.visibility = "hidden";
       p.body.append(el);
       o = { key, el, s: new Spring(0), goal: 1 };
       live.set(key, o);
       place(o);
+      paint(o);
     } else {
       // 正在缩回去：从此刻掉头，瞄准点从此刻出发。
       o.s.release(o.s.v);
@@ -184,6 +192,11 @@ export function makePop(p: Page, marks: Marks): Pop {
     toggle(key, keyboard) {
       if (current?.key === key) close(keyboard);
       else open(key, keyboard);
+    },
+    resume(key, text) {
+      open(key, false, text);
+      if (text) composers.get(key)?.focus();
+      return live.get(key)?.el ?? null;
     },
     close: () => close(),
     stop() {

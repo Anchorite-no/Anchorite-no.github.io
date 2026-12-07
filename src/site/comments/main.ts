@@ -8,7 +8,7 @@
 import { makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
 import { makeMarks } from "./marks.ts";
-import { allIds, anchorAll, changed, takePending, type Page } from "./page.ts";
+import { allIds, anchorAll, changed, takeKept, takePending, type Kept, type Page } from "./page.ts";
 import { makePop } from "./pop.ts";
 import { makeSection } from "./section.ts";
 import { buildMap } from "./text.ts";
@@ -79,7 +79,20 @@ function init(): void {
     if (ac.signal.aborted) return;
     section.render();
     changed(p, { kind: "load" });
+    const k = takeKept(p.post);
+    if (k) reopen(k);
     await resume();
+  };
+
+  /** 写评论的框没加载出来、读者点了刷新：回来以后重新打开刷新前写着的那一块，字放回去。 */
+  const reopen = (k: Kept) => {
+    if (k.where === "post") section.resume(k.text);
+    else if (k.where === "quote") bar.resume(k.ref, k.text);
+    else if (k.where === "pop") pop?.resume(k.key, k.text);
+    else {
+      const root = k.pop ? pop?.resume(k.pop) : sectionEl;
+      root?.querySelector(`.cm-item[data-id="${CSS.escape(k.id)}"]`)?.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+    }
   };
 
   /** 整页登录回来：换令牌，接着写刚才那一条。 */

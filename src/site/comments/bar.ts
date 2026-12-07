@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, post, toggleHeart, type Page } from "./page.ts";
+import { heartQuote, post, saveKept, toggleHeart, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -82,7 +82,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     bar.style.transformOrigin = `${(origin.x - X.x).toFixed(2)}px ${(origin.y - Y.x).toFixed(2)}px`;
     bar.style.scale = String(COMMENT.grow + (1 - COMMENT.grow) * s);
     bar.style.opacity = String(Math.min(1, s * 1.6));
-    bar.style.visibility = s < 0.004 ? "hidden" : "visible";
+    // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
+    bar.style.visibility = s < 0.004 && !goal.s ? "hidden" : "visible";
   };
 
   const tick = (dt: number): boolean => {
@@ -126,6 +127,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       W.hold(w);
       H.hold(hh);
     }
+    paint();
     run(tick);
   };
 
@@ -269,7 +271,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     markTarget();
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      keep: t.key,
+      keep: (body) => saveKept({ post: p.post, where: "quote", ref: t.ref, text: body }),
       open: true,
       text: text ?? drafts.get(t.key) ?? "",
       onResize: () => {
