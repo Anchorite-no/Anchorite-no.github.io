@@ -88,7 +88,9 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   /** 正在跳：亮的那一横在行上走的弹簧、要去第几行、到了亮哪个小标题、上一帧把页面放在了哪。 */
   let jump: { r: Spring; goal: number; head: HTMLElement | null; set: number } | null = null;
 
-  // 读到哪了：每一行的落点先量好（末尾滚不到顶的几行分开），滚动时只查表。正文的高度变了（图片、公式晚到、窗口变了）就重量。
+  // 读到哪了：每一行的落点先量好（末尾滚不到顶的几行分开），滚动时只查表。正文的高度变了（图片、公式晚到、窗口变了）就重量；
+  // 正文下面变了（评论晚到、评论框展开）也要重量：末尾几行的落点和「滚到底」都按整页能滚多远算，只看正文的话，
+  // 评论读进来页面长了 400，在底部点轴，跳的第一帧按旧的页面高度起步，一下跳 458 像素。
   // 跳的时候亮的那一横由跳来画，这里不管。
   let stops: number[] = [];
   let max = 0;
@@ -119,6 +121,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   place();
   const watch = new ResizeObserver(place);
   watch.observe(prose);
+  watch.observe(document.documentElement);
   addEventListener("resize", place, on);
 
   // 滚动：亮的那一横跟着走；窄屏上醒过来，停下一会儿再淡掉（淡入淡出是 CSS）。手指按在轴上也算醒着。
