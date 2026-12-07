@@ -168,15 +168,27 @@ export function fitOf(d: number, top: number, over: number, gap: number, y: numb
   return Math.min(Math.max(Math.min(over, top - room) / d, 0), 1);
 }
 
+/** 估的时候要算进去的：`grown` 已经长了多少（一下子长高的已经长完了，传 d；一程一程长的还没长，传 0）；`shift` 浏览器的滚动锚定
+ * 这一下替它挪了多少（屏幕上的东西都往上挪了这么多，量到的位置加回去才是变之前的）。 */
+interface Est {
+  grown?: number;
+  shift?: number;
+}
+
 /**
- * 变 d 时算到滚动上几成。`grown`：已经长了多少（一下子长高的已经长完了，传 d；一程一程长的还没长，传 0）：
- * el 长完以后的下沿是此刻的下沿 + d − grown。
+ * 变 d 时算到滚动上几成。el 长完以后的下沿 = 此刻的下沿 + d − grown + 它上面同一时刻还没走完的几程会把它挪的那一截。
+ * 只挤放不下的（fit）、一下子长高的（打字多一行）：变之前下沿就已经在界线以外了，这一下没把原来看得见的东西挤出去，不挤，
+ * 光标交给浏览器自己滚进来（不然在长回复的中间每打一行回车，正盯着的那一行就往上爬一行）。
  */
-function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, fit: boolean, grown = 0): number {
-  const top = keep.getBoundingClientRect().top - headOf();
-  if (!fit) return shareOf(d, top, gap, scrollY, RAISE.room, slack());
-  const over = el.getBoundingClientRect().bottom + d - grown - (root().clientHeight - RAISE.room);
-  return fitOf(d, top, over, gap, scrollY, RAISE.room);
+function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, fit: boolean, o: Est = {}): number {
+  const grown = o.grown ?? 0;
+  const shift = o.shift ?? 0;
+  const top = keep.getBoundingClientRect().top + shift + ahead(keep) - headOf();
+  if (!fit) return shareOf(d, top, gap, y, RAISE.room, slack());
+  const line = root().clientHeight - RAISE.room;
+  const bottom = el.getBoundingClientRect().bottom + shift + ahead(el);
+  if (grown > 0 && bottom - grown >= line) return 0;
+  return fitOf(d, top, bottom + d - grown - line, gap, y, RAISE.room);
 }
 
 /** 在页面里排着（长高会撑长页面），不是挂在浮层、小条这种叠在上面的东西里。 */
@@ -189,16 +201,14 @@ function inFlow(el: HTMLElement): boolean {
 }
 
 /**
- * 这里管着的期间（一程长高变矮、读者在页面里的框里打字），关掉浏览器的滚动锚定（overflow-anchor）。锚点落在长高的东西
- * 下面时，浏览器会自己让下面的不动、把上面的往上推，和这里定的比例叠在一起：量到回复框只该挤 100 的挤了 200，
- * 这里还把浏览器那一下当成读者接手、撒了手。几处同时管着就等最后一处放开。
+ * 这里管着的一程期间，关掉浏览器的滚动锚定（overflow-anchor）。锚点落在长高的东西下面时，浏览器会自己让下面的不动、
+ * 把上面的往上推，和这里定的比例叠在一起：量到回复框只该挤 100 的挤了 200，这里还把浏览器那一下当成读者接手、撒了手。
+ * 只在要看得见的那一块和长高的东西都在屏幕里时关（这里说了算）；在屏幕外的，照旧交给浏览器的锚定，让读者正看着的那一段
+ * 不动。几程同时管着就等最后一程放开；一程完了（到了、掉头、东西不在页面上了）就放开，不会一直关着。
  */
 let pins = 0;
 const applyPins = () => root().style.setProperty("overflow-anchor", pins > 0 ? "none" : "");
-
-/** `el` 在页面里排着时关掉滚动锚定，直到调返回的函数（调几次都只算一次）。挂在浮层、小条里的不用关。 */
-export function pinScroll(el: HTMLElement): () => void {
-  if (!inFlow(el)) return () => {};
+function pin(): () => void {
   pins++;
   applyPins();
   let on = true;
@@ -210,6 +220,16 @@ export function pinScroll(el: HTMLElement): () => void {
   };
 }
 
+/** 同一时刻还没走完的几程（不管跟不跟滚动）：估别的东西长完以后在哪，要算上它们。 */
+const runs = new Set<Raise>();
+
+/** 它上面同一时刻还没走完的几程，走完以后会把 `el` 在屏幕上挪多少（变矮是往上，负的）：页面挪 remain，滚动跟走其中 k 成。 */
+function ahead(el: HTMLElement): number {
+  let s = 0;
+  for (const r of runs) s += r.moves(el);
+  return s;
+}
+
 /**
  * 一程长高或变矮：从静止起步时 new 一个，之后每帧把此刻的高报给 at，到了调 done。半路掉头时 following() 还是 true
  * 就接着用这一个（同一程），不然 done 掉、按此刻 new 一个。
@@ -217,6 +237,7 @@ export function pinScroll(el: HTMLElement): () => void {
 export class Raise {
   private k = 0;
   private h: number;
+  private to: number;
   private round = -1;
   private el: HTMLElement;
   private unpin = () => {};
@@ -224,13 +245,14 @@ export class Raise {
   /** `el` 这一程从 `from` 高变到 `to` 高，`keep` 是要看得见的那一块（默认 el），`fit`：只挤放不下的。在页面变之前调。 */
   constructor(el: HTMLElement, from: number, to: number, keep: HTMLElement = el, fit = false) {
     this.h = from;
+    this.to = to;
     this.el = el;
     const d = to - from;
     if (Math.abs(d) < 0.5 || !inFlow(el)) return;
-    // 不跟（k = 0）的也关掉锚定：说好往下长就往下长，不看浏览器这一回挑中的锚点在上面还是下面。
-    this.unpin = pinScroll(el);
-    if (quiet) return;
-    this.k = kOf(el, keep, d, end() - scrollY, fit);
+    const r = el.getBoundingClientRect();
+    if (keep.getBoundingClientRect().top >= headOf() && r.top < root().clientHeight) this.unpin = pin();
+    if (!quiet) this.k = kOf(el, keep, d, end() - scrollY, scrollY, fit);
+    runs.add(this);
     if (!this.k) return;
     takenOver();
     if (!live) {
@@ -242,6 +264,14 @@ export class Raise {
     hook();
   }
 
+  /** 这一程走完以后会把 `el` 在屏幕上挪多少：它在 el 前面（不包着 el）才挪。 */
+  moves(el: HTMLElement): number {
+    if (el === this.el || !this.el.isConnected || this.el.contains(el)) return 0;
+    if (!(this.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return 0;
+    const k = this.round === round ? this.k : 0;
+    return (this.to - this.h) * (1 - k);
+  }
+
   /** 还在跟着（这一程算到了滚动上，读者也没接手）：半路掉头时接着用它，不重新定。 */
   following(): boolean {
     return this.k > 0 && this.round === round && !takenOver();
@@ -249,11 +279,12 @@ export class Raise {
 
   /** 此刻高 `h`（已经写进页面了）：滚动跟上这一程的那一份。 */
   at(h: number): void {
+    const dh = h - this.h;
+    this.h = h;
     if (!this.k || this.round !== round) return;
     if (!this.el.isConnected) return this.done();
     if (takenOver()) return;
-    want += this.k * (h - this.h);
-    this.h = h;
+    want += this.k * dh;
     want = Math.min(Math.max(want, 0), end());
     window.scrollTo({ top: want, behavior: "instant" });
     set = scrollY;
@@ -263,21 +294,26 @@ export class Raise {
   done(): void {
     if (this.k && this.round === round) live--;
     this.k = 0;
+    runs.delete(this);
     this.unpin();
+    this.unpin = () => {};
   }
 }
 
 /**
- * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：读到底了就同一帧跟上，和一程一程长高同一条规矩。
+ * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：同一帧跟上，和一程一程长高同一条规矩。
  * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）；`fit`：只挤放不下的。
+ * `y0`：变之前页面滚到了哪（打字前记下的）。浏览器的滚动锚定这一下要是替它挪过（锚点落在框下面），按 y0 算、直接放到
+ * 该在的地方，不和浏览器那一下叠在一起，也不用为这个把锚定关着。不知道就是此刻。
  */
-export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false): void {
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false, y0 = scrollY): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
-  const k = kOf(el, keep, d, e - d - scrollY, fit, d);
-  if (!k) return;
-  window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
+  const shift = scrollY - y0;
+  const k = kOf(el, keep, d, e - d - y0, y0, fit, { grown: d, shift });
+  if (!k && Math.abs(shift) <= slack()) return;
+  window.scrollTo({ top: Math.min(Math.max(y0 + k * d, 0), e), behavior: "instant" });
   // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算。
-  if (live) want += k * d;
+  if (live) want += k * d + shift;
   set = scrollY;
 }

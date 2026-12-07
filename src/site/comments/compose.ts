@@ -17,7 +17,7 @@
 import { boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
-import { nudge, pinScroll, Raise } from "../../motion/raise.ts";
+import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
@@ -493,29 +493,28 @@ export function makeComposer(o: ComposeOptions): Composer {
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
+  // 打字（按键、输入、粘贴）之前页面滚到了哪：多一行时按它算、直接放到该在的地方。浏览器的滚动锚定这一下要是替它挪过
+  // （锚点落在框下面），不和那一下叠在一起，也用不着为这个把锚定关着（读者打到一半往上滚去看正文，上面的公式渲染完、
+  // 补进来一条评论，他正看着的那一段还靠锚定不动）。只认刚记下的：隔了一会儿才变高的，按此刻算。
+  let typedY = NaN;
+  let typedAt = -Infinity;
+  const typed = () => {
+    typedY = scrollY;
+    typedAt = performance.now();
+  };
+  for (const t of ["keydown", "beforeinput", "paste"]) box.addEventListener(t, typed, { capture: true, passive: true });
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
     const e = err.hidden ? 0 : err.getBoundingClientRect().height;
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit);
+    const y0 = performance.now() - typedAt < 200 ? typedY : scrollY;
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit, y0);
     restH = now;
     errH = e;
     o.onResize?.();
   }).observe(box);
-
-  // 读者在框里写字的时候关掉浏览器的滚动锚定：多一行时滚动由上面的 nudge 管，锚点落在框下面的话，浏览器会自己再推一次
-  // （src/motion/raise.ts 的 pinScroll）。焦点离开整个框就还给浏览器。
-  let unpin: (() => void) | null = null;
-  el.addEventListener("focusin", () => {
-    unpin ??= pinScroll(box);
-  });
-  el.addEventListener("focusout", (e) => {
-    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
-    unpin?.();
-    unpin = null;
-  });
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、
   // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它上面（到底了）或下面的东西就从手底下挪走，
