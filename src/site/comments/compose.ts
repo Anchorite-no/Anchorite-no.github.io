@@ -510,6 +510,9 @@ export function makeComposer(o: ComposeOptions): Composer {
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
     const shift = performance.now() - typedAt < RAISE.typed ? scrollY - typedY : 0;
     if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit, shift);
+    // 基准挪到处理完的此刻：同一次输入后框要是又长一次（公式字体晚到、重排），shift 只算这两次之间编辑器滚的，
+    // 不把这里刚滚的那一截也算成编辑器的。
+    typedY = scrollY;
     restH = now;
     errH = e;
     o.onResize?.();
