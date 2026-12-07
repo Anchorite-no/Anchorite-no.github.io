@@ -98,7 +98,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   const reading = () => hereAt(scrollY >= max - 1 ? max : scrollY, stops, max);
   // 亮的那一个此刻在第几行（连续的）：窄屏展开时按它把读到的那一节留在原来那个点旁边。
   // 画出来的 = 读数 + 偏移。读数一比一：不在跳时是滚动查表，在跳时是跳的那根弹簧。落点表换了（评论晚到、页面长了），
-  // 同一个滚动位置对应的行变了，读者却没动：差的那一截记进偏移（画出来的位置、速度都不变），偏移由一根弹簧从静止起步
+  // 同一个滚动位置对应的行变了，读者却没动：差的那一截记进偏移（画出来的位置、速度、加速度都不变），偏移由一根弹簧从静止起步
   // 带回 0。滚动、点轴、换表，偏移都接着走，不清掉、不重起：画出来的从不一帧跳过去。
   let at = 0;
   let base = 0;
@@ -151,7 +151,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
         // 页面一帧从 35 像素变成 85。按新旧两张表在此刻这一行每行多少像素的比，把行速度、瞄准点离此刻的那一截一起缩放，
         // 页面的速度、加速度都接得上。
         // 亮的那一横画在跳的弹簧上，行号、行速度换了它也跟着换：差的那一截、差的那点速度都记进偏移，画出来的
-        // 位置、速度都不跳，再由偏移的弹簧带回去。
+        // 位置、速度、加速度都不跳，再由偏移的弹簧带回去。
         const r = jump.r;
         const x = reading();
         const k = pxPerRow(r.x, was.stops, was.max) / (pxPerRow(x, stops, max) || 1);
@@ -297,6 +297,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     yieldScroll();
     if (jump) {
       jump.r.release(jump.r.v);
+      // 换表时搬进偏移的那一截「往旧目标去的劲」也一起放掉：两根加起来，和没换过表时整体掉头一样，不往旧方向多冲一截。
+      off.release(off.v);
       jump.goal = row;
       jump.head = head;
     } else {
