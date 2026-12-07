@@ -370,6 +370,8 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     if (next !== wide) {
       wide = next;
       layer.toggleAttribute("data-narrow", !wide);
+      // 换了窗口宽：插槽直接占好位置，读者早先做过什么都不再算「刚做的」（只有正在飞过来的还从 0 长）。
+      for (const m of marks.values()) if (!m.fly) m.grow = false;
       if (wide) {
         unmountSlots();
         for (const m of marks.values()) if (!m.fly) layer.append(m.pin);

@@ -147,6 +147,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
   };
 
   const hide = () => {
+    // 读者要收起（Esc、点别处、第二次右键）：排着的「停一会儿算选好了」作废，不让它过一会儿又把小条叫回来。
+    clearTimeout(settle);
     if (state === "off" || state === "leave") return;
     if (state === "compose" && target && composer) drafts.set(target.key, composer.area.value);
     state = "leave";

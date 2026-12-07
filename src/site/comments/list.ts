@@ -22,14 +22,16 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [heart(), words ? h("span", {}, [words]) : null, n]);
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
   const wrap = h("span", { class: "cm-heart-wrap" }, [btn, err]);
+  /** 开帖子、登录的那一会儿（busy）：先填上的样子保持住，别的事件（登录好了、帖子开好了）重画时不退回去。 */
+  let busy = false;
   const paint = () => {
-    const c = count();
+    const mine = p.mine.has(id());
+    const c = count() + (busy && !mine ? 1 : 0);
     n.textContent = c ? String(c) : "";
-    btn.setAttribute("aria-pressed", String(p.mine.has(id())));
+    btn.setAttribute("aria-pressed", String(busy || mine));
   };
   paint();
   pressable(btn);
-  let busy = false;
   btn.addEventListener("click", async () => {
     if (busy) return;
     err.textContent = "";
@@ -39,8 +41,7 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
     if (opening) {
       busy = true;
       btn.setAttribute("aria-busy", "");
-      btn.setAttribute("aria-pressed", "true");
-      n.textContent = String(count() + 1);
+      paint();
     }
     try {
       if (opening) await first!();
