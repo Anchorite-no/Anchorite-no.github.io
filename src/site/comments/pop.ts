@@ -26,7 +26,7 @@ interface Open {
 export interface Pop {
   toggle(key: string, keyboard: boolean): void;
   /** 刷新回来重新打开这一句的浮层；text：刷新前写着的字，放回框里、光标进去。返回浮层（找里面的回复）。 */
-  resume(key: string, text?: string, note?: string): HTMLElement | null;
+  resume(key: string, text?: string, note?: string, focus?: boolean): HTMLElement | null;
   close(): void;
   stop(): void;
 }
@@ -193,9 +193,9 @@ export function makePop(p: Page, marks: Marks): Pop {
       if (current?.key === key) close(keyboard);
       else open(key, keyboard);
     },
-    resume(key, text, note) {
+    resume(key, text, note, focus = true) {
       open(key, false, text);
-      if (text) composers.get(key)?.focus();
+      if (text && focus) composers.get(key)?.focus();
       if (note) composers.get(key)?.note(note);
       return live.get(key)?.el ?? null;
     },

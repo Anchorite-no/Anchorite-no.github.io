@@ -64,9 +64,11 @@ function init(): void {
     else if (c.kind === "thread" || c.kind === "heart") marks.refresh();
   });
 
-  // 页面打开以后读者自己滚过没有：滚过了，评论读进来时就不再把页面拉到接着写的那一块（第 10 条）。
+  // 页面打开以后读者自己动过没有（滚、按键、按下鼠标）：动过了，评论读进来时就不把页面拉到接着写的那一块、
+  // 也不把光标放进去（放进看不见的框，读者按空格翻页就打进去了），只把字放回去、框展开（第 10 条）。
   let moved = false;
-  for (const type of ["wheel", "touchstart", "keydown"] as const) addEventListener(type, () => (moved = true), { once: true, passive: true, signal: ac.signal });
+  // 按下鼠标也算（拖滚动条、中键滚动不发 wheel）；不听 scroll：浏览器刷新时恢复滚动位置也会发。
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"] as const) addEventListener(type, () => (moved = true), { once: true, passive: true, signal: ac.signal });
 
   const load = async () => {
     section.loading();
@@ -95,21 +97,21 @@ function init(): void {
   const reopen = (k: Kept) => {
     if (k.where === "post") return section.resume(k.text, undefined, !moved);
     let ok = false;
-    if (k.where === "quote") ok = bar.resume(k.ref, k.text);
-    else if (k.where === "pop") ok = !!pop?.resume(k.key, k.text);
+    if (k.where === "quote") ok = bar.resume(k.ref, k.text, !moved);
+    else if (k.where === "pop") ok = !!pop?.resume(k.key, k.text, undefined, !moved);
     else if (k.pop) {
       // 浮层里那一句的回复：那一条还在就开浮层、开它的回复框；不在了，字放进这一句浮层里写评论的框（还是这一句）。
       const t = p.anchors.get(k.pop)?.thread;
       const there = t?.comments.some((c) => c.id === k.id || c.replies.some((r) => r.id === k.id));
       if (there) {
         const item = pop?.resume(k.pop)?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
-        item?.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+        item?.dispatchEvent(new CustomEvent("cm-reply", { detail: { text: k.text, focus: !moved } }));
         ok = !!item;
-      } else ok = !!pop?.resume(k.pop, k.text, "要回复的那一条找不到了，写的字放在这里了，发出去是对这一句说的。");
+      } else ok = !!pop?.resume(k.pop, k.text, "要回复的那一条找不到了，写的字放在这里了，发出去是对这一句说的。", !moved);
     } else {
       const item = sectionEl.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
       if (item) {
-        item.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+        item.dispatchEvent(new CustomEvent("cm-reply", { detail: { text: k.text, focus: !moved } }));
         // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
         // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（第 10 条）。
         if (!moved) item.scrollIntoView({ block: "center" });
@@ -131,7 +133,7 @@ function init(): void {
       const d = takePending(p.post);
       if (!d) return;
       if (d.ref.kind === "post") section.resume(d.text, undefined, !moved);
-      else bar.resume(d.ref, d.text);
+      else bar.resume(d.ref, d.text, !moved);
     } catch {
       // 码过期了、用过了：当没登录，读者再点一次登录就是。
     }

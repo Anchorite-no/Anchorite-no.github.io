@@ -37,7 +37,7 @@ interface Target {
 export interface Bar {
   /** 整页登录回来，接着写刚才那一句。 */
   /** 在那一句上重新打开写评论的框、字放回去。那一句在正文里找不到了（文章改过）返回 false。 */
-  resume(ref: QuoteThread, text: string): boolean;
+  resume(ref: QuoteThread, text: string, focus?: boolean): boolean;
   stop(): void;
 }
 
@@ -266,7 +266,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     return true;
   };
 
-  const openCompose = (text?: string) => {
+  /** focus：光标放进去（刷新、登录回来时读者已经去了别处就不放）。 */
+  const openCompose = (text?: string, focus = true) => {
     if (!target) return;
     const t = target;
     markTarget();
@@ -310,7 +311,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const line = last ? { y: last.top - box.top, h: last.height } : { y: goal.y, h: 0 };
     if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
     go(last ? last.right - box.left - w / 2 : goal.x, below(line, hh), w, hh);
-    k.focus();
+    if (focus) k.focus();
   };
 
   // ---- 按钮 ----
@@ -446,11 +447,11 @@ export function makeBar(p: Page, marks: Marks): Bar {
   p.listeners.add(off);
 
   return {
-    resume(ref, text) {
+    resume(ref, text, focus = true) {
       const at = findQuote(p.map.text, ref);
       if (at === null) return false;
       target = { ref, key: threadKey(ref), start: at, end: at + ref.quote.length, picked: ref.quote };
-      openCompose(text);
+      openCompose(text, focus);
       return true;
     },
     stop() {

@@ -137,11 +137,13 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   let box: HTMLElement | null = null;
   let composer: Composer | null = null;
   let open = false;
-  const setOpen = (v: boolean) => {
+  const setOpen = (v: boolean, focus = true) => {
     open = v;
     reply.setAttribute("aria-expanded", String(v));
     if (box) grow(box, v ? 1 : 0);
-    if (v) composer?.focus();
+    if (v) {
+      if (focus) composer?.focus();
+    }
     else reply.focus({ preventScroll: true });
   };
   const ensureBox = (text?: string) => {
@@ -175,10 +177,11 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     ensureBox();
     setOpen(!open);
   });
-  // 刷新回来接着写（main.ts 派发，detail 是刷新前写着的字）。
+  // 刷新回来接着写（main.ts 派发，detail：刷新前写着的字、要不要把光标放进去——读者已经去了别处就不放）。
   item.addEventListener("cm-reply", (e) => {
-    ensureBox((e as CustomEvent<string>).detail);
-    setOpen(true);
+    const d = (e as CustomEvent<{ text: string; focus: boolean }>).detail;
+    ensureBox(d.text);
+    setOpen(true, d.focus);
   });
   return item;
 }
