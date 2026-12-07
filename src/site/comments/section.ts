@@ -19,7 +19,8 @@ export interface Section {
   failed(e: unknown, retry: () => void): void;
   render(): void;
   /** 整页登录回来，接着写对整篇的那条。 */
-  resume(text: string): void;
+  /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
+  resume(text: string, note?: string): void;
   stop(): void;
 }
 
@@ -171,9 +172,10 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       status.replaceChildren(`读不到评论：${msg}。`, " ", again);
     },
     render: () => render(),
-    resume(text) {
+    resume(text, note) {
       render(text);
       composer?.focus();
+      if (note) composer?.note(note);
       el.scrollIntoView({ block: "start" });
     },
     stop() {

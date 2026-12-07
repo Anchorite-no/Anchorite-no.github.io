@@ -84,15 +84,27 @@ function init(): void {
     await resume();
   };
 
-  /** 写评论的框没加载出来、读者点了刷新：回来以后重新打开刷新前写着的那一块，字放回去。 */
+  /**
+   * 写评论的框没加载出来、读者点了刷新：回来以后重新打开刷新前写着的那一块，字放回去。那一块找不到了（文章改过、
+   * 那一句锚不上了，要回复的那条没了）：字放进文末的框，框里说一句为什么，不让字悄悄没了（第 7 条）。
+   */
   const reopen = (k: Kept) => {
-    if (k.where === "post") section.resume(k.text);
-    else if (k.where === "quote") bar.resume(k.ref, k.text);
-    else if (k.where === "pop") pop?.resume(k.key, k.text);
+    if (k.where === "post") return section.resume(k.text);
+    let ok = false;
+    if (k.where === "quote") ok = bar.resume(k.ref, k.text);
+    else if (k.where === "pop") ok = !!pop?.resume(k.key, k.text);
     else {
       const root = k.pop ? pop?.resume(k.pop) : sectionEl;
-      root?.querySelector(`.cm-item[data-id="${CSS.escape(k.id)}"]`)?.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+      const item = root?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
+      if (item) {
+        item.dispatchEvent(new CustomEvent("cm-reply", { detail: k.text }));
+        // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
+        // 这一刻回复框还是 0 高，长开以后下面还要一截。
+        if (!k.pop) item.scrollIntoView({ block: "center" });
+        ok = true;
+      }
     }
+    if (!ok) section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了。" : "原来那一句找不到了（文章可能改过），写的字放在这里了。");
   };
 
   /** 整页登录回来：换令牌，接着写刚才那一条。 */

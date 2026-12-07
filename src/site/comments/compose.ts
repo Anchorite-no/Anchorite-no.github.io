@@ -31,6 +31,8 @@ export interface Composer {
   clear(): void;
   /** 现在写着的（Markdown）：没发出去就关掉时记着。 */
   value(): string;
+  /** 框里那一行说一句（比如字是从哪儿搬过来的）；读者改了字就收。 */
+  note(msg: string): void;
 }
 
 export interface ComposeOptions {
@@ -168,9 +170,9 @@ export function makeComposer(o: ComposeOptions): Composer {
    */
   let errShown = false;
   /** 说的是哪一种：编辑器没加载出来（重新加载好了就收），还是没发出去（改了字才收）。 */
-  let errKind: "load" | "send" | null = null;
+  let errKind: "load" | "send" | "note" | null = null;
   /** action：补救的入口，放在这句话后面（第 7 条：补救的入口就在旁边）。 */
-  const setErr = (msg: string, kind: "load" | "send" | null = null, action?: [string, () => void]) => {
+  const setErr = (msg: string, kind: "load" | "send" | "note" | null = null, action?: [string, () => void]) => {
     errKind = msg ? kind : null;
     if (msg) {
       err.replaceChildren(msg);
@@ -394,7 +396,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("input", () => {
     paintStub();
     paintSend();
-    if (!busy && errKind === "send") setErr("");
+    if (!busy && (errKind === "send" || errKind === "note")) setErr("");
   });
   // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
   // 点到段落下面的空白，光标也进去（和编辑器一样，框里哪儿都能点）。点在字上照常放光标。
@@ -558,5 +560,6 @@ export function makeComposer(o: ComposeOptions): Composer {
       paintSend();
     },
     value: () => (ed ? ed.markdown() : stubText().trim()),
+    note: (msg) => setErr(msg, "note"),
   };
 }

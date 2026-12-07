@@ -36,7 +36,8 @@ interface Target {
 
 export interface Bar {
   /** 整页登录回来，接着写刚才那一句。 */
-  resume(ref: QuoteThread, text: string): void;
+  /** 在那一句上重新打开写评论的框、字放回去。那一句在正文里找不到了（文章改过）返回 false。 */
+  resume(ref: QuoteThread, text: string): boolean;
   stop(): void;
 }
 
@@ -447,9 +448,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
   return {
     resume(ref, text) {
       const at = findQuote(p.map.text, ref);
-      if (at === null) return;
+      if (at === null) return false;
       target = { ref, key: threadKey(ref), start: at, end: at + ref.quote.length, picked: ref.quote };
       openCompose(text);
+      return true;
     },
     stop() {
       clearMark();
