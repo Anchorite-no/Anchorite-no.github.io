@@ -270,36 +270,49 @@ export function makeComposer(o: ComposeOptions): Composer {
   };
 
   /**
-   * 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载（第 7 条）。网回来了自己再拿一次，那一行
-   * 改成正在重新加载（看得见在补救）；又没拿到，多半是网站更新过、旧的代码没了，让读者刷新。
+   * 拿编辑器；没加载出来就在框里说为什么、怎么办（第 7 条）。没连上网：网回来自己再拿一次，那一行改成正在重新加载
+   * （看得见在补救）。连着网还是拿不到：多半是网站刚更新过、旧的代码没了，只有刷新能好，刷新会丢替身里的字，先说。
+   * 一次点击会从几处同时要编辑器（点框、替身拿到焦点），同一次加载只算一次。
    */
-  let loadFails = 0;
+  let mounting: Promise<MdEditor | null> | null = null;
+  let onlineFails = 0;
   let onlineHooked = false;
-  const tryMount = async (): Promise<MdEditor | null> => {
-    try {
-      const e = await mount();
-      loadFails = 0;
-      if (errKind === "load") setErr("");
-      return e;
-    } catch {
-      loadFails += 1;
-      setErr(loadFails > 1 ? "写评论的框还是没加载出来，刷新一下页面试试。" : "写评论的框没加载出来，网络好了再点一下。", "load");
-      if (!onlineHooked) {
-        onlineHooked = true;
-        addEventListener(
-          "online",
-          () => {
-            onlineHooked = false;
-            if (errKind !== "load" || !el.isConnected) return;
-            setErr("网络回来了，正在重新加载写评论的框。", "load");
-            void tryMount();
-          },
-          { once: true },
+  const tryMount = (): Promise<MdEditor | null> =>
+    (mounting ??= (async () => {
+      try {
+        const e = await mount();
+        onlineFails = 0;
+        if (errKind === "load") setErr("");
+        return e;
+      } catch {
+        const offline = !navigator.onLine;
+        if (!offline) onlineFails += 1;
+        setErr(
+          offline
+            ? "没连上网，写评论的框没加载出来；网络回来会自己再加载。"
+            : onlineFails > 1
+              ? "写评论的框还是没加载出来，可能网站刚更新过：先把写的字复制下来，再刷新页面。"
+              : "写评论的框没加载出来，再点一下试试。",
+          "load",
         );
+        if (!onlineHooked) {
+          onlineHooked = true;
+          addEventListener(
+            "online",
+            () => {
+              onlineHooked = false;
+              if (errKind !== "load" || !el.isConnected) return;
+              setErr("网络回来了，正在重新加载写评论的框。", "load");
+              void tryMount();
+            },
+            { once: true },
+          );
+        }
+        return null;
+      } finally {
+        mounting = null;
       }
-      return null;
-    }
-  };
+    })());
 
   const setOpen = (v: boolean) => {
     if (open === v) return;

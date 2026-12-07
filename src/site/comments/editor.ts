@@ -153,9 +153,9 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
     place(marked, anchor, head) {
       // 用同一个解析器读带记号的字，找到两个记号在文档里的位置；删掉记号以后要和编辑器里的文档一模一样，
       // 位置才算数。不靠数字数（Markdown 记号解析掉了多少个字猜不准）。
-      try {
-        const json = editor.markdown?.parse(marked);
-        if (!json) throw new Error("no parser");
+      const tryAt = (text: string): boolean => {
+        const json = editor.markdown?.parse(text);
+        if (!json) return false;
         const doc = editor.schema.nodeFromJSON(json);
         const at = new Map<string, number>();
         doc.descendants((node, pos) => {
@@ -168,18 +168,27 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
         });
         const pa = at.get(anchor);
         const ph = at.get(head);
-        if (pa === undefined || ph === undefined) throw new Error("mark lost");
+        if (pa === undefined || ph === undefined) return false;
         const lo = Math.min(pa, ph);
         const hi = Math.max(pa, ph);
         // 后面的先删，前面的位置不变；删完以后前面那个在 lo，后面那个在 hi - 1。
         const clean = new Transform(doc).delete(hi, hi + 1).delete(lo, lo + 1).doc;
-        if (!clean.eq(editor.state.doc)) throw new Error("parsed differently");
+        if (!clean.eq(editor.state.doc)) return false;
         const to = (p: number) => (p === lo ? lo : hi - 1);
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, to(pa), to(ph))));
         editor.view.focus();
+        return true;
+      };
+      // 光标在一行的行首、在「- 」「### 」「> 」前面：记号会让这一行不再是列表、标题、引用。在编辑器里，那一处就是
+      // 这一块文字的开头：把记号挪到块记号后面再读一次。
+      const m = `[${anchor}${head}]+`;
+      const lineStart = new RegExp(String.raw`(^|\n)([ \t]*)(${m})((?:[ \t]*(?:#{1,6}|[-*+]|\d+[.)]|>)[ \t]+)+)`, "g");
+      try {
+        if (tryAt(marked) || tryAt(marked.replace(lineStart, "$1$2$4$3"))) return;
       } catch {
-        this.focus(true);
+        // 解析不了就放末尾。
       }
+      this.focus(true);
     },
     focus(atEnd = true) {
       if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));
