@@ -94,6 +94,8 @@ export function makePop(p: Page, marks: Marks): Pop {
       onSend: async (text, html) => {
         const { comment } = await post(p, t.ref, text, undefined, html);
         k.clear();
+        // 发送中浮层被关掉时，写着的字已经记成了草稿：发出去了就不是草稿了。
+        p.drafts.delete(key);
         const el = renderComment(p, t, comment);
         list.append(el);
         grow(el);
