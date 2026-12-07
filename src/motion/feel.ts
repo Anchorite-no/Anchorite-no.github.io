@@ -119,6 +119,18 @@ export const REFLOW = { sink: [0, 0.2], slide: [0.15, 0.85], land: [0.84, 1], in
  */
 export const RAIL = { reach: 24, sigma: 28, grow: 9, idle: 1, hold: 0.6, settle: 0.0005, edge: 8, fit: 96 };
 
+/**
+ * 评论（src/site/comments）。
+ * below：选区的小条离选区最后一行多远（像素，在下面：上面是触屏系统菜单的位置）；
+ * grow：小条、浮层第一次出现时从多大长出来（相对原大）；
+ * margin：宽屏上句尾的气泡挂在正文右边多远（像素，和左边的轴离正文的 24 一样）；pinGap：同一行几个气泡之间隔多少；
+ * room：正文右边空出这么宽（像素）才挂在栏外，不然气泡跟在句尾、把后面的字推开；
+ * pop：浮层最宽多少（像素）；draw：线从句首画到句尾的那根弹簧的频率（Hz，比位置慢一点，看得清画的方向）；
+ * settle：选完多久没再动算选好了（秒；触屏、键盘选字没有松手这一下，靠它）；
+ * lost：小窗口登录发出去多久没回来算被拦了（秒）。
+ */
+export const COMMENT = { below: 8, grow: 0.5, margin: 24, pinGap: 4, room: 72, pop: 420, draw: 2.2, settle: 0.35, lost: 1.5 };
+
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
 

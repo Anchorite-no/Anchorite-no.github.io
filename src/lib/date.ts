@@ -25,3 +25,17 @@ export function byYear<T extends { date: Date }>(items: T[]): [number, T[]][] {
   }
   return [...groups.entries()].sort((a, b) => b[0] - a[0]);
 }
+
+/**
+ * 评论的时间：多久以前。一分钟内「刚刚」，一小时内「N 分钟前」，一天内「N 小时前」，一个月内「N 天前」，再早写日期
+ * （按本地时区：读者看的是自己那边的时间；今年的不写年）。
+ */
+export function ago(then: Date, now: Date): string {
+  const s = Math.max(0, (now.getTime() - then.getTime()) / 1000);
+  if (s < 60) return "刚刚";
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)} 天前`;
+  const md = `${then.getMonth() + 1} 月 ${then.getDate()} 日`;
+  return then.getFullYear() === now.getFullYear() ? md : `${then.getFullYear()} 年 ${md}`;
+}

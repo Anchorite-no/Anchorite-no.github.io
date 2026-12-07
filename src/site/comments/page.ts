@@ -1,0 +1,176 @@
+// 一篇文章上评论的状态，和几处（小条、浮层、文末）都要用的动作：登录、发评论、喜欢。
+// 动作先在本地改好、通知各处重画（读者的那一下同一帧就看得见），再去问服务；失败了改回来，把原因交给调用的那一处
+// 在原地说（第 6、7 条）。
+
+import { findQuote } from "../../lib/anchor.ts";
+import type { Comment, PostThreads, Thread, ThreadRef } from "../../lib/thread.ts";
+import { threadKey } from "../../lib/thread.ts";
+import type { Api, Me } from "./api.ts";
+import type { TextMap } from "./text.ts";
+
+/** 找回了位置的一句话的帖子：在这一串字（TextMap.text）里的 [start, end)。 */
+export interface Anchor {
+  key: string;
+  thread: Thread;
+  start: number;
+  end: number;
+}
+
+export type Change = { kind: "load" } | { kind: "me" } | { kind: "thread"; thread: Thread; comment?: Comment } | { kind: "heart"; id: string };
+
+export interface Page {
+  api: Api;
+  post: string;
+  /** 绝对定位的参照：.post-body。 */
+  body: HTMLElement;
+  prose: HTMLElement;
+  map: TextMap;
+  data: PostThreads;
+  anchors: Map<string, Anchor>;
+  /** 找不回位置的（文章改过）：只在文末列出，原句划掉。 */
+  orphans: Thread[];
+  mine: Set<string>;
+  me: Me | null;
+  signal: AbortSignal;
+  listeners: Set<(c: Change) => void>;
+}
+
+export function changed(p: Page, c: Change): void {
+  for (const fn of p.listeners) fn(c);
+}
+
+/** 拿原文在正文里找回每一句的位置。 */
+export function anchorAll(p: Page): void {
+  p.anchors.clear();
+  p.orphans = [];
+  for (const t of p.data.quotes) {
+    if (t.ref.kind !== "quote") continue;
+    const at = findQuote(p.map.text, t.ref);
+    if (at === null) p.orphans.push(t);
+    else p.anchors.set(t.key, { key: t.key, thread: t, start: at, end: at + t.ref.quote.length });
+  }
+}
+
+/** 这一篇上所有能点喜欢的东西（帖子、评论、回复）。 */
+export function allIds(p: Page): string[] {
+  const ids: string[] = [];
+  const threads = [...(p.data.post ? [p.data.post] : []), ...p.data.quotes];
+  for (const t of threads) {
+    ids.push(t.id);
+    for (const c of t.comments) {
+      ids.push(c.id);
+      for (const r of c.replies) ids.push(r.id);
+    }
+  }
+  return ids;
+}
+
+/** 喜欢的东西（帖子或评论）在哪：拿来就地改数。 */
+function subject(p: Page, id: string): { hearts: number } | undefined {
+  for (const t of [...(p.data.post ? [p.data.post] : []), ...p.data.quotes]) {
+    if (t.id === id) return t;
+    for (const c of t.comments) {
+      if (c.id === id) return c;
+      for (const r of c.replies) if (r.id === id) return r;
+    }
+  }
+  return undefined;
+}
+
+/** 登录了就是那个人；没有就登录（小窗口）。登录完重新问一遍我点过哪些喜欢。 */
+export async function needMe(p: Page): Promise<Me> {
+  if (p.me) return p.me;
+  const me = await p.api.login();
+  p.me = me;
+  p.mine = await p.api.mine(allIds(p)).catch(() => p.mine);
+  changed(p, { kind: "me" });
+  return me;
+}
+
+/** 整页去登录之前记下手上正在写的，回来接着写。 */
+export interface Pending {
+  post: string;
+  ref: ThreadRef;
+  text: string;
+  replyTo?: string;
+}
+const PENDING = "anchorite-comments-pending";
+
+export function savePending(d: Pending): void {
+  sessionStorage.setItem(PENDING, JSON.stringify(d));
+}
+
+export function takePending(post: string): Pending | null {
+  const raw = sessionStorage.getItem(PENDING);
+  if (!raw) return null;
+  sessionStorage.removeItem(PENDING);
+  try {
+    const d = JSON.parse(raw) as Pending;
+    return d.post === post ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 这个帖子（还没有就开一个）。开了的放进这一篇的数据里，一句话的找好位置。 */
+export async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
+  const key = threadKey(ref);
+  const have = ref.kind === "post" ? p.data.post : p.data.quotes.find((t) => t.key === key);
+  if (have) return have;
+  const t = await p.api.ensure(ref);
+  if (ref.kind === "post") p.data.post = t;
+  else {
+    p.data.quotes.push(t);
+    const at = findQuote(p.map.text, ref);
+    if (at !== null) p.anchors.set(t.key, { key: t.key, thread: t, start: at, end: at + ref.quote.length });
+  }
+  return t;
+}
+
+/** 发一条（replyTo：回复哪一条顶层评论）。要先登录的先登录。 */
+export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string): Promise<{ thread: Thread; comment: Comment }> {
+  savePending({ post: p.post, ref, text, replyTo });
+  await needMe(p);
+  sessionStorage.removeItem(PENDING);
+  const thread = await threadFor(p, ref);
+  const comment = await p.api.comment(thread.id, text, replyTo);
+  const parent = replyTo ? thread.comments.find((c) => c.id === replyTo) : undefined;
+  if (parent) {
+    parent.replies.push(comment);
+    parent.replyCount++;
+  } else {
+    thread.comments.push(comment);
+    thread.commentCount++;
+  }
+  changed(p, { kind: "thread", thread, comment });
+  return { thread, comment };
+}
+
+/** 喜欢 / 不喜欢了。先在本地改（同一帧看得见），失败了改回来再抛出去。 */
+export async function toggleHeart(p: Page, id: string): Promise<void> {
+  await needMe(p);
+  const on = !p.mine.has(id);
+  const s = subject(p, id);
+  const flip = (v: boolean) => {
+    if (v) p.mine.add(id);
+    else p.mine.delete(id);
+    if (s) s.hearts = Math.max(0, s.hearts + (v ? 1 : -1));
+    changed(p, { kind: "heart", id });
+  };
+  flip(on);
+  try {
+    await p.api.heart(id, on);
+  } catch (e) {
+    flip(!on);
+    throw e;
+  }
+}
+
+/** 喜欢一句话：这句还没有帖子就先开一个。 */
+export async function heartQuote(p: Page, ref: ThreadRef): Promise<Thread> {
+  await needMe(p);
+  const t = await threadFor(p, ref);
+  changed(p, { kind: "thread", thread: t });
+  await toggleHeart(p, t.id);
+  return t;
+}

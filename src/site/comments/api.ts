@@ -1,0 +1,386 @@
+// 评论的数据：读帖子、登录、开帖子、发评论、喜欢。
+//
+// 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复、喜欢由浏览器拿着读者自己的令牌直接去 GitHub。
+// 开发时没配登录服务的地址：用一套假的，存在这个浏览器里，登录一点就成，好在本地把界面全走一遍（慢一点回来，
+// 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子）。
+// 正式的站上没配地址：不开评论（没有入口，正文照常）。
+
+import type { Comment, PostThreads, Thread, ThreadRef } from "../../lib/thread.ts";
+import { threadKey } from "../../lib/thread.ts";
+
+/** 登录服务的地址。部署好以后写在这里（或者构建时给 PUBLIC_COMMENTS_URL）。 */
+const SERVICE: string = (import.meta.env.PUBLIC_COMMENTS_URL as string | undefined) ?? "";
+export const REPO = "Anchorite-no/Anchorite-no.github.io";
+/** 开不开评论：配了登录服务，或者在本地开发（用假的）。构建时文章页按它决定放不放文末那一块。 */
+export const COMMENTS_ON = !!SERVICE || import.meta.env.DEV;
+
+export interface Me {
+  login: string;
+  avatar: string;
+  url: string;
+}
+
+/**
+ * 出错的种类：network 连不上（能重试）；login 要（重新）登录；cancel 读者自己把登录窗口关了（不算错，回到原样）；
+ * refused 送去的东西不对（说原因）。message 都是能直接给读者看的话。
+ */
+export class ApiError extends Error {
+  readonly kind: "network" | "login" | "cancel" | "refused";
+  constructor(message: string, kind: ApiError["kind"]) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+export interface Api {
+  load(post: string): Promise<PostThreads>;
+  me(): Me | null;
+  /** 登录。小窗口被拦时整页去登录：这个 Promise 不会回来，回来时页面带着 #comments-login，见 resume。 */
+  login(): Promise<Me>;
+  logout(): void;
+  /** 整页登录回来时接上；没有要接的返回 null。 */
+  resume(): Promise<Me | null>;
+  /** 这些帖子、评论里，我点过喜欢的。 */
+  mine(ids: string[]): Promise<Set<string>>;
+  ensure(ref: ThreadRef): Promise<Thread>;
+  comment(threadId: string, body: string, replyTo?: string): Promise<Comment>;
+  heart(subjectId: string, on: boolean): Promise<void>;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- 假的
+
+interface FakeStore {
+  threads: Thread[];
+  mine: string[];
+}
+
+class Fake implements Api {
+  private post = "";
+  private who: Me | null = null;
+
+  constructor() {
+    const saved = localStorage.getItem("anchorite-comments-fake-me");
+    this.who = saved ? (JSON.parse(saved) as Me) : null;
+  }
+
+  private key(post: string): string {
+    return `anchorite-comments-fake:${post}`;
+  }
+
+  private read(): FakeStore {
+    const raw = localStorage.getItem(this.key(this.post));
+    return raw ? (JSON.parse(raw) as FakeStore) : { threads: [], mine: [] };
+  }
+
+  private write(s: FakeStore): void {
+    localStorage.setItem(this.key(this.post), JSON.stringify(s));
+  }
+
+  private async wait(): Promise<void> {
+    await sleep(350 + Math.random() * 300);
+    if (localStorage.getItem("anchorite-comments-fake-fail") === "1") throw new ApiError("连不上评论服务", "network");
+  }
+
+  async load(post: string): Promise<PostThreads> {
+    this.post = post;
+    await this.wait();
+    const all = this.read().threads;
+    return { post: all.find((t) => t.ref.kind === "post") ?? null, quotes: all.filter((t) => t.ref.kind === "quote") };
+  }
+
+  me(): Me | null {
+    return this.who;
+  }
+
+  async login(): Promise<Me> {
+    await sleep(500);
+    this.who = { login: "you", avatar: "", url: "https://github.com/" };
+    localStorage.setItem("anchorite-comments-fake-me", JSON.stringify(this.who));
+    return this.who;
+  }
+
+  logout(): void {
+    this.who = null;
+    localStorage.removeItem("anchorite-comments-fake-me");
+  }
+
+  async resume(): Promise<Me | null> {
+    return null;
+  }
+
+  async mine(): Promise<Set<string>> {
+    return new Set(this.read().mine);
+  }
+
+  async ensure(ref: ThreadRef): Promise<Thread> {
+    await this.wait();
+    const s = this.read();
+    const key = threadKey(ref);
+    let t = s.threads.find((x) => x.key === key);
+    if (!t) {
+      t = { id: `D_${Math.random().toString(36).slice(2)}`, number: s.threads.length + 1, url: "https://github.com/", key, ref, hearts: 0, commentCount: 0, comments: [] };
+      s.threads.push(t);
+      this.write(s);
+    }
+    return t;
+  }
+
+  async comment(threadId: string, body: string, replyTo?: string): Promise<Comment> {
+    await this.wait();
+    const s = this.read();
+    const t = s.threads.find((x) => x.id === threadId);
+    if (!t) throw new ApiError("这个帖子不见了", "refused");
+    const esc = body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const c: Comment = {
+      id: `C_${Math.random().toString(36).slice(2)}`,
+      url: "https://github.com/",
+      author: { login: this.who?.login ?? "you", avatar: "", url: "https://github.com/" },
+      owner: false,
+      createdAt: new Date().toISOString(),
+      html: esc
+        .split(/\n{2,}/)
+        .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
+        .join(""),
+      hearts: 0,
+      minimized: false,
+      replyCount: 0,
+      replies: [],
+    };
+    const parent = replyTo ? t.comments.find((x) => x.id === replyTo) : undefined;
+    if (parent) {
+      parent.replies.push(c);
+      parent.replyCount++;
+    } else {
+      t.comments.push(c);
+      t.commentCount++;
+    }
+    this.write(s);
+    return c;
+  }
+
+  async heart(subjectId: string, on: boolean): Promise<void> {
+    await this.wait();
+    const s = this.read();
+    const had = s.mine.includes(subjectId);
+    if (on === had) return;
+    s.mine = on ? [...s.mine, subjectId] : s.mine.filter((x) => x !== subjectId);
+    const bump = (n: number) => Math.max(0, n + (on ? 1 : -1));
+    for (const t of s.threads) {
+      if (t.id === subjectId) t.hearts = bump(t.hearts);
+      for (const c of t.comments) {
+        if (c.id === subjectId) c.hearts = bump(c.hearts);
+        for (const r of c.replies) if (r.id === subjectId) r.hearts = bump(r.hearts);
+      }
+    }
+    this.write(s);
+  }
+}
+
+// ---------------------------------------------------------------- 真的
+
+interface Grant {
+  token: string;
+  expiresAt: number;
+  refresh: string;
+  refreshExpiresAt: number;
+}
+
+interface Saved extends Grant {
+  me: Me;
+}
+
+const AUTH = "anchorite-comments-auth";
+const COMMENT_FIELDS = `id url createdAt isMinimized bodyHTML authorAssociation
+  author { login avatarUrl url }
+  reactionGroups { content reactors { totalCount } }`;
+
+function toComment(c: any): Comment {
+  return {
+    id: c.id,
+    url: c.url,
+    author: c.author ? { login: c.author.login, avatar: c.author.avatarUrl, url: c.author.url } : null,
+    owner: c.authorAssociation === "OWNER",
+    createdAt: c.createdAt,
+    html: c.bodyHTML,
+    hearts: c.reactionGroups?.find((g: any) => g.content === "HEART")?.reactors?.totalCount ?? 0,
+    minimized: c.isMinimized,
+    replyCount: 0,
+    replies: [],
+  };
+}
+
+class Real implements Api {
+  private readonly base: string;
+  private saved: Saved | null;
+
+  constructor(base: string) {
+    this.base = base.replace(/\/$/, "");
+    try {
+      this.saved = JSON.parse(localStorage.getItem(AUTH) ?? "null") as Saved | null;
+    } catch {
+      this.saved = null;
+    }
+  }
+
+  private async call(path: string, init: RequestInit = {}): Promise<any> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}${path}`, { ...init, signal: AbortSignal.timeout(15_000) });
+    } catch {
+      throw new ApiError("连不上评论服务", "network");
+    }
+    const body = await res.json().catch(() => null);
+    if (res.status === 401) throw new ApiError(body?.error ?? "登录过期了", "login");
+    if (!res.ok) throw new ApiError(body?.error ?? "评论服务出错了", res.status >= 500 || res.status === 429 ? "network" : "refused");
+    return body;
+  }
+
+  private store(s: Saved | null): void {
+    this.saved = s;
+    if (s) localStorage.setItem(AUTH, JSON.stringify(s));
+    else localStorage.removeItem(AUTH);
+  }
+
+  /** 能用的令牌：快过期了先换新的；换不了就要重新登录。 */
+  private async token(): Promise<string> {
+    const s = this.saved;
+    if (!s) throw new ApiError("先用 GitHub 登录", "login");
+    if (!s.expiresAt || Date.now() < s.expiresAt - 60_000) return s.token;
+    if (!s.refresh || (s.refreshExpiresAt && Date.now() > s.refreshExpiresAt)) {
+      this.store(null);
+      throw new ApiError("登录过期了", "login");
+    }
+    try {
+      const g = (await this.call("/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh: s.refresh }) })) as Grant;
+      this.store({ ...g, me: s.me });
+      return g.token;
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === "login") this.store(null);
+      throw e;
+    }
+  }
+
+  private async gql(query: string, variables: Record<string, unknown>, token?: string): Promise<any> {
+    const t = token ?? (await this.token());
+    let res: Response;
+    try {
+      res = await fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { authorization: `bearer ${t}`, "content-type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new ApiError("连不上 GitHub", "network");
+    }
+    if (res.status === 401) {
+      this.store(null);
+      throw new ApiError("登录过期了", "login");
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.errors?.length) throw new ApiError("GitHub 那边出错了", res.status >= 500 || !res.ok ? "network" : "refused");
+    return body.data;
+  }
+
+  load(post: string): Promise<PostThreads> {
+    return this.call(`/threads?post=${encodeURIComponent(post)}`);
+  }
+
+  me(): Me | null {
+    return this.saved?.me ?? null;
+  }
+
+  private async adopt(g: Grant): Promise<Me> {
+    const v = await this.gql(`query { viewer { login avatarUrl url } }`, {}, g.token);
+    const me = { login: v.viewer.login, avatar: v.viewer.avatarUrl, url: v.viewer.url };
+    this.store({ ...g, me });
+    return me;
+  }
+
+  login(): Promise<Me> {
+    const url = `${this.base}/login?return=${encodeURIComponent(location.origin + location.pathname + location.search)}`;
+    const origin = new URL(this.base).origin;
+    return new Promise((resolve, reject) => {
+      const w = open(url, "anchorite-login", "popup,width=520,height=680");
+      if (!w) {
+        // 小窗口被拦了：整页去，回来时 resume 接上。
+        location.href = url;
+        return;
+      }
+      const done = () => {
+        removeEventListener("message", onMessage);
+        clearInterval(poll);
+      };
+      const onMessage = (e: MessageEvent) => {
+        if (e.origin !== origin || !e.data?.anchoriteLogin) return;
+        done();
+        (e.source as Window | null)?.close();
+        const g = e.data.anchoriteLogin as Grant & { error?: string };
+        if (g.error) reject(new ApiError(g.error, "login"));
+        else this.adopt(g).then(resolve, reject);
+      };
+      addEventListener("message", onMessage);
+      // 读者自己把小窗口关了：不再等，回到原样。
+      const poll = setInterval(() => {
+        if (!w.closed) return;
+        done();
+        reject(new ApiError("登录窗口关掉了", "cancel"));
+      }, 400);
+    });
+  }
+
+  logout(): void {
+    this.store(null);
+  }
+
+  async resume(): Promise<Me | null> {
+    const m = /^#comments-login=([^&]*)$/.exec(location.hash);
+    if (!m) return null;
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (!m[1]) return this.me();
+    const g = (await this.call("/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: decodeURIComponent(m[1]) }) })) as Grant;
+    return this.adopt(g);
+  }
+
+  async mine(ids: string[]): Promise<Set<string>> {
+    if (!this.saved || !ids.length) return new Set();
+    const data = await this.gql(
+      `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Reactable { id reactionGroups { content viewerHasReacted } } } }`,
+      { ids },
+    );
+    return new Set(
+      (data.nodes as any[]).filter((n) => n?.reactionGroups?.some((g: any) => g.content === "HEART" && g.viewerHasReacted)).map((n) => n.id as string),
+    );
+  }
+
+  async ensure(ref: ThreadRef): Promise<Thread> {
+    const t = await this.token();
+    const r = await this.call("/threads", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${t}` },
+      body: JSON.stringify(ref),
+    });
+    return { id: r.id, number: r.number, url: r.url, key: r.key, ref, hearts: 0, commentCount: 0, comments: [] };
+  }
+
+  async comment(threadId: string, body: string, replyTo?: string): Promise<Comment> {
+    const data = await this.gql(
+      `mutation($d: ID!, $b: String!, $r: ID) { addDiscussionComment(input: { discussionId: $d, body: $b, replyToId: $r }) { comment { ${COMMENT_FIELDS} } } }`,
+      { d: threadId, b: body, r: replyTo ?? null },
+    );
+    return toComment(data.addDiscussionComment.comment);
+  }
+
+  async heart(subjectId: string, on: boolean): Promise<void> {
+    const op = on ? "addReaction" : "removeReaction";
+    await this.gql(`mutation($s: ID!) { ${op}(input: { subjectId: $s, content: HEART }) { reaction { content } } }`, { s: subjectId });
+  }
+}
+
+/** 这个站上用哪一套；不开评论返回 null。 */
+export function makeApi(): Api | null {
+  if (SERVICE) return new Real(SERVICE);
+  return import.meta.env.DEV ? new Fake() : null;
+}

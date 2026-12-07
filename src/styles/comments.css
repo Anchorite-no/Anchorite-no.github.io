@@ -1,0 +1,584 @@
+/*
+ * 评论（src/site/comments）。和全站一样：白底、扁平、墨色的深浅；浮起来的东西（选字的小条、点气泡出来的浮层）
+ * 用 --shadow-lift，和拿起来的东西一个说法。位置、大小、出没由弹簧画，这里只管样子和颜色的过渡。
+ */
+
+/* ---- 正文上面那一层：线和宽屏的气泡 ---- */
+
+.cm-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* 一行一道线，贴在字底下；有评论的是虚线，只有人喜欢的是淡的实线。手放上去（data-hot）深一点。 */
+.cm-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--ink) 40%, transparent);
+  transition:
+    border-color var(--ms-calm) var(--ease-calm),
+    opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-line[data-kind="heart"] {
+  border-bottom-style: solid;
+  border-bottom-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.cm-line[data-hot] {
+  border-bottom-color: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.cm-line[data-enter],
+.cm-pin[data-enter] {
+  opacity: 0;
+}
+
+/* ---- 气泡 ---- */
+
+.cm-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px 0 6px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: middle;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    color var(--ms-calm) var(--ease-calm),
+    background-color var(--ms-calm) var(--ease-calm),
+    box-shadow var(--ms-calm) var(--ease-calm),
+    opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-layer .cm-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+}
+
+.cm-pin[data-hot],
+.cm-pin[aria-expanded="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+@media (hover: hover) {
+  .cm-pin:hover {
+    background: var(--hover);
+  }
+}
+
+.cm-pin[data-pressed] {
+  background: var(--hover-strong);
+}
+
+.cm-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+/* 窄屏：气泡跟在句尾，插槽的宽从 0 长出来，把后面的字推开。 */
+.cm-slot {
+  display: inline-block;
+  height: 22px;
+  overflow: hidden;
+  vertical-align: -5px;
+  white-space: nowrap;
+  text-indent: 0;
+}
+
+.cm-slot .cm-pin {
+  margin-left: 4px;
+  vertical-align: top;
+}
+
+/* 正在写的那一句：焦点进了输入框、选区没了，还标着。 */
+::highlight(cm-pending) {
+  background-color: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+/* ---- 选字的小条 ---- */
+
+.cm-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow-lift);
+  visibility: hidden;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.cm-bar-in,
+.cm-bar-compose {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-bar-in {
+  width: max-content;
+  padding: 4px;
+}
+
+.cm-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cm-bar-compose,
+.cm-bar[data-state="compose"] .cm-bar-in {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cm-bar[data-state="compose"] .cm-bar-compose {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cm-act {
+  padding: 4px 10px;
+  border-radius: 7px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.cm-act[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.cm-act[aria-busy] {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.cm-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.cm-bar-error {
+  max-width: 16em;
+  margin: 2px 6px 4px;
+}
+
+/* ---- 写评论的那一块 ---- */
+
+.cm-compose {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  font-size: 0.875rem;
+}
+
+.cm-area {
+  display: block;
+  width: 100%;
+  min-height: 3.4em;
+  max-height: 16em;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+}
+
+.cm-area:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.cm-area::placeholder {
+  color: var(--muted);
+}
+
+.cm-compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.cm-compose-foot .cm-error {
+  flex: 1;
+}
+
+/* 发送按钮长得和气泡一样：发出去以后它就是那一句的气泡。 */
+.cm-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cm-send[aria-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.cm-send .cm-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.cm-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.cm-error:empty {
+  display: none;
+}
+
+/* ---- 一条评论 ---- */
+
+.cm-list {
+  display: grid;
+}
+
+.cm-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.cm-list > .cm-item:first-child {
+  border-top: 0;
+}
+
+.cm-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.cm-avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--well);
+}
+
+.cm-name {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .cm-name:hover {
+    text-decoration: underline;
+  }
+}
+
+.cm-owner {
+  padding: 0 6px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 0.75rem;
+}
+
+.cm-text {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.cm-text > :first-child {
+  margin-top: 0;
+}
+
+.cm-text > :last-child {
+  margin-bottom: 0;
+}
+
+.cm-text p {
+  margin: 0 0 0.6em;
+}
+
+.cm-text a {
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.cm-text img {
+  max-width: 100%;
+  height: auto;
+}
+
+.cm-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0 -8px;
+}
+
+.cm-heart-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cm-heart,
+.cm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .cm-heart:hover,
+  .cm-link:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.cm-heart[data-pressed],
+.cm-link[data-pressed] {
+  background: var(--hover-strong);
+}
+
+.cm-heart .cm-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* 点过喜欢：心是满的、字是墨色。填和不填之间是颜色的过渡，同一帧就开始变。 */
+.cm-heart[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.cm-heart[aria-pressed="true"] .cm-icon {
+  fill: currentColor;
+}
+
+.cm-heart .cm-icon {
+  transition: fill var(--ms-tap) var(--ease-tap);
+}
+
+.cm-replies {
+  margin-left: 28px;
+}
+
+.cm-replies .cm-item {
+  padding: 8px 0;
+}
+
+.cm-reply-box .cm-compose {
+  padding: 8px 0 0;
+}
+
+.cm-more {
+  display: inline-block;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.cm-folded summary {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+/* 原文（那一句）：一道左边的线，淡一点。 */
+.cm-quote {
+  display: block;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  text-align: left;
+}
+
+.cm-quote-link {
+  width: 100%;
+  border-radius: 0;
+  transition: color var(--ms-calm) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .cm-quote-link:hover {
+    color: var(--ink);
+  }
+}
+
+.cm-lost {
+  margin-left: 8px;
+  font-size: 0.75rem;
+}
+
+/* ---- 点气泡出来的浮层 ---- */
+
+.cm-pop {
+  position: absolute;
+  z-index: 2;
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  padding: 14px 16px 4px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--shadow-lift);
+  visibility: hidden;
+  font-size: 0.9375rem;
+}
+
+.cm-pop:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.cm-pop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 4px -8px;
+}
+
+.cm-pop .cm-compose {
+  padding: 8px 0 12px;
+}
+
+/* ---- 文末 ---- */
+
+.comments {
+  margin-top: 72px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.comments-title {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.comments-count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.comments[data-ready] .comments-nojs {
+  display: none;
+}
+
+.comments-nojs,
+.comments-status {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.comments-status:empty {
+  display: none;
+}
+
+.comments-head {
+  display: grid;
+  justify-items: start;
+}
+
+.comments-head .cm-heart-wrap {
+  margin-left: -8px;
+}
+
+.comments-head .cm-compose {
+  width: 100%;
+  padding: 8px 0 4px;
+}
+
+.comments-sub {
+  margin: 40px 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.comments-thread {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.comments-thread .cm-list {
+  margin-left: 12px;
+}
+
+.next + .comments,
+.comments + .next {
+  margin-top: 56px;
+}
+
+@media print {
+  .cm-layer,
+  .cm-bar,
+  .cm-pop,
+  .cm-slot,
+  .comments {
+    display: none;
+  }
+}
+
+/* 写着字的心：字和数之间一个间隔号（喜欢这一句 · 3）。 */
+.cm-heart-n {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-heart span + .cm-heart-n:not(:empty)::before {
+  content: "· ";
+}

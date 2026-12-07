@@ -141,3 +141,45 @@ export function checkRef(x: unknown): ThreadRef | string {
   const n = QUOTE.context;
   return { kind: "quote", post, quote: q, prefix: [...prefix].slice(-n).join(""), suffix: [...suffix].slice(0, n).join("") };
 }
+
+// ---- 登录服务和前端之间传的东西（server/comments 给，src/site/comments 用） ----
+
+export interface Author {
+  login: string;
+  avatar: string;
+  url: string;
+}
+
+export interface Comment {
+  id: string;
+  url: string;
+  author: Author | null;
+  /** 博主本人（仓库的主人）。 */
+  owner: boolean;
+  createdAt: string;
+  /** GitHub 渲染好的正文（它已经过滤过，能直接放进页面）。 */
+  html: string;
+  hearts: number;
+  /** 被博主折叠了（垃圾、跑题）。 */
+  minimized: boolean;
+  replyCount: number;
+  replies: Comment[];
+}
+
+export interface Thread {
+  id: string;
+  number: number;
+  url: string;
+  key: string;
+  ref: ThreadRef;
+  /** 帖子本身收到的喜欢：文章帖是喜欢这一篇，一句话的帖是喜欢这一句。 */
+  hearts: number;
+  commentCount: number;
+  comments: Comment[];
+}
+
+/** 一篇文章的帖子：文章帖（可能还没有）和各句的帖。 */
+export interface PostThreads {
+  post: Thread | null;
+  quotes: Thread[];
+}

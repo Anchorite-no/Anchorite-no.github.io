@@ -1,7 +1,7 @@
 // 登录服务里和 GitHub 打交道的部分：用 GitHub App 的身份读帖子、开帖子；替读者拿令牌、续令牌；认出令牌是谁的。
 // 读者的评论、回复、喜欢不经过这里：读者的浏览器拿着自己的令牌直接去 GitHub。
 
-import { parseThreadBody, threadBody, threadKey, threadTitle, type ThreadRef } from "../../src/lib/thread.ts";
+import { parseThreadBody, threadBody, threadKey, threadTitle, type Comment, type PostThreads, type Thread, type ThreadRef } from "../../src/lib/thread.ts";
 import { appJwt, toGrant, type Grant } from "./logic.ts";
 
 export interface Config {
@@ -17,40 +17,6 @@ export interface Config {
   site: string;
   /** 这个服务自己对外的地址（GitHub 登录完回到 <publicUrl>/callback）。 */
   publicUrl: string;
-}
-
-export interface Author {
-  login: string;
-  avatar: string;
-  url: string;
-}
-
-export interface Comment {
-  id: string;
-  url: string;
-  author: Author | null;
-  /** 博主本人（仓库的主人）。 */
-  owner: boolean;
-  createdAt: string;
-  /** GitHub 渲染好的正文（它已经过滤过，能直接放进页面）。 */
-  html: string;
-  hearts: number;
-  /** 被博主折叠了（垃圾、跑题）。 */
-  minimized: boolean;
-  replyCount: number;
-  replies: Comment[];
-}
-
-export interface Thread {
-  id: string;
-  number: number;
-  url: string;
-  key: string;
-  ref: ThreadRef;
-  /** 帖子本身收到的喜欢：文章帖是喜欢这一篇，一句话的帖是喜欢这一句。 */
-  hearts: number;
-  commentCount: number;
-  comments: Comment[];
 }
 
 export class GitHubError extends Error {
@@ -251,7 +217,7 @@ export class GitHub {
   }
 
   /** 一篇文章的帖子：文章帖（可能还没有）和各句的帖。 */
-  async forPost(post: string): Promise<{ post: Thread | null; quotes: Thread[] }> {
+  async forPost(post: string): Promise<PostThreads> {
     const all = await this.threads();
     return {
       post: all.find((t) => t.ref.kind === "post" && t.ref.post === post) ?? null,

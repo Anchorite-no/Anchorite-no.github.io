@@ -294,6 +294,11 @@ a {
   outline-offset: 2px;
 }
 
+/* 选中的字：墨色的淡底，不用浏览器的蓝（全站只有黑白灰）。字色不变，暗色下墨是浅的，一样看得出。 */
+::selection {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
 /* 换页以后焦点落在标题上（tabindex="-1"），只是给读屏一个落脚处，标题本身不能操作：不画框。
    不能只排除 :not(:focus-visible)：iPhone 上的 WebKit 把代码挪过去的焦点也算 :focus-visible，点开文章，标题就套上一圈黑框。 */
 [tabindex="-1"]:focus {

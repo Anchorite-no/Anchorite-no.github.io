@@ -1,0 +1,190 @@
+// 点句尾的气泡：那一句的评论从气泡里长出来（缩放的原点在气泡中心，从小到大、从淡到实），关上时缩回气泡里
+// （来去同路）。半路再点气泡：从此刻掉头。从一个气泡换到另一个：原来那个缩回它的气泡，新的从新的气泡长出来，
+// 各是各的。
+//
+// 里面：那一句的原文（划了线的那一句）、喜欢这一句、评论（能喜欢、能回复）、最下面写一条。宽屏上右边和正文对齐
+// （气泡就在它右上角外面），窄屏上铺满正文那么宽；放在那一句最后一行的下面，下面放不下、上面放得下就放上面。
+// 点外面、按 Esc、再点一次气泡都是关；Esc 关的时候焦点回到气泡上。
+
+import { COMMENT, feel } from "../../motion/feel.ts";
+import { run } from "../../motion/loop.ts";
+import { Spring } from "../../motion/spring.ts";
+import { makeComposer } from "./compose.ts";
+import { h } from "./dom.ts";
+import { grow } from "./grow.ts";
+import { heartButton, renderComment, renderList } from "./list.ts";
+import type { Marks } from "./marks.ts";
+import { post, type Page } from "./page.ts";
+
+interface Open {
+  key: string;
+  el: HTMLElement;
+  s: Spring;
+  goal: 0 | 1;
+}
+
+export interface Pop {
+  toggle(key: string, keyboard: boolean): void;
+  close(): void;
+  stop(): void;
+}
+
+export function makePop(p: Page, marks: Marks): Pop {
+  const live = new Map<string, Open>();
+  let current: Open | null = null;
+
+  const paint = (o: Open) => {
+    const s = Math.min(Math.max(o.s.x, 0), 1.2);
+    const k = COMMENT.grow + (1 - COMMENT.grow) * s;
+    o.el.style.scale = String(k);
+    o.el.style.opacity = String(Math.min(1, s * 1.6));
+    o.el.style.visibility = s < 0.004 ? "hidden" : "visible";
+  };
+
+  const tick = (dt: number): boolean => {
+    const f = feel();
+    for (const [key, o] of live) {
+      o.s.step(o.goal, f.move, dt, { aim: f.aim });
+      paint(o);
+      if (o.goal === 0 && o.s.settled(0, 0.002)) {
+        o.el.remove();
+        live.delete(key);
+      }
+    }
+    return [...live.values()].some((o) => !o.s.settled(o.goal, 0.002));
+  };
+
+  /** 摆到那一句下面（或上面），缩放的原点对着气泡中心。 */
+  const place = (o: Open) => {
+    const line = marks.lastLine(o.key);
+    const pin = marks.pin(o.key);
+    if (!line || !pin) return;
+    const width = Math.min(COMMENT.pop, p.body.clientWidth);
+    o.el.style.width = `${width}px`;
+    const left = marks.wide() ? p.body.clientWidth - width : 0;
+    const box = p.body.getBoundingClientRect();
+    const height = o.el.offsetHeight;
+    const below = line.y + line.h + 10;
+    const roomBelow = innerHeight - (box.top + below);
+    const above = line.y - 10 - height;
+    const top = roomBelow < height && box.top + above > 0 ? above : below;
+    o.el.style.left = `${left}px`;
+    o.el.style.top = `${top}px`;
+    const pr = pin.getBoundingClientRect();
+    o.el.style.transformOrigin = `${pr.left + pr.width / 2 - box.left - left}px ${pr.top + pr.height / 2 - box.top - top}px`;
+  };
+
+  const render = (key: string): HTMLElement | null => {
+    const a = p.anchors.get(key);
+    const t = a?.thread;
+    if (!t || t.ref.kind !== "quote") return null;
+    const quote = t.ref.quote;
+    const list = renderList(p, t);
+    const k = makeComposer({
+      placeholder: "对这一句说点什么",
+      me: p.me,
+      onSend: async (text) => {
+        const { comment } = await post(p, t.ref, text);
+        k.clear();
+        const el = renderComment(p, t, comment);
+        list.append(el);
+        grow(el);
+      },
+    });
+    const off = (c: { kind: string }) => {
+      if (!k.el.isConnected) return p.listeners.delete(off);
+      if (c.kind === "me") k.setMe(p.me);
+    };
+    p.listeners.add(off);
+    const id = `cm-pop-${t.number}`;
+    const el = h("div", { class: "cm-pop", id, role: "dialog", "aria-label": "这一句的评论", tabindex: -1, "data-comments-ui": true }, [
+      h("blockquote", { class: "cm-quote" }, [quote]),
+      h("div", { class: "cm-pop-bar" }, [
+        heartButton(p, () => t.id, () => t.hearts, "喜欢这一句", undefined, "喜欢这一句"),
+        h("a", { class: "cm-link", href: t.url, target: "_blank", rel: "noopener" }, ["在 GitHub 上看"]),
+      ]),
+      list,
+      k.el,
+    ]);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close(true);
+      }
+    });
+    return el;
+  };
+
+  const open = (key: string, keyboard: boolean) => {
+    let o = live.get(key);
+    if (!o) {
+      const el = render(key);
+      if (!el) return;
+      el.style.visibility = "hidden";
+      p.body.append(el);
+      o = { key, el, s: new Spring(0), goal: 1 };
+      live.set(key, o);
+      place(o);
+    } else {
+      // 正在缩回去：从此刻掉头，瞄准点从此刻出发。
+      o.s.release(o.s.v);
+      o.goal = 1;
+    }
+    if (current && current !== o) shut(current);
+    current = o;
+    const pin = marks.pin(key);
+    pin?.setAttribute("aria-expanded", "true");
+    pin?.setAttribute("aria-controls", o.el.id);
+    marks.hot(key);
+    if (keyboard) o.el.focus({ preventScroll: true });
+    run(tick);
+  };
+
+  const shut = (o: Open) => {
+    o.s.release(o.s.v);
+    o.goal = 0;
+    marks.pin(o.key)?.setAttribute("aria-expanded", "false");
+    run(tick);
+  };
+
+  const close = (focusPin = false) => {
+    if (!current) return;
+    const key = current.key;
+    shut(current);
+    current = null;
+    marks.hot(null);
+    if (focusPin) marks.pin(key)?.focus({ preventScroll: true });
+  };
+
+  // 点在外面就关（点在气泡上由气泡自己管：开、关、换一个）。
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!current || !(e.target instanceof Node)) return;
+      if (current.el.contains(e.target)) return;
+      if (e.target instanceof Element && e.target.closest(".cm-pin")) return;
+      close();
+    },
+    { capture: true, signal: p.signal },
+  );
+  addEventListener(
+    "resize",
+    () => {
+      for (const o of live.values()) place(o);
+    },
+    { signal: p.signal },
+  );
+
+  return {
+    toggle(key, keyboard) {
+      if (current?.key === key) close(keyboard);
+      else open(key, keyboard);
+    },
+    close: () => close(),
+    stop() {
+      for (const o of live.values()) o.el.remove();
+      live.clear();
+      current = null;
+    },
+  };
+}
