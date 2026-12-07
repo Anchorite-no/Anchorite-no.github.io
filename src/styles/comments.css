@@ -363,8 +363,7 @@
 .cm-tools,
 .cm-field-row {
   position: absolute;
-  /* 输入框有描边，边缘看得见：左边的缝补到和右边、下边一样（--foot-pad）。 */
-  inset: 0 0 0 calc(var(--foot-pad) - var(--foot-pad-left));
+  inset: 0;
   display: flex;
   align-items: center;
   transition: opacity var(--ms-calm) var(--ease-calm);
@@ -373,6 +372,12 @@
 .cm-tools {
   gap: 2px;
   overflow: hidden;
+}
+
+/* 只给输入框那一行：它有描边，边缘看得见，左边的缝补到和右边、下边一样（--foot-pad）。
+   工具栏不补，图标要和上面那行字的左端对齐（见 .cm-foot）。 */
+.cm-field-row {
+  left: calc(var(--foot-pad) - var(--foot-pad-left));
 }
 
 .cm-tools.off,
