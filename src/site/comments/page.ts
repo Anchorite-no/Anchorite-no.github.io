@@ -18,7 +18,13 @@ export interface Anchor {
 }
 
 /** parent：comment 是回复时，它回复的那条顶层评论。 */
-export type Change = { kind: "load" } | { kind: "me" } | { kind: "thread"; thread: Thread; comment?: Comment; parent?: string } | { kind: "heart"; id: string };
+/** recall：缩回去的浮层又被点回来了，里面的心去取自己早先没点上的那句话（likeMissed）。 */
+export type Change =
+  | { kind: "load" }
+  | { kind: "me" }
+  | { kind: "thread"; thread: Thread; comment?: Comment; parent?: string }
+  | { kind: "heart"; id: string }
+  | { kind: "recall" };
 
 export interface Page {
   api: Api;

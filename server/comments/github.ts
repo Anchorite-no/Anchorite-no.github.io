@@ -166,6 +166,22 @@ export class GitHub {
   }
 
   /** 这个令牌是谁的。令牌不对、过期了返回 null。 */
+  /**
+   * 一条评论（或回复）在哪篇文章下面：问 GitHub 它所在的讨论，从讨论的正文认出是哪个帖子。不是博客的评论、不存在，
+   * 返回 null；连不上 GitHub 照样抛出去（读者看到「过一会儿再试」，不当成评论没了）。喜欢一条评论之前核对用（列表有缓存，
+   * 刚发的评论还不在里面）。
+   */
+  async commentPost(id: string): Promise<string | null> {
+    // 编出来的 id：GitHub 回「找不到这个节点」，当成不是博客的评论（记十秒），不当成 GitHub 出错。
+    const data = await this.graphql(`query($id: ID!) { node(id: $id) { ... on DiscussionComment { discussion { body repository { nameWithOwner } } } } }`, { id }).catch((e) => {
+      if (e instanceof GitHubError && /resolve to a node|not found|invalid/i.test(e.message)) return { node: null };
+      throw e;
+    });
+    const d = data?.node?.discussion;
+    if (!d || d.repository?.nameWithOwner?.toLowerCase() !== `${this.cfg.owner}/${this.cfg.repo}`.toLowerCase()) return null;
+    return parseThreadBody(String(d.body ?? ""))?.post ?? null;
+  }
+
   async viewer(token: string): Promise<{ login: string } | null> {
     try {
       const u = await call(`${API}/user`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": UA } });

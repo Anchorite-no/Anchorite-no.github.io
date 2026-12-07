@@ -14,7 +14,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
+import { changed, keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
 
 interface Open {
   key: string;
@@ -179,6 +179,8 @@ export function makePop(p: Page, marks: Marks): Pop {
       o.s.release(o.s.v);
       o.goal = 1;
       delete o.el.dataset.closing;
+      // 缩回去的这一会儿里面的心没点上：那句话记下了，现在又看着它了，当场说。
+      changed(p, { kind: "recall" });
     }
     if (current && current !== o) shut(current);
     current = o;

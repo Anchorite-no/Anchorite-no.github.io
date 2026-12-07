@@ -32,12 +32,14 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   };
   paint();
   pressable(btn);
-  // 这一处早先点的没点上、那时按钮已经不在页面上了（浮层关了）：重新画出来时说（第 7 条）。
-  const missed = p.likeMissed.get(key());
-  if (missed) {
+  // 这一处早先点的没点上、那时按钮已经不在页面上了（浮层关了、正在缩回去）：重新画出来、浮层又被点回来时说（第 7 条）。
+  const recall = () => {
+    const missed = p.likeMissed.get(key());
+    if (!missed) return;
     p.likeMissed.delete(key());
     err.textContent = missed;
-  }
+  };
+  recall();
   btn.addEventListener("click", () => {
     err.textContent = "";
     const k = key();
@@ -51,6 +53,7 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   const off = (c: { kind: string; id?: string }) => {
     if (!wrap.isConnected) return p.listeners.delete(off);
     if (c.kind === "load" || (c.kind === "heart" && c.id === key())) paint();
+    if (c.kind === "recall" && !wrap.closest("[data-closing]")) recall();
   };
   p.listeners.add(off);
   return wrap;
