@@ -17,11 +17,11 @@
 import { boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
-import { nudge, Raise } from "../../motion/raise.ts";
+import { nudge, pinScroll, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
-import { grow, isGrowing } from "./grow.ts";
+import { grow, isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
 export interface Composer {
@@ -54,10 +54,10 @@ export interface ComposeOptions {
    */
   keep(text: string): void;
   /**
-   * 读到底了框往上挤的时候，要留在屏幕里的那一块（默认是框自己）。回复框是「回复」那一行：看得见在回谁
-   * （src/motion/raise.ts）。
+   * 框变高时页面怎么跟（src/motion/raise.ts、grow.ts 的 Lift）：keep 是要留在屏幕里的那一块（默认是框自己）；fit 只挤放不下的。
+   * 回复框：「回复」那一行（看得见在回谁），只挤放不下的。文末的框不给：读到底了就贴着底往上挤。
    */
-  stay?: HTMLElement;
+  lift?: Lift;
 }
 
 /**
@@ -185,8 +185,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   const foot = h("div", { class: "cm-foot" }, [h("div", { class: "cm-foot-left" }, [toolRow, fieldRow]), send]);
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   const el = h("div", { class: "cm-compose" }, [box]);
-  /** 出错的那一行长出来、收回去：读到底了也往上挤（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
-  const lift = { keep: o.stay ?? box };
+  /** 出错的那一行长出来、收回去：和框一样跟（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
+  const lift: Lift = { keep: o.lift?.keep ?? box, fit: o.lift?.fit };
 
   let ed: MdEditor | null = null;
   let open = false;
@@ -308,7 +308,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 半路掉头、滚动还在跟着：同一程，接着按原来那几成走（原路回去）。从静止起步、或者读者已经接手了，按此刻重新定。
     if (!raise?.following()) {
       raise?.done();
-      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.stay);
+      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep, o.lift?.fit);
     }
     run(tick);
   };
@@ -499,11 +499,23 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.stay);
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit);
     restH = now;
     errH = e;
     o.onResize?.();
   }).observe(box);
+
+  // 读者在框里写字的时候关掉浏览器的滚动锚定：多一行时滚动由上面的 nudge 管，锚点落在框下面的话，浏览器会自己再推一次
+  // （src/motion/raise.ts 的 pinScroll）。焦点离开整个框就还给浏览器。
+  let unpin: (() => void) | null = null;
+  el.addEventListener("focusin", () => {
+    unpin ??= pinScroll(box);
+  });
+  el.addEventListener("focusout", (e) => {
+    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
+    unpin?.();
+    unpin = null;
+  });
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、
   // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它上面（到底了）或下面的东西就从手底下挪走，

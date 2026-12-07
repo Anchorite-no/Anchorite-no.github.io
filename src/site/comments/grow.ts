@@ -14,9 +14,13 @@ import { run } from "../../motion/loop.ts";
 import { Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 
-/** 读到底了跟着往上挤；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）。 */
+/**
+ * 读到底了跟着往上挤；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）；fit：只挤放不下的那一截，不管到没到底
+ * （回复框，src/motion/raise.ts）。
+ */
 export interface Lift {
   keep?: HTMLElement;
+  fit?: boolean;
 }
 
 interface Growing {
@@ -30,7 +34,7 @@ interface Growing {
 
 const growing = new Map<HTMLElement, Growing>();
 
-const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep) : null);
+const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep, lift.fit) : null);
 
 const tick = (dt: number): boolean => {
   const f = feel();

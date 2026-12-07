@@ -123,14 +123,16 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   }
 
   // 回复框：点「回复」在这一条下面长出来，再点收回去（半路也能掉头）。
+  const lift = { keep: item.querySelector<HTMLElement>(".cm-actions") ?? undefined, fit: true };
   let box: HTMLElement | null = null;
   let composer: Composer | null = null;
   let open = false;
   const setOpen = (v: boolean, focus = true) => {
     open = v;
     reply.setAttribute("aria-expanded", String(v));
-    // 读到底了往上挤时，「回复」那一行（来处，看得见在回谁）留在屏幕里。
-    if (box) grow(box, v ? 1 : 0, undefined, { keep: item.querySelector<HTMLElement>(".cm-actions") ?? undefined });
+    // 只挤放不下的那一截（用户选的：到底时一律往上挤，「回复」被带上去，再点一下点到的是回复框）；挤的时候「回复」那一行
+    // （来处，看得见在回谁）留在屏幕里。
+    if (box) grow(box, v ? 1 : 0, undefined, lift);
     if (v && focus) composer?.focus();
     else if (!v) reply.focus({ preventScroll: true });
   };
@@ -139,8 +141,8 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
         open: true,
-        // 读到底了打字多几行、出错那一行长出来，往上挤的时候「回复」那一行留在屏幕里（和回复框长出来时一样）。
-        stay: item.querySelector<HTMLElement>(".cm-actions") ?? undefined,
+        // 打字多几行、出错那一行长出来：和回复框长出来时一样，只挤放不下的，「回复」那一行留在屏幕里。
+        lift,
         // 刷新回来重新打开这一条的回复框：在浮层里的，先开那一句的浮层（main.ts）。
         keep: (body) => saveKept({ post: p.post, where: "reply", id: c.id, pop: item.closest(".cm-pop") ? thread.key : undefined, text: body }),
         text: text ?? (top && c.author ? `@${c.author.login} ` : ""),
@@ -151,7 +153,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
           // 新的那一条从回复列表的底下长出来（读者在这里发的：读到底了往上挤）。
           const el = renderComment(p, thread, comment, parent, list);
           list?.append(el);
-          grow(el, 1, undefined, {});
+          grow(el, 1, undefined, { fit: true });
         },
       });
       composer = k;

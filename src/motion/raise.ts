@@ -8,6 +8,10 @@
 // - 长高：到了底，k = 1。一直贴着底会把要看得见的那一块（默认是长高的东西自己；回复框是「回复」那一行，看得见在回谁）
 //   挤到顶栏底下 RAISE.room 以内：只挤到那儿，k 按能挤多少折算，剩下的往下长。没到底，k = 0。
 //   页面还没比屏幕高（滚不动）也是 0：滚动的上限要等页面撑满屏幕才开始涨，按比例跟会先被夹住、半路换方向。
+// - 只挤放不下的（fit，回复框）：照原样往下长，长完以后下沿会超出屏幕底（离屏幕底留 RAISE.room）的那一截才算到滚动上，
+//   k = 超出的 / 长高的，和到没到底无关。到底时一律往上挤的话，「回复」会被带上去，再点一下点到的是回复框，收不回来
+//   （用户选的：「只挤放不下的」）。护栏一样：「回复」那一行不挤到顶栏下 room 以内。收起和别的一样，只落回不得不落的：
+//   到底时打开的，正好原路落回；没到底时「回复」留在原处、还在手底下，再点一下就收得回来。
 // - 变矮：离底的距离不够它缩的（不跟着往上滚，浏览器就要在半路把页面夹回底上，上面的东西突然开始往下掉），k 就是差的
 //   那几成：到了底是 1；原来挤上去一部分的，正好是那一部分，原路回去。离底够远就是 0。
 // - 半路掉头（展开一半点到别处、收到一半又点回来）还是同一程：沿用一开始定的 k，来回几次都是同一个比例、原路走，
@@ -154,6 +158,27 @@ export function shareOf(d: number, top: number, gap: number, y: number, room: nu
   return Math.min(Math.max(k, 0), 1);
 }
 
+/**
+ * 只挤放不下的那一截（fit）：长高时 `over` 是照原样长完以后，它的下沿超出屏幕底（留 room）多少；超出的那一截摊成这一程的
+ * 比例，和到没到底无关。变矮和 shareOf 一样。其余参数同 shareOf。纯函数，测试用。
+ */
+export function fitOf(d: number, top: number, over: number, gap: number, y: number, room: number): number {
+  if (d <= 0) return shareOf(d, top, gap, y, room);
+  if (d < 0.5 || top < 0 || y + gap < 1) return 0;
+  return Math.min(Math.max(Math.min(over, top - room) / d, 0), 1);
+}
+
+/**
+ * 变 d 时算到滚动上几成。`grown`：已经长了多少（一下子长高的已经长完了，传 d；一程一程长的还没长，传 0）：
+ * el 长完以后的下沿是此刻的下沿 + d − grown。
+ */
+function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, fit: boolean, grown = 0): number {
+  const top = keep.getBoundingClientRect().top - headOf();
+  if (!fit) return shareOf(d, top, gap, scrollY, RAISE.room, slack());
+  const over = el.getBoundingClientRect().bottom + d - grown - (root().clientHeight - RAISE.room);
+  return fitOf(d, top, over, gap, scrollY, RAISE.room);
+}
+
 /** 在页面里排着（长高会撑长页面），不是挂在浮层、小条这种叠在上面的东西里。 */
 function inFlow(el: HTMLElement): boolean {
   for (let e: HTMLElement | null = el; e && e !== document.body; e = e.parentElement) {
@@ -161,6 +186,28 @@ function inFlow(el: HTMLElement): boolean {
     if (p === "fixed" || p === "absolute") return false;
   }
   return true;
+}
+
+/**
+ * 这里管着的期间（一程长高变矮、读者在页面里的框里打字），关掉浏览器的滚动锚定（overflow-anchor）。锚点落在长高的东西
+ * 下面时，浏览器会自己让下面的不动、把上面的往上推，和这里定的比例叠在一起：量到回复框只该挤 100 的挤了 200，
+ * 这里还把浏览器那一下当成读者接手、撒了手。几处同时管着就等最后一处放开。
+ */
+let pins = 0;
+const applyPins = () => root().style.setProperty("overflow-anchor", pins > 0 ? "none" : "");
+
+/** `el` 在页面里排着时关掉滚动锚定，直到调返回的函数（调几次都只算一次）。挂在浮层、小条里的不用关。 */
+export function pinScroll(el: HTMLElement): () => void {
+  if (!inFlow(el)) return () => {};
+  pins++;
+  applyPins();
+  let on = true;
+  return () => {
+    if (!on) return;
+    on = false;
+    pins--;
+    applyPins();
+  };
 }
 
 /**
@@ -172,14 +219,18 @@ export class Raise {
   private h: number;
   private round = -1;
   private el: HTMLElement;
+  private unpin = () => {};
 
-  /** `el` 这一程从 `from` 高变到 `to` 高，`keep` 是要看得见的那一块（默认 el）。在页面变之前调。 */
-  constructor(el: HTMLElement, from: number, to: number, keep: HTMLElement = el) {
+  /** `el` 这一程从 `from` 高变到 `to` 高，`keep` 是要看得见的那一块（默认 el），`fit`：只挤放不下的。在页面变之前调。 */
+  constructor(el: HTMLElement, from: number, to: number, keep: HTMLElement = el, fit = false) {
     this.h = from;
     this.el = el;
     const d = to - from;
-    if (quiet || Math.abs(d) < 0.5 || !inFlow(el)) return;
-    this.k = shareOf(d, keep.getBoundingClientRect().top - headOf(), end() - scrollY, scrollY, RAISE.room, slack());
+    if (Math.abs(d) < 0.5 || !inFlow(el)) return;
+    // 不跟（k = 0）的也关掉锚定：说好往下长就往下长，不看浏览器这一回挑中的锚点在上面还是下面。
+    this.unpin = pinScroll(el);
+    if (quiet) return;
+    this.k = kOf(el, keep, d, end() - scrollY, fit);
     if (!this.k) return;
     takenOver();
     if (!live) {
@@ -212,17 +263,18 @@ export class Raise {
   done(): void {
     if (this.k && this.round === round) live--;
     this.k = 0;
+    this.unpin();
   }
 }
 
 /**
  * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：读到底了就同一帧跟上，和一程一程长高同一条规矩。
- * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）。
+ * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）；`fit`：只挤放不下的。
  */
-export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el): void {
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
-  const k = shareOf(d, keep.getBoundingClientRect().top - headOf(), e - d - scrollY, scrollY, RAISE.room, slack());
+  const k = kOf(el, keep, d, e - d - scrollY, fit, d);
   if (!k) return;
   window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
   // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算。

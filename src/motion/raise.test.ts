@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shareOf } from "./raise.ts";
+import { fitOf, shareOf } from "./raise.ts";
 
 const ROOM = 32;
 /** 页面滚到的地方：比屏幕高很多的页面，离顶很远。 */
@@ -68,4 +68,35 @@ test("去、回、再去：再去时按此刻重算会变成 0，所以同一程
 
 test("变得太少不算", () => {
   assert.equal(shareOf(0.2, 490, 0, Y, ROOM), 0);
+});
+
+test("只挤放不下的：长完放得下就不动滚动，「回复」留在手底下", () => {
+  // 长 150，长完下沿离屏幕底还有 20（over 是负的）：照原样往下长，不管到没到底。
+  assert.equal(fitOf(150, 400, -20, 0, Y, ROOM), 0);
+  assert.equal(fitOf(150, 400, -20, 300, Y, ROOM), 0);
+});
+
+test("只挤放不下的：超出屏幕底的那一截摊成这一程的比例，到没到底都一样", () => {
+  assert.ok(Math.abs(fitOf(150, 400, 60, 0, Y, ROOM) * 150 - 60) < 1e-9);
+  assert.ok(Math.abs(fitOf(150, 400, 60, 500, Y, ROOM) * 150 - 60) < 1e-9);
+  // 整个都放不下（开之前下沿就在屏幕底下）：最多跟满。
+  assert.equal(fitOf(150, 400, 400, 0, Y, ROOM), 1);
+});
+
+test("只挤放不下的：护栏照旧，「回复」那一行不挤到顶栏下 room 以内", () => {
+  const k = fitOf(150, 70, 120, 0, Y, ROOM);
+  assert.ok(Math.abs(70 - k * 150 - ROOM) < 1e-9, `上沿停在 ${70 - k * 150}`);
+});
+
+test("只挤放不下的：页面还滚不动不跟；变矮和 shareOf 一样", () => {
+  assert.equal(fitOf(150, 400, 60, 0, 0, ROOM), 0);
+  assert.equal(fitOf(-150, 400, 60, 0, Y, ROOM), shareOf(-150, 400, 0, Y, ROOM));
+});
+
+test("只挤放不下的：到底时打开、收起原路落回", () => {
+  const d = 150;
+  const up = fitOf(d, 400, 60, 0, Y, ROOM);
+  // 开完：滚动多走 up·d，页面长了 d，离底差 (1 − up)·d。
+  const down = fitOf(-d, 400 - up * d, 0, (1 - up) * d, Y + up * d, ROOM);
+  assert.ok(Math.abs(down - up) < 1e-9, `去 ${up}，回 ${down}`);
 });
