@@ -20,7 +20,6 @@ const onLab = Astro.url.pathname.startsWith("/lab");
       <nav class="site-nav" aria-label="栏目" data-nav>
         <span class="nav-ul" data-nav-ul aria-hidden="true"></span>
         <a href="/" data-press data-section="posts" aria-current={onLab ? undefined : "true"}>文章</a>
-        <a href="/lab" data-press data-section="lab" aria-current={onLab ? "true" : undefined}>实验室</a>
       </nav>
     </div>
   </header>
