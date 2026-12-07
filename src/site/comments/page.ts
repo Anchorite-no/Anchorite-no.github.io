@@ -35,6 +35,8 @@ export interface Page {
   likes: Map<string, number>;
   /** 这个浏览器喜欢过的（同样的键）。 */
   mine: Set<string>;
+  /** 正在往服务送的喜欢（键）：这时候读进来的喜欢还不知道这一下，不拿它盖掉本地已经改好的。 */
+  liking: Set<string>;
   me: Me | null;
   signal: AbortSignal;
   listeners: Set<(c: Change) => void>;
@@ -122,10 +124,20 @@ export function sentence(p: Page, ref: QuoteThread): Thread {
   return t;
 }
 
-/** 读进来的喜欢放进这一篇的数据：数、我喜欢过哪些；被喜欢过、还没有帖子的句子加进来（找回位置要在这之后）。 */
+/**
+ * 读进来的喜欢放进这一篇的数据：数、我喜欢过哪些；被喜欢过、还没有帖子的句子加进来（找回位置要在这之后）。
+ * 读的途中读者已经点了的（正在送）照本地的：读进来的那份还不知道这一下。
+ */
 export function takeLikes(p: Page, set: LikeSet): void {
-  p.likes = new Map(Object.entries(set.counts));
-  p.mine = new Set(set.mine);
+  const likes = new Map(Object.entries(set.counts));
+  const mine = new Set(set.mine);
+  for (const key of p.liking) {
+    likes.set(key, likeCount(p, key));
+    if (p.mine.has(key)) mine.add(key);
+    else mine.delete(key);
+  }
+  p.likes = likes;
+  p.mine = mine;
   for (const ref of set.quotes) {
     const key = threadKey(ref);
     if (!p.data.quotes.some((t) => t.key === key)) p.data.quotes.push({ id: "", number: 0, url: "", key, ref, hearts: 0, commentCount: 0, comments: [] });
@@ -241,11 +253,6 @@ export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: stri
   return { thread, comment };
 }
 
-/** 喜欢 / 不喜欢了。先在本地改（同一帧看得见），失败了改回来再抛出去。不用登录。 */
-export async function toggleHeart(p: Page, key: string, ref?: QuoteThread): Promise<void> {
-  await setHeart(p, key, !p.mine.has(key), ref);
-}
-
 /**
  * 把喜欢设成 on（已经是就什么都不做）。先在本地改（同一帧看得见），失败了改回来再抛出去；成功了用服务给的数
  * （别人同时也点了的话，数跟着对上）。不用登录。
@@ -259,6 +266,7 @@ export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThr
     changed(p, { kind: "heart", id: key });
   };
   flip(on);
+  p.liking.add(key);
   try {
     const n = await p.api.like(p.post, key, on, ref);
     if (p.mine.has(key) === on && n !== likeCount(p, key)) {
@@ -268,13 +276,7 @@ export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThr
   } catch (e) {
     flip(!on);
     throw e;
+  } finally {
+    p.liking.delete(key);
   }
-}
-
-/** 喜欢 / 不喜欢一句话：这一句先加进数据里（有了线和气泡的位置），不用开帖子。 */
-export async function heartQuote(p: Page, ref: QuoteThread): Promise<Thread> {
-  const t = sentence(p, ref);
-  changed(p, { kind: "thread", thread: t });
-  await toggleHeart(p, t.key, ref);
-  return t;
 }

@@ -3,7 +3,8 @@
 // 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复由浏览器拿着读者自己的令牌直接去 GitHub。
 // 喜欢不用登录，也找登录服务（它记数，src/lib/thread.ts 的 LikeSet）：认的是这个浏览器自己生成的记号（readerId）。
 // 开发时没配登录服务的地址：用一套假的，存在这个浏览器里，登录一点就成，好在本地把界面全走一遍（慢一点回来，
-// 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子）。
+// 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子；设成 likes，
+// 只有读喜欢失败）。
 // 正式的站上没配地址：不开评论（没有入口，正文照常）。
 
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
@@ -57,23 +58,24 @@ const READER = "anchorite-reader";
 let memoryReader = "";
 
 /**
- * 这个浏览器的记号：第一次要用时生成 16 个随机字节，存在本机，之后一直用它（喜欢认它，不认人）。存不了（隐私模式、
- * 关了存储）就只在这一页用：照样能点，刷新以后认不出点过。
+ * 这个浏览器的记号：第一次点喜欢时生成 16 个随机字节，存在本机，之后一直用它（喜欢认它，不认人）。只是读的时候不生成
+ * （`make` 为假，没有就返回空串）：没点过喜欢的读者，读文章时不带任何记号，服务认不出谁读过哪些文章。
+ * 存不了（隐私模式、关了存储）就只在这一页用：照样能点，刷新以后认不出点过。
  */
-function readerId(): string {
-  const make = () => {
+function readerId(make: boolean): string {
+  const fresh = () => {
     const b = crypto.getRandomValues(new Uint8Array(16));
     return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   try {
-    let id = localStorage.getItem(READER);
-    if (!id) {
-      id = make();
+    let id = localStorage.getItem(READER) ?? memoryReader;
+    if (!id && make) {
+      id = fresh();
       localStorage.setItem(READER, id);
     }
     return id;
   } catch {
-    memoryReader ||= make();
+    if (make) memoryReader ||= fresh();
     return memoryReader;
   }
 }
@@ -112,9 +114,10 @@ class Fake implements Api {
     localStorage.setItem(this.key(this.post), JSON.stringify(s));
   }
 
-  private async wait(): Promise<void> {
+  private async wait(what = ""): Promise<void> {
     await sleep(350 + Math.random() * 300);
-    if (localStorage.getItem("anchorite-comments-fake-fail") === "1") throw new ApiError("连不上评论服务", "network");
+    const fail = localStorage.getItem("anchorite-comments-fake-fail");
+    if (fail === "1" || (what && fail === what)) throw new ApiError("连不上评论服务", "network");
   }
 
   async load(post: string): Promise<PostThreads> {
@@ -146,7 +149,7 @@ class Fake implements Api {
 
   async likes(post: string): Promise<LikeSet> {
     this.post = post;
-    await this.wait();
+    await this.wait("likes");
     const s = this.read();
     const counts = s.counts ?? {};
     return { counts, quotes: (s.quotes ?? []).filter((q) => counts[threadKey(q)]), mine: s.mine.filter((k) => counts[k]) };
@@ -383,7 +386,8 @@ class Real implements Api {
   }
 
   likes(post: string): Promise<LikeSet> {
-    return this.call(`/likes?post=${encodeURIComponent(post)}&reader=${encodeURIComponent(readerId())}`);
+    const reader = readerId(false);
+    return this.call(`/likes?post=${encodeURIComponent(post)}${reader ? `&reader=${encodeURIComponent(reader)}` : ""}`);
   }
 
   async ensure(ref: ThreadRef): Promise<Thread> {
@@ -408,7 +412,7 @@ class Real implements Api {
     const r = await this.call("/likes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ post, key, on, reader: readerId(), ref }),
+      body: JSON.stringify({ post, key, on, reader: readerId(true), ref }),
     });
     return Number(r?.n ?? 0);
   }

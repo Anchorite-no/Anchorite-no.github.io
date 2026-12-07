@@ -17,6 +17,8 @@ import { rangeOf } from "./text.ts";
 export interface Section {
   loading(): void;
   failed(e: unknown, retry: () => void): void;
+  /** 喜欢没读到（评论读到了）：在「喜欢这一篇」旁边说。 */
+  likesFailed(): void;
   render(): void;
   /** 整页登录回来，接着写对整篇的那条。 */
   /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
@@ -170,6 +172,10 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       pressable(again);
       again.addEventListener("click", retry);
       status.replaceChildren(`读不到评论：${msg}。`, " ", again);
+    },
+    likesFailed() {
+      const note = head.querySelector<HTMLElement>(".cm-heart-wrap .cm-error");
+      if (note) note.textContent = "喜欢的数没读到";
     },
     render: () => render(),
     resume(text, note, bring = true) {

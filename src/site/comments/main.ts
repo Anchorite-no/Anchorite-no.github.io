@@ -49,6 +49,7 @@ function init(): void {
     orphans: [],
     likes: new Map(),
     mine: new Set(),
+    liking: new Set(),
     me: api.me(),
     signal: ac.signal,
     listeners: new Set(),
@@ -77,8 +78,12 @@ function init(): void {
 
   const load = async () => {
     section.loading();
-    // 评论和喜欢一起读。喜欢没读到不拦着评论：数先空着，点的时候再说没点上。
-    const likes = api.likes(p.post).catch(() => null);
+    // 评论和喜欢一起去读，各自回来各自放：喜欢慢、没读到，都不拦着评论（第 12 条）。
+    // 先接住结果（成或败）：评论还没回来时它要是先失败了，不算没人管的失败。
+    const likes = api.likes(p.post).then(
+      (got) => got,
+      () => null,
+    );
     try {
       p.data = await api.load(p.post);
     } catch (e) {
@@ -86,9 +91,16 @@ function init(): void {
       section.failed(e, load);
       return;
     }
-    const got = await likes;
     if (ac.signal.aborted) return;
-    if (got) takeLikes(p, got);
+    void likes.then((got) => {
+      if (ac.signal.aborted) return;
+      // 没读到：数空着看起来像是没人喜欢，在「喜欢这一篇」旁边说一句；读者再点心时这句话收掉，照常去点。
+      if (!got) return section.likesFailed();
+      takeLikes(p, got);
+      anchorAll(p);
+      // 读进来的，线和气泡直接摆好，不从无到有长出来（只有读者自己做的才长）。
+      changed(p, { kind: "load" });
+    });
     anchorAll(p);
     section.render();
     changed(p, { kind: "load" });

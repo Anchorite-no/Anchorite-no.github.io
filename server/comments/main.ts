@@ -71,6 +71,9 @@ const limits = {
   // 喜欢不用登录，只能按 IP 和浏览器的记号挡刷数：正常读者十分钟点不了这么多下。
   like: new RateLimit(120, 10 * 60_000),
   likeReader: new RateLimit(60, 10 * 60_000),
+  // 记号是浏览器自己送来的，脚本每次换一个新的就绕过上面那道：同一个地址对同一样东西一天最多算这么多个新的喜欢。
+  // 给得宽一点：校园网、公司网一个地址后面是很多真读者。只在内存里记，不存 IP。
+  likeKey: new RateLimit(20, 24 * 60 * 60_000),
 };
 
 function ipOf(req: IncomingMessage): string {
@@ -259,6 +262,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const ask = checkLike(await readJson(req));
     if (typeof ask === "string") return oops(res, 400, ask, cors);
     if (!limits.like.hit(ip, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
+    if (ask.on && !limits.likeKey.hit(`${ip}\u0000${ask.key}`, now)) return oops(res, 429, "今天从你这个网络点这里的喜欢太多了，明天再试", cors);
     // 喜欢的那篇文章、那一句在不在博客上（和开帖子一样）；取消不用查：没有的东西取消了也什么都不变。
     if (ask.on && checkPosts) {
       const text = await postText(ask.post);

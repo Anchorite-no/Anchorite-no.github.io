@@ -38,8 +38,9 @@ export class Likes {
   set(post: string, key: string, reader: string, on: boolean, now: number, ref?: QuoteThread): number {
     if (on) {
       this.db.prepare("INSERT OR IGNORE INTO likes (post, key, reader, at) VALUES (?, ?, ?, ?)").run(post, key, reader, now);
-      // 一句话的原文和前后文：文章改过以后，记最近一次喜欢时的那一份（和页面上此刻的字更近）。
-      if (ref) this.db.prepare("INSERT OR REPLACE INTO quotes (key, post, ref) VALUES (?, ?, ?)").run(key, post, JSON.stringify(ref));
+      // 一句话的原文和前后文：记第一次的那一份，后来的不覆盖。前后文是用来分辨同一句话在文章里出现好几次的，服务只核对
+      // 原文在不在文章里、不核对前后文；能覆盖的话，谁都能把别人喜欢的那一句的线挪到另一处。
+      if (ref) this.db.prepare("INSERT OR IGNORE INTO quotes (key, post, ref) VALUES (?, ?, ?)").run(key, post, JSON.stringify(ref));
     } else {
       this.db.prepare("DELETE FROM likes WHERE key = ? AND reader = ?").run(key, reader);
     }

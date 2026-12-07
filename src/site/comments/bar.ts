@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, keepFailed, post, putDraft, saveKept, takeDraft, type Page } from "./page.ts";
+import { changed, keepFailed, post, putDraft, saveKept, sentence, setHeart, takeDraft, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -179,8 +179,36 @@ export function makeBar(p: Page, marks: Marks): Bar {
     run(tick);
   };
 
+  /** 小条上的喜欢，读者要的那一头：还没和服务对上时有值（见按钮的点击）。 */
+  let likeWant: { key: string; on: boolean; ref: QuoteThread } | null = null;
+  let likeSyncing = false;
+  const likeSync = async () => {
+    likeSyncing = true;
+    let last = "";
+    try {
+      while (likeWant) {
+        const w = likeWant;
+        last = w.key;
+        // 这一句先加进数据里：有了线和气泡的位置（不用开帖子）。
+        changed(p, { kind: "thread", thread: sentence(p, w.ref) });
+        if (p.mine.has(w.key) !== w.on) await setHeart(p, w.key, w.on, w.ref);
+        if (likeWant === w) likeWant = null;
+      }
+      if (target?.key === last && (state === "chip" || state === "menu")) {
+        hide();
+        getSelection()?.removeAllRanges();
+      }
+    } catch (e) {
+      likeWant = null;
+      if (target?.key === last) showErr(e instanceof ApiError ? `没点上：${e.message}。` : "没点上，再点一次。");
+    } finally {
+      likeSyncing = false;
+      paintLike();
+    }
+  };
+
   const paintLike = () => {
-    const on = !!target && p.mine.has(target.key);
+    const on = !!target && (likeWant?.key === target.key ? likeWant.on : p.mine.has(target.key));
     likeBtn.textContent = on ? "已喜欢" : "喜欢";
     likeBtn.setAttribute("aria-pressed", String(on));
   };
@@ -343,21 +371,19 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (!(e.target instanceof Element && e.target.closest(".cm-editor, .cm-field"))) e.preventDefault();
   });
 
-  likeBtn.addEventListener("click", async () => {
-    if (!target || likeBtn.hasAttribute("aria-busy")) return;
+  /**
+   * 喜欢：和别处的心一样（list.ts 的 heartButton），点一下读者要的那一头翻过来、同一帧照它画，后面一个同步过程把服务
+   * 对到读者最后要的那一头。等网络时反悔再点就是不要了，不被吞掉（第 4 条）；这期间又去喜欢了别的句子，接着对那一句。
+   * 全对上了、小条还是这一句的才收起；没点上在小条里说。
+   */
+  likeBtn.addEventListener("click", () => {
+    if (!target) return;
     const t = target;
     err.textContent = "";
-    likeBtn.setAttribute("aria-busy", "");
-    try {
-      await heartQuote(p, t.ref);
-      likeBtn.removeAttribute("aria-busy");
-      hide();
-      getSelection()?.removeAllRanges();
-    } catch (e) {
-      likeBtn.removeAttribute("aria-busy");
-      if (e instanceof ApiError && e.kind === "cancel") return;
-      showErr(e instanceof ApiError ? `没点上：${e.message}。` : "没点上，再点一次。");
-    }
+    const now = likeWant?.key === t.key ? likeWant.on : p.mine.has(t.key);
+    likeWant = { key: t.key, on: !now, ref: t.ref };
+    paintLike();
+    if (!likeSyncing) void likeSync();
   });
 
   talkBtn.addEventListener("click", () => openCompose());

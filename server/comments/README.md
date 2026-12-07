@@ -4,7 +4,9 @@
 「用 GitHub 登录、换令牌」这一步要一把不能放进网页的密钥，所以单独放在这个小服务里。它不存评论。
 
 喜欢不用登录，由这个服务记数（`likes.ts`，存在 `data/likes.db`，Docker 里挂在卷 `likes` 上）：每个浏览器第一次点时
-生成一个随机记号，同一个记号对同一样东西只算一次；按 IP 和记号限频。清掉浏览器数据的人能再点一次。要备份的只有这个卷。
+生成一个随机记号，同一个记号对同一样东西只算一次；按 IP 和记号限频（只在内存里，不存 IP）。清掉浏览器数据的人能再点一次。
+要备份的只有这个卷。数据库开着 WAL，服务在跑时备份要连 `likes.db-wal`、`likes.db-shm` 一起拷，或者导出一份：
+`docker compose -f server/comments/compose.yaml exec comments node -e "new (require('node:sqlite').DatabaseSync)('data/likes.db').exec(\"VACUUM INTO 'data/backup.db'\")"`
 
 评论在 Discussions 里怎么放：一篇文章一个帖子，有人评论过的一句话也是一个帖子（`src/lib/thread.ts`）。
 帖子由这个服务用 GitHub App 的身份开；评论、回复由读者的浏览器拿着读者自己的令牌直接去 GitHub。
