@@ -14,7 +14,7 @@ import { onArrive } from "../motion/morph.ts";
 import { pageKey } from "../motion/route.ts";
 import { goalOf } from "./fold.ts";
 
-/** 记在历史里的键：开着的组的 id。 */
+/** 记在历史里的键：开着的组的 id。文章页轴后面的内联脚本（src/pages/posts/[slug].astro）也照它先打开，改了两处一起改。 */
 const KEY = "open";
 
 const groupsIn = (root: ParentNode) => [...root.querySelectorAll<HTMLDetailsElement>("details[data-group]")];

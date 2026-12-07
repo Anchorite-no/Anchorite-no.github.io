@@ -845,7 +845,9 @@ html:not([data-press-ready]) .prose summary:active {
   position: absolute;
   top: 0;
   right: calc(100% + 24px);
-  bottom: 0;
+  /* 吸着的轴能走到的范围一直到页面最底下（文章底下还有 --page-end 的空）：只到文章底的话，节多、窗口矮时滚到最底的
+     最后那一段，轴被这一块的底推着跟页面走，页面停它也停，又是顿一下。 */
+  bottom: calc(0px - var(--page-end, 0px));
   width: 48px;
 }
 
@@ -1008,6 +1010,8 @@ html:not([data-press-ready]) .prose summary:active {
      收着的那一串点下面留得出 32。 */
   .rail-inner {
     top: max(25vh, min(var(--rail-top, 0px), calc(100vh - 32px - var(--n, 1) * var(--gap))));
+    /* 手机上浏览器底下的工具栏展开时，看得见的只有小视口那么高：按它留，那一串点不被盖住。 */
+    top: max(25vh, min(var(--rail-top, 0px), calc(100svh - 32px - var(--n, 1) * var(--gap))));
     opacity: 0;
     transition: opacity var(--ms-calm) var(--ease-calm);
   }
