@@ -195,19 +195,27 @@ export function callbackPage(o: { origin: string; back: string; sure?: boolean; 
 <script>
 const o = ${data};
 const msg = document.getElementById("msg");
-const back = (text, href) => {
+// 回文章的链接：是小窗口的话，回到原来那页（carry 时把原来那页带到这个地址上，登录接在那页），再关掉自己，
+// 不在小窗口里另开一份文章（来去同路）。中键、Ctrl 点、新标签页打开照常是普通链接。
+const back = (text, href, carry) => {
   const a = document.createElement("a"); a.href = href; a.textContent = text;
+  a.addEventListener("click", (e) => {
+    if (!window.opener || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    try { if (carry) window.opener.location.href = href; window.opener.focus(); } catch (_) {}
+    window.close();
+  });
   msg.append(" ", a);
 };
 if (o.error) {
   msg.textContent = "没登录上：" + o.error + "。";
-  back("回到文章", o.back);
+  back("回到文章", o.back, false);
   if (window.opener && o.sure) window.opener.postMessage({ anchoriteLogin: { error: o.error } }, o.origin);
 } else if (window.opener && o.grant) {
   window.opener.postMessage({ anchoriteLogin: o.grant }, o.origin);
   setTimeout(() => {
-    msg.textContent = "登录好了，但文章页没接到。";
-    back("回到文章接着登录", o.back + "#comments-login=" + encodeURIComponent(o.code || ""));
+    msg.textContent = "登录好了，但原来那页文章没有反应（可能关了或换了一篇）。";
+    back("回到文章接着登录", o.back + "#comments-login=" + encodeURIComponent(o.code || ""), true);
   }, 2000);
 } else if (o.code) {
   location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code));

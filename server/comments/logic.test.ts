@@ -85,7 +85,7 @@ test("登录完的那一页：令牌只交给认得的来源；出错时交回�
   assert.ok(!bad.includes("<b>坏</b>"), "错误文字不能当成 HTML");
   assert.ok(callbackPage({ origin: site, back: site, sure: true, error: "x" }).includes("anchoriteLogin: { error: o.error }"));
   assert.ok(callbackPage({ origin: site, back: `${site}/posts/a/` }).includes("location.replace(o.back);"));
-  assert.ok(!ok.includes("window.close()"), "窗口由收到消息的文章页来关，自己不关");
+  assert.equal(ok.match(/window\.close\(\)/g)?.length, 1, "窗口由收到消息的文章页来关；自己只在读者点「回到文章」时关");
   // 页面里的脚本能编译（只编译不运行）。
   for (const page of [ok, bad]) new Function(/<script>([\s\S]*)<\/script>/.exec(page)![1]);
 });
