@@ -83,6 +83,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
+      keep: key,
       onSend: async (text, html) => {
         const { comment } = await post(p, t.ref, text, undefined, html);
         k.clear();

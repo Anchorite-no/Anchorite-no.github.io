@@ -269,6 +269,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     markTarget();
     const k = makeComposer({
       placeholder: "对这一句说点什么",
+      keep: t.key,
       open: true,
       text: text ?? drafts.get(t.key) ?? "",
       onResize: () => {

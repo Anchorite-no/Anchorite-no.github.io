@@ -149,6 +149,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
         open: true,
+        keep: `reply:${c.id}`,
         text: top && c.author ? `@${c.author.login} ` : "",
         onSend: async (text, html) => {
           const { comment } = await post(p, thread.ref, text, parent.id, html);

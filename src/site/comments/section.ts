@@ -96,6 +96,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     head.append(heartButton(p, () => p.data.post?.id ?? "", () => p.data.post?.hearts ?? 0, "喜欢这一篇", async () => (await threadFor(p, { kind: "post", post: p.post })).id, "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
+      keep: p.post,
       text: text ?? composer?.value() ?? "",
       onSend: async (body, html) => {
         const { thread, comment } = await post(p, { kind: "post", post: p.post }, body, undefined, html);

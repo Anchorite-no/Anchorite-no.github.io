@@ -43,6 +43,33 @@ export interface ComposeOptions {
   text?: string;
   /** 一开始就展开（小条里点了「评论」、点了「回复」）；这种由外面收，焦点离开时自己不收。 */
   open?: boolean;
+  /**
+   * 这一块的名字（同一个站里唯一，比如帖子的键、评论的 id）：编辑器没加载出来、要刷新页面时，写着的字先存在
+   * sessionStorage 里，刷新回来、这一块再出来时放回去。
+   */
+  keep: string;
+}
+
+const KEEP = "anchorite-keep:";
+/** 刷新前存下的字：拿一次就删掉。 */
+function takeKept(keep: string): string {
+  try {
+    const v = sessionStorage.getItem(KEEP + keep) ?? "";
+    sessionStorage.removeItem(KEEP + keep);
+    return v;
+  } catch {
+    return "";
+  }
+}
+
+/** 网站连得上吗：编辑器没加载出来以后，分清是断网了还是网站更新过、旧的代码没了。 */
+async function reachable(): Promise<boolean> {
+  try {
+    await fetch(location.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const TOOLS: [Tool, string][] = [
@@ -93,7 +120,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 编辑器加载好之前的替身：那一段本身就能打字（纯文字），已经有的字（草稿）照样显示；加载好以后这些字交给编辑器，
   // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
   // 占位字照样出来。
-  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": o.placeholder }, [o.text ?? ""]);
+  const initial = takeKept(o.keep) || o.text || "";
+  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": o.placeholder }, [initial]);
   const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
   const stubText = () => draft.innerText.replaceAll(String.fromCharCode(160), " ");
   const paintStub = () => draft.classList.toggle("is-editor-empty", !stubText().trim());
@@ -132,10 +160,17 @@ export function makeComposer(o: ComposeOptions): Composer {
   let errShown = false;
   /** 说的是哪一种：编辑器没加载出来（重新加载好了就收），还是没发出去（改了字才收）。 */
   let errKind: "load" | "send" | null = null;
-  const setErr = (msg: string, kind: "load" | "send" | null = null) => {
+  /** action：补救的入口，放在这句话后面（第 7 条：补救的入口就在旁边）。 */
+  const setErr = (msg: string, kind: "load" | "send" | null = null, action?: [string, () => void]) => {
     errKind = msg ? kind : null;
     if (msg) {
-      err.textContent = msg;
+      err.replaceChildren(msg);
+      if (action) {
+        const b = h("button", { type: "button", class: "cm-link", "data-press": true }, [action[0]]);
+        pressable(b);
+        b.addEventListener("click", action[1]);
+        err.append(" ", b);
+      }
       if (!errShown) {
         errShown = true;
         grow(err, 1);
@@ -270,49 +305,53 @@ export function makeComposer(o: ComposeOptions): Composer {
   };
 
   /**
-   * 拿编辑器；没加载出来就在框里说为什么、怎么办（第 7 条）。没连上网：网回来自己再拿一次，那一行改成正在重新加载
-   * （看得见在补救）。连着网还是拿不到：多半是网站刚更新过、旧的代码没了，只有刷新能好，刷新会丢替身里的字，先说。
-   * 一次点击会从几处同时要编辑器（点框、替身拿到焦点），同一次加载只算一次。
+   * 拿编辑器；没加载出来就在框里说为什么、怎么办（第 7 条）。先探一下网站连不连得上（navigator.onLine 只说连着
+   * 局域网）：连不上是断网了，网通了再点一下，系统报网回来了也自己再拿一次；连得上还拿不到，多半是网站刚更新过、
+   * 旧的代码没了，只有刷新能好，旁边一个「刷新」，点了先把写的字存起来，刷新回来放回框里。
+   * 再拿的那一下（点了、网回来了），同一帧那一行就改成正在重新加载（第 6 条）。
+   * 一次点击会从几处同时要编辑器（点框、替身拿到焦点）：同一次加载只拿一次。
    */
   let mounting: Promise<MdEditor | null> | null = null;
-  let onlineFails = 0;
   let onlineHooked = false;
-  const tryMount = (): Promise<MdEditor | null> =>
-    (mounting ??= (async () => {
+  const refresh = () => {
+    try {
+      sessionStorage.setItem(KEEP + o.keep, ed ? ed.markdown() : stubText());
+    } catch {
+      // 存不下也照样刷新：读者点的就是刷新。
+    }
+    location.reload();
+  };
+  const tryMount = (): Promise<MdEditor | null> => {
+    if (mounting) return mounting;
+    if (errKind === "load") setErr("正在重新加载写评论的框。", "load");
+    return (mounting = (async () => {
       try {
         const e = await mount();
-        onlineFails = 0;
         if (errKind === "load") setErr("");
         return e;
       } catch {
-        const offline = !navigator.onLine;
-        if (!offline) onlineFails += 1;
-        setErr(
-          offline
-            ? "没连上网，写评论的框没加载出来；网络回来会自己再加载。"
-            : onlineFails > 1
-              ? "写评论的框还是没加载出来，可能网站刚更新过：先把写的字复制下来，再刷新页面。"
-              : "写评论的框没加载出来，再点一下试试。",
-          "load",
-        );
-        if (!onlineHooked) {
-          onlineHooked = true;
-          addEventListener(
-            "online",
-            () => {
-              onlineHooked = false;
-              if (errKind !== "load" || !el.isConnected) return;
-              setErr("网络回来了，正在重新加载写评论的框。", "load");
-              void tryMount();
-            },
-            { once: true },
-          );
+        if (await reachable()) {
+          setErr("写评论的框没加载出来，网站可能刚更新过，刷新一下就好，写的字会留着。", "load", ["刷新", refresh]);
+        } else {
+          setErr("网好像断了，写评论的框没加载出来；网通了再点一下。", "load");
+          if (!onlineHooked) {
+            onlineHooked = true;
+            addEventListener(
+              "online",
+              () => {
+                onlineHooked = false;
+                if (errKind === "load" && el.isConnected) void tryMount();
+              },
+              { once: true },
+            );
+          }
         }
         return null;
       } finally {
         mounting = null;
       }
     })());
+  };
 
   const setOpen = (v: boolean) => {
     if (open === v) return;
@@ -487,7 +526,7 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   queueMicrotask(() => {
     closedH = edit.getBoundingClientRect().height || 40;
-    if (o.open || (o.text ?? "").trim()) {
+    if (o.open || initial.trim()) {
       open = true;
       el.setAttribute("data-open", "");
       paintProgress(1);
