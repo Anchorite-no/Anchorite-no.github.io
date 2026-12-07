@@ -263,9 +263,11 @@ export function makeComposer(o: ComposeOptions): Composer {
       H.hold(box.getBoundingClientRect().height);
       animating = true;
     } else H.release(H.v);
-    // 半路掉头也按此刻重新定：原路回去的，正好是来时那几成。
-    raise?.done();
-    raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH);
+    // 半路掉头、滚动还在跟着：同一程，接着按原来那几成走（原路回去）。从静止起步、或者读者已经接手了，按此刻重新定。
+    if (!raise?.following()) {
+      raise?.done();
+      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH);
+    }
     run(tick);
   };
 

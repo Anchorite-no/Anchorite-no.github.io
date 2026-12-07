@@ -49,13 +49,14 @@ const tick = (dt: number): boolean => {
 export function grow(el: HTMLElement, goal: 0 | 1 = 1, done?: () => void): void {
   let g = growing.get(el);
   if (g) {
-    // 掉头：位置和速度接着，瞄准点从此刻出发。滚动跟几成按此刻重新定（原路回去的，正好是来时那几成）。
+    // 掉头：位置和速度接着，瞄准点从此刻出发。滚动还在跟着的，是同一程，接着按原来那几成走（原路回去）。
     g.h.release(g.h.v);
     g.goal = goal;
     g.done = done;
-    g.raise.done();
-    const now = Math.max(0, g.h.x);
-    g.raise = new Raise(el, now, goal ? el.scrollHeight : 0);
+    if (!g.raise.following()) {
+      g.raise.done();
+      g.raise = new Raise(el, Math.max(0, g.h.x), goal ? el.scrollHeight : 0);
+    }
   } else {
     const from = el.hidden ? 0 : goal ? 0 : el.getBoundingClientRect().height;
     el.hidden = false;

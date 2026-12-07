@@ -17,6 +17,7 @@
 import { hereAt, scrollAt, spreadStops, swell } from "../motion/axis.ts";
 import { boost, feel, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
+import { release as stopRaise } from "../motion/raise.ts";
 import { anchorTop, pushJump, setScroller } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
@@ -231,6 +232,9 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     return false;
   };
   const go = (row: number, head: HTMLElement | null) => {
+    // 评论区正在长、页面正跟着往上挤（src/motion/raise.ts）：读者点了轴，页面归这一跳，那边撒手。
+    // 不然两边每帧都滚页面、都把对方当成读者接手了，点了像没点到。
+    stopRaise();
     if (jump) {
       jump.r.release(jump.r.v);
       jump.goal = row;

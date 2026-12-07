@@ -47,6 +47,15 @@ test("半路掉头：按此刻还差多少算，和来时同一个比例，速�
   assert.ok(Math.abs(back - up) < 1e-9);
 });
 
+test("去、回、再去：再去时按此刻重算会变成 0，所以同一程里掉头要沿用一开始的比例", () => {
+  const d = 115;
+  const up = shareOf(d, 70, 0, ROOM);
+  assert.ok(up > 0 && up < 1);
+  // 长了 60，缩回 30（同一个比例，离底差 (1 − up)·30），再点回来：
+  const again = shareOf(d - 30, 70 - up * 30, (1 - up) * 30, ROOM);
+  assert.equal(again, 0, "重算的话上面的东西在掉头那一帧从 up·v 一下刹住");
+});
+
 test("变得太少不算", () => {
   assert.equal(shareOf(0.2, 490, 0, ROOM), 0);
 });

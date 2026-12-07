@@ -11,7 +11,12 @@
 //   那几成：到了底是 1；原来挤上去一部分的，正好是那一部分，原路回去。离底够远就是 0。
 // - 只管在页面里排着的东西：挂在浮层、小条里的（fixed、absolute）长高不撑长页面，不动滚动。
 // - 上沿已经在顶栏底下（看不见）的不管：浏览器自己的滚动锚定会让看着的那一段不动。
+// - 半路掉头（展开一半点到别处、收到一半又点回来）还是同一程：沿用一开始定的 k，来回几次都是同一个比例、原路走，
+//   速度不突变。不按此刻重算：此刻离底多远已经被这一程自己挪过，第二次掉头会算成 0，上面的东西一帧里刹住。
 // - 半路读者自己滚了（滚轮、手指、键盘、拖滚动条、点了跳到哪一句）：撒手，页面归读者，正在跟的这几程都不再动滚动。
+//   滚轮一转就撒手，不等位置变：平滑滚动头一帧可能还没挪，这里再 scrollTo 一下就把它吞了。
+//   别的地方要用脚本一帧一帧滚页面（点轴跳到哪一节）：先 release，不然两边都把对方当成读者。
+//   变矮时浏览器自己把页面夹回新的底，那不算读者滚了。
 // - 几个东西同时变（回复框收起、新的一条同时长出来）：各自那份加在一起。
 
 import { RAISE } from "./feel.ts";
@@ -28,11 +33,20 @@ let live = 0;
 /** 页面最多滚到哪。 */
 const end = () => Math.max(document.documentElement.scrollHeight - document.documentElement.clientHeight, 0);
 
-/** 读者自己滚了没有：滚了就撒手。 */
-function takenOver(): boolean {
-  if (!live || Math.abs(scrollY - set) <= 1) return false;
+/** 撒手：这一轮正在跟的几程都不再动滚动（读者转了滚轮、别处要接着滚页面）。 */
+export function release(): void {
+  if (!live) return;
   round++;
   live = 0;
+}
+
+/** 滚轮转了就撒手：挂一次就够，第一次有程要跟的时候挂。 */
+let hooked = false;
+
+/** 读者自己滚了没有：页面不在上一次放的地方（浏览器夹回新的底不算），就是滚了，撒手。 */
+function takenOver(): boolean {
+  if (!live || Math.abs(scrollY - Math.min(set, end())) <= 1) return false;
+  release();
   return true;
 }
 
@@ -55,7 +69,10 @@ function inFlow(el: HTMLElement): boolean {
   return true;
 }
 
-/** 一程长高或变矮：开始时 new 一个，之后每帧把此刻的高报给 at，到了（或半路掉头、开始新的一程）调 done。 */
+/**
+ * 一程长高或变矮：从静止起步时 new 一个，之后每帧把此刻的高报给 at，到了调 done。半路掉头时 following() 还是 true
+ * 就接着用这一个（同一程），不然 done 掉、按此刻 new 一个。
+ */
 export class Raise {
   private k = 0;
   private h: number;
@@ -76,6 +93,15 @@ export class Raise {
     }
     live++;
     this.round = round;
+    if (!hooked) {
+      hooked = true;
+      addEventListener("wheel", release, { passive: true, capture: true });
+    }
+  }
+
+  /** 还在跟着（这一程算到了滚动上，读者也没接手）：半路掉头时接着用它，不重新定。 */
+  following(): boolean {
+    return this.k > 0 && this.round === round && !takenOver();
   }
 
   /** 此刻高 `h`（已经写进页面了）：滚动跟上这一程的那一份。 */
