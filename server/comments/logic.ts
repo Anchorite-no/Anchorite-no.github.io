@@ -196,14 +196,22 @@ export function callbackPage(o: { origin: string; back: string; sure?: boolean; 
 const o = ${data};
 const msg = document.getElementById("msg");
 // 回文章的链接：是小窗口的话，回到原来那页（carry 时把原来那页带到这个地址上，登录接在那页），再关掉自己，
-// 不在小窗口里另开一份文章（来去同路）。中键、Ctrl 点、新标签页打开照常是普通链接。
+// 不在小窗口里另开一份文章（来去同路）。原来那页已经关了、带不过去：照普通链接在这个窗口里打开，登录照样接上。
+// 中键、Ctrl 点、新标签页打开照常是普通链接。
+// 带过去时原来那页若还在同一篇上，只是网址 # 后面变了、不会重新加载：文章页要连 hashchange 一起听 #comments-login。
 const back = (text, href, carry) => {
   const a = document.createElement("a"); a.href = href; a.textContent = text;
   a.addEventListener("click", (e) => {
-    if (!window.opener || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const op = window.opener;
+    if (!op || op.closed || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    try { if (carry) window.opener.location.href = href; window.opener.focus(); } catch (_) {}
-    window.close();
+    try {
+      if (carry) op.location.href = href;
+      op.focus();
+      window.close();
+    } catch (_) {
+      location.href = href;
+    }
   });
   msg.append(" ", a);
 };
