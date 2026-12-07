@@ -14,7 +14,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { post, saveKept, type Change, type Page } from "./page.ts";
+import { keepFailed, post, saveKept, takeDraft, type Change, type Page } from "./page.ts";
 
 interface Open {
   key: string;
@@ -88,25 +88,23 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的）。
-      text: text ?? p.drafts.get(key),
+      // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的），从草稿里取走：框拿着它，关掉时再记。
+      text: text ?? takeDraft(p, key),
       keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
       onSend: async (text, html) => {
-        p.sending.add(key);
+        p.sending.add(k);
         let sent: Awaited<ReturnType<typeof post>>;
         try {
           sent = await post(p, t.ref, text, undefined, html);
         } catch (e) {
-          // 发的途中浮层已经关了：没发出去的字记回草稿，再打开这一句接着发。
-          if (current?.key !== key || !k.el.isConnected) p.drafts.set(key, text);
+          // 发的途中浮层已经关了：没发出去的字和为什么记下来，再打开这一句时放回去、说清楚。
+          if (current?.key !== key || !k.el.isConnected) keepFailed(p, key, text, e);
           throw e;
         } finally {
-          p.sending.delete(key);
+          p.sending.delete(k);
         }
         const { comment } = sent;
         k.clear();
-        // 发送中浮层被关掉时，写着的字已经记成了草稿：发出去了就不是草稿了。
-        p.drafts.delete(key);
         const el = renderComment(p, t, comment);
         list.append(el);
         grow(el);
@@ -122,6 +120,12 @@ export function makePop(p: Page, marks: Marks): Pop {
     };
     p.listeners.add(off);
     composers.set(key, k);
+    // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
+    const failed = p.failed.get(key);
+    if (failed) {
+      p.failed.delete(key);
+      k.note(failed);
+    }
     const id = `cm-pop-${t.number}`;
     const el = h("div", { class: "cm-pop", id, role: "dialog", "aria-label": "这一句的评论", tabindex: -1, "data-comments-ui": true }, [
       h("blockquote", { class: "cm-quote" }, [quote]),
@@ -169,10 +173,15 @@ export function makePop(p: Page, marks: Marks): Pop {
 
   const shut = (o: Open) => {
     // 写着的字记下来：点到外面、点气泡收起，字不丢，再打开这一句（浮层、小条）时放回去。
-    // 正在发的不记：再打开时框里不该又是正在发的那段。
-    const v = p.sending.has(o.key) ? "" : (composers.get(o.key)?.value() ?? "");
-    if (v) p.drafts.set(o.key, v);
-    else p.drafts.delete(o.key);
+    // 正在发的那个框不记：写着的就是正在发的，再打开时框里不该又是这段（记过的同一段也删掉）。
+    const c = composers.get(o.key);
+    if (c && p.sending.has(c)) {
+      if (p.drafts.get(o.key) === c.value()) p.drafts.delete(o.key);
+    } else {
+      const v = c?.value() ?? "";
+      if (v) p.drafts.set(o.key, v);
+      else p.drafts.delete(o.key);
+    }
     o.s.release(o.s.v);
     o.goal = 0;
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");

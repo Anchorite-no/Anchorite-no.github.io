@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, post, saveKept, toggleHeart, type Page } from "./page.ts";
+import { heartQuote, keepFailed, post, saveKept, takeDraft, toggleHeart, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -166,8 +166,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
     clearTimeout(copyTimer);
     if (state === "off" || state === "leave") return;
     if (state === "compose" && target && composer) {
-      if (p.sending.has(target.key)) drafts.delete(target.key);
-      else drafts.set(target.key, composer.value());
+      // 正在发的那个框：写着的就是正在发的，不记（记过的同一段也删掉）。
+      if (p.sending.has(composer)) {
+        if (drafts.get(target.key) === composer.value()) drafts.delete(target.key);
+      } else drafts.set(target.key, composer.value());
     }
     state = "leave";
     bar.dataset.state = "leave";
@@ -278,7 +280,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
       placeholder: "对这一句说点什么",
       keep: (body) => saveKept({ post: p.post, where: "quote", ref: t.ref, text: body }),
       open: true,
-      text: text ?? drafts.get(t.key) ?? "",
+      // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。
+      text: text ?? takeDraft(p, t.key) ?? "",
       onResize: () => {
         if (state === "compose") {
           goal.h = writeBox.offsetHeight;
@@ -287,18 +290,17 @@ export function makeBar(p: Page, marks: Marks): Bar {
       },
       onSend: async (body, html, send) => {
         marks.expect(t.key);
-        p.sending.add(t.key);
+        p.sending.add(k);
         try {
           await post(p, t.ref, body, undefined, html);
         } catch (e) {
           marks.cancel(t.key);
-          // 发的途中小条已经关了：没发出去的字记回草稿，再点「评论」接着发。
-          if (!(composer === k && state === "compose")) drafts.set(t.key, body);
+          // 发的途中小条已经关了：没发出去的字和为什么记下来，再点「评论」时放回去、说清楚。
+          if (!(composer === k && state === "compose")) keepFailed(p, t.key, body, e);
           throw e;
         } finally {
-          p.sending.delete(t.key);
+          p.sending.delete(k);
         }
-        drafts.delete(t.key);
         if (composer === k && state === "compose") {
           // 发送按钮离开小条、变成这一句的气泡飞过去；小条在原地收掉。
           marks.land(t.key, send);
@@ -312,6 +314,12 @@ export function makeBar(p: Page, marks: Marks): Bar {
       },
     });
     composer = k;
+    // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
+    const failed = p.failed.get(t.key);
+    if (failed) {
+      p.failed.delete(t.key);
+      k.note(failed);
+    }
     writeBox.replaceChildren(k.el);
     const lines = rangeOf(p.map, t.start, t.end).getClientRects();
     const box = p.body.getBoundingClientRect();

@@ -52,7 +52,8 @@ function init(): void {
     signal: ac.signal,
     listeners: new Set(),
     drafts: new Map(),
-    sending: new Set(),
+    sending: new WeakSet(),
+    failed: new Map(),
   };
   let pop: ReturnType<typeof makePop> | null = null;
   const marks = makeMarks(p, (key) => pop?.toggle(key, false));

@@ -5,7 +5,7 @@
 import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
-import type { Api, Me } from "./api.ts";
+import { ApiError, type Api, type Me } from "./api.ts";
 import type { TextMap } from "./text.ts";
 
 /** 找回了位置的一句话的帖子：在这一串字（TextMap.text）里的 [start, end)。 */
@@ -40,10 +40,31 @@ export interface Page {
    */
   drafts: Map<string, string>;
   /**
-   * 正在往哪几句发（小条、浮层）：发的途中框被关掉，写着的字不记成草稿（不然再打开时框里又是正在发的那段，发出去
-   * 以后还在，像没发出去）；没发出去、框又已经关了，才记回草稿。
+   * 哪几个写评论的框正在发（认的是框，不是句子：同一句后来新开的框照常记草稿）。发的途中框被关掉，正在发的字不记成
+   * 草稿（不然再打开时框里又是正在发的那段，发出去以后还在，像没发出去）。
    */
-  sending: Set<string>;
+  sending: WeakSet<object>;
+  /** 没发出去、框又已经关了：那一句为什么没发出去，再打开这一句时在框里说（keepFailed）。 */
+  failed: Map<string, string>;
+}
+
+/** 这一句的草稿拿出来放进框里：框拿着它（关掉时再记），草稿里不留，发出去以后不会又冒出来。 */
+export function takeDraft(p: Page, key: string): string | undefined {
+  const v = p.drafts.get(key);
+  p.drafts.delete(key);
+  return v;
+}
+
+/**
+ * 往一句话发、发的途中框被关掉、没发出去：字记回这一句的草稿（这一句后来又写了别的，接在后面，不盖掉），连同为什么
+ * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（第 7 条）。读者自己取消的（登录窗口关了）不算失败。
+ */
+export function keepFailed(p: Page, key: string, text: string, e: unknown): void {
+  const had = p.drafts.get(key);
+  // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。
+  p.drafts.set(key, had && had !== text && !had.includes(text) ? [had, text].join(String.fromCharCode(10, 10)) : text);
+  if (e instanceof ApiError && e.kind === "cancel") return;
+  p.failed.set(key, e instanceof ApiError ? `刚才没发出去：${e.message}，再点一下发送。` : "刚才没发出去：出了点问题，再点一下发送。");
 }
 
 export function changed(p: Page, c: Change): void {
