@@ -81,11 +81,15 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const setLook = (look: "row" | "compose", menu?: "on" | "off") => {
     bar.dataset.look = look;
     if (menu) bar.dataset.menu = menu;
+    // 看不见的那一组（写评论时的心；小条里被裁在外面的复制、搜索）Tab 走不进去。
+    likeFade.inert = look === "compose";
+    menuOnly.inert = look === "compose" || bar.dataset.menu !== "on";
     if (bar.dataset.state === "off") void getComputedStyle(menuOnly).opacity;
   };
   const inner = h("div", { class: "cm-bar-in" }, [row, err]);
   const writeBox = h("div", { class: "cm-bar-compose" });
   const bar = h("div", { class: "cm-bar", role: "toolbar", "aria-label": "选中的字", "data-comments-ui": true, "data-state": "off", "data-look": "row", "data-menu": "off" }, [inner, writeBox]);
+  menuOnly.inert = true;
   p.body.append(bar);
 
   const X = new Spring();
@@ -125,11 +129,12 @@ export function makeBar(p: Page, marks: Marks): Bar {
     slot.replaceWith(talkBtn);
     setLook("row");
     if (fly) {
-      // 量到的是屏幕上的，框此刻缩着（scale）：换成框里的。
+      // 量到的是屏幕上的，框此刻缩着（scale）：换成框里的。只是换了个父亲、画出来的位置不变：整体平移，正在飞的速度留着
+      // （借过去的半路就收起、又选字，按钮从此刻的速度掉头，不顿一下）。
       const k = parseFloat(bar.style.scale) || 1;
       const now = talkBtn.getBoundingClientRect();
-      HX.hold((was.left - now.left) / k);
-      HY.hold((was.top - now.top) / k);
+      HX.shift((was.left - now.left) / k - HX.x);
+      HY.shift((was.top - now.top) / k - HY.x);
     } else {
       HX.hold(0);
       HY.hold(0);
@@ -494,12 +499,13 @@ export function makeBar(p: Page, marks: Marks): Bar {
       const upFits = box.top + bottom - hh >= ceiling;
       upward = bottom <= line.y ? upFits || !downFits : !downFits && upFits;
       go(goal.x, upward ? bottom - hh : top, w, hh);
-      // 评论按钮从那一排挪到框的左上角：差的那一截由弹簧走完（量的是屏幕上的，框此刻可能还缩着）。
+      // 评论按钮从那一排挪到框的左上角：差的那一截由弹簧走完（量的是屏幕上的，框此刻可能还缩着）。正在飞回那一排的
+      // 半路又点了评论：整体平移，速度留着。
       talkBtn.style.removeProperty("translate");
       const k = parseFloat(bar.style.scale) || 1;
       const now = talkBtn.getBoundingClientRect();
-      HX.hold((was.left - now.left) / k);
-      HY.hold((was.top - now.top) / k);
+      HX.shift((was.left - now.left) / k - HX.x);
+      HY.shift((was.top - now.top) / k - HY.x);
     } else {
       if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
       const y = below(line, hh);
