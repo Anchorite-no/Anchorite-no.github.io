@@ -122,3 +122,58 @@ test("换坐标系：位置和瞄准点一起挪，速度不变", () => {
   assert.equal(s.aim, aim - 30);
   assert.equal(s.v, v);
 });
+
+test("瞄准点多过几级低通：前面几级也跟着平移、松手、拿住、出手，复制一根往下推和它本身一样", () => {
+  const o = { aim: 0.04, stages: 4 };
+  const s = new Spring(0);
+  for (let i = 0; i < 6; i++) s.step(100, 3.6, FRAME, o);
+  assert.equal(s.pre.length, 3);
+  assert.ok(s.pre[0] > s.pre[1] && s.pre[1] > s.pre[2] && s.pre[2] > s.aim && s.aim > s.x, "离目标越近的一级走得越前");
+  const pre = s.pre.slice();
+  s.shift(-30);
+  s.pre.forEach((a, j) => assert.equal(a, pre[j] - 30));
+  const copy = s.clone();
+  copy.step(100, 3.6, FRAME, o);
+  s.step(100, 3.6, FRAME, o);
+  assert.deepEqual([copy.x, copy.v, copy.aim, ...copy.pre], [s.x, s.v, s.aim, ...s.pre]);
+  const all = (xs: number[], v: number): boolean => xs.every((a) => a === v);
+  s.release(s.v);
+  assert.ok(all(s.pre, s.x) && s.aim === s.x, "松手：每一级都从此刻出发");
+  s.hold(7);
+  assert.ok(all(s.pre, 7));
+  s.launch(50, 3);
+  assert.ok(all(s.pre, 50));
+});
+
+test("瞄准点级数越多、各级和弹簧一样快，从静止起步越慢，加速和减速的时长越接近", () => {
+  const shape = (stages: number) => {
+    const w = 2 * Math.PI * 3.6;
+    const s = new Spring(0);
+    const v: number[] = [];
+    let near = 0;
+    for (let i = 1; i <= 240; i++) {
+      const before = s.x;
+      s.step(1, 3.6, FRAME, { aim: 1 / w, stages });
+      v.push(s.x - before);
+      if (!near && s.x >= 0.99) near = i;
+    }
+    const top = v.indexOf(Math.max(...v)) + 1;
+    return { first: v[0], up: top, down: near - top };
+  };
+  const one = shape(1);
+  const four = shape(4);
+  assert.ok(four.first < one.first / 20, `第一帧：一级 ${one.first.toFixed(5)}，四级 ${four.first.toFixed(5)}`);
+  assert.ok(four.up / four.down > (one.up / one.down) * 1.3, `加速:减速 一级 ${one.up}:${one.down}，四级 ${four.up}:${four.down}`);
+});
+
+test("慢半拍加在最外面那一级上：起步晚、到得晚", () => {
+  const half = (lead: number) => {
+    const s = new Spring(0);
+    for (let i = 1; i < 240; i++) {
+      s.step(1, 3.6, FRAME, { aim: 0.044, stages: 4, lead });
+      if (s.x >= 0.5) return i;
+    }
+    return 240;
+  };
+  assert.ok(half(0.07) > half(0) + 2, `一半路：${half(0)} 帧，慢半拍 ${half(0.07)} 帧`);
+});

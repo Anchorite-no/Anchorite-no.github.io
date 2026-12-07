@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REFLOW } from "./feel.ts";
+import { FLY, flyAim, REFLOW } from "./feel.ts";
 import { planReflow, reflowOffsets, reflowProgress, rowsOf, sameEnds, type Pt } from "./reflow.ts";
 import { Spring } from "./spring.ts";
 
@@ -130,7 +130,7 @@ test("列表一行比文章页两行还长（第一行的尾巴和第二行一�
 });
 
 test("横着错开不挤在弹簧最快的那几帧里：桌面上最快的一截不超过标题本身的 3.5 倍（原来 4.7～5.9 倍），手机上不超过一倍半（两个方向）", () => {
-  // 换页那根弹簧（3 Hz，去文章页标题慢半拍：瞄准点 0.12 秒；回列表 0.05）逐帧推，标题第一个字的速度当「标题本身」。
+  // 换页那根弹簧（feel.ts 的 FLY，去文章页标题慢半拍，回列表不慢）逐帧推，标题第一个字的速度当「标题本身」。
   const cases: [string, number, number[], number, number, number[], number, number, number][] = [
     ["桌面 按时间 一行变三行", 41, [0], 17, 25.5, [0, 20, 40], 40, 52, 3.5],
     ["桌面 按文件夹 两行变三行", 41, [0, 39], 17, 25.5, [0, 20, 40], 40, 52, 3.5],
@@ -145,14 +145,14 @@ test("横着错开不挤在弹簧最快的那几帧里：桌面上最快的一�
       let prev: [number, number, number, number][] | null = null;
       let fastest = 0;
       let title = 0;
-      for (let f = 0; f < 90; f++) {
+      for (let f = 0; f < 120; f++) {
         const now = drawn(from, to, s0, s1, l0, l1, sp.x);
         if (prev) {
           now.forEach((p, i) => (fastest = Math.max(fastest, Math.hypot(p[0] - prev![i][0], p[1] - prev![i][1]))));
           title = Math.max(title, Math.hypot(now[0][0] - prev[0][0], now[0][1] - prev[0][1]));
         }
         prev = now;
-        sp.step(1, 3, 1 / 60, { aim: back ? 0.05 : 0.12 });
+        sp.step(1, FLY.freq, 1 / 60, flyAim(!back));
       }
       assert.ok(fastest < title * most, `${name}${back ? "（回列表）" : ""}：最快每帧 ${fastest.toFixed(1)}，标题 ${title.toFixed(1)}`);
     }

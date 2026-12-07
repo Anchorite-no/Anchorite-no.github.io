@@ -23,8 +23,11 @@
 // 进度按路长算：进度一半就是走了这条路的一半。和它一起走直线的东西（年份）每一帧也走完自己那段的同样几成，
 // 所以看上去同步出发、同步到达；按曲线参数算的话，先上升的那一小段会占掉一大截进度，它就显得比年份慢。
 //
+// 手感：飞的东西都用 feel.ts 的 FLY（瞄准点过四级低通，速度曲线是钟形：起步慢、中间快、快到了减速），不用全站那根
+// 一下冲到最快的；从静止起步、看得清从哪到哪。卷开正文的进度和标题同一个手感。
+//
 // 慢半拍：一起动的东西如果节奏一模一样，看着就是一组。要去的那一页给后到的那组标 data-lag，它的瞄准点跟得慢一点
-// （同一个频率，feel.ts 的 ROUTE.lag），起步晚、到得晚。打开文章时年份和月日一起先拼好、标题后到；回列表时倒过来。
+// （同一个频率，最外面那一级多 feel.ts 的 ROUTE.lag），起步晚、到得晚。打开文章时年份和月日一起先拼好、标题后到；回列表时倒过来。
 //
 // 半路被接手（掉头、又去了别处）：位置和速度原样接着，瞄准点从此刻的位置重新出发（和松手一样）。瞄准点是落后于
 // 目标、还在往原目标走的那个点；留着它，掉头以后弹簧还会把东西往原处拉一阵，看着刹不住、冲出去一大截再回来
@@ -45,11 +48,16 @@
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
-import { boost, feel, ROUTE, SIDE, UNROLL } from "./feel.ts";
+import { boost, feel, flyAim, flyFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { run } from "./loop.ts";
 import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
-import { Spring } from "./spring.ts";
+import { Spring, type StepOptions } from "./spring.ts";
+
+/** 瞄准点的时间常数各级都乘 `k`。 */
+function scaled(o: StepOptions, k: number): StepOptions {
+  return { ...o, aim: (o.aim ?? 0) * k, lead: (o.lead ?? 0) * k };
+}
 
 interface Mover {
   el: HTMLElement;
@@ -169,16 +177,16 @@ export function curveBend(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
 }
 
 /**
- * 从静止起步、路长 `d` 的东西，用频率 `freq`、瞄准点时间常数 `aim` 的弹簧走，多久以后只剩不到 `still` 像素（秒）。
+ * 从静止起步、路长 `d` 的东西，用频率 `freq`、瞄准点 `o` 的弹簧走，多久以后只剩不到 `still` 像素（秒）。
  * 按真的弹簧一小步一小步算，最后一步里按剩下的像素插值。纯函数，测试用。
  */
-export function settleTime(d: number, freq: number, aim: number, still: number): number {
+export function settleTime(d: number, freq: number, o: StepOptions, still: number): number {
   if (d <= still) return 0;
   const s = new Spring(0);
   const h = 1 / 240;
   for (let t = h; t < 10; t += h) {
     const before = (1 - s.x) * d;
-    s.step(1, freq, h, { aim });
+    s.step(1, freq, h, o);
     const after = (1 - s.x) * d;
     if (after < still) return t - h + (h * (before - still)) / (before - after);
   }
@@ -186,70 +194,67 @@ export function settleTime(d: number, freq: number, aim: number, still: number):
 }
 
 /**
- * 从静止起步、路长 `d` 的东西，频率乘多少才在 `stop` 秒时只剩不到 `still` 像素（瞄准点 `aim`）。
+ * 从静止起步、路长 `d` 的东西，频率乘多少才在 `stop` 秒时只剩不到 `still` 像素（瞄准点 `o`）。
  * 倍数在 0.05 到 `max` 之间二分。纯函数，测试用。
  */
-export function paceTo(d: number, stop: number, still: number, freq: number, aim: number, max: number): number {
+export function paceTo(d: number, stop: number, still: number, freq: number, o: StepOptions, max: number): number {
   if (d <= still) return 1;
   let lo = 0.05;
   let hi = max;
   for (let i = 0; i < 22; i++) {
     const mid = (lo + hi) / 2;
-    if (settleTime(d, freq * mid, aim, still) < stop) hi = mid;
+    if (settleTime(d, freq * mid, o, still) < stop) hi = mid;
     else lo = mid;
   }
   return (lo + hi) / 2;
 }
 
 /**
- * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点，频率和瞄准点按它这一程的）往下走，多久以后只剩不到
+ * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点连同前面几级，频率和瞄准点按它这一程的）往下走，多久以后只剩不到
  * `still` 像素（秒）。用弹簧的副本算，不动它本身。
  */
-function stopOf(m: Mover, fr: number, aim: number, still: number): number {
+function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   const h = 1 / 240;
   const P = m.path;
   if (P) {
-    const p = new Spring(P.p.x);
-    p.v = P.p.v;
-    p.aim = P.p.aim;
+    const p = P.p.clone();
     for (let t = 0; t < 10; t += h) {
       if ((1 - p.x) * P.len < still) return t;
-      p.step(1, fr, h, { aim });
+      p.step(1, fr, h, o);
     }
     return 10;
   }
-  const copy = (s: Spring): Spring => Object.assign(new Spring(s.x), { v: s.v, aim: s.aim });
-  const x = copy(m.x);
-  const y = copy(m.y);
+  const x = m.x.clone();
+  const y = m.y.clone();
   for (let t = 0; t < 10; t += h) {
     if (Math.hypot(m.lx - x.x, m.ly - y.x) < still) return t;
-    x.step(m.lx, fr, h, { aim });
-    y.step(m.ly, fr, h, { aim });
+    x.step(m.lx, fr, h, o);
+    y.step(m.ly, fr, h, o);
   }
   return 10;
 }
 
 /** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
-function slowTo(m: Mover, stop: number, fr: number, aim: number, still: number, least: number): number {
-  if (stopOf(m, fr * least, aim, still) <= stop) return least;
+function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: number, least: number): number {
+  if (stopOf(m, fr * least, o, still) <= stop) return least;
   let lo = least;
   let hi = 1;
   for (let i = 0; i < 18; i++) {
     const mid = (lo + hi) / 2;
-    if (stopOf(m, fr * mid, aim, still) > stop) lo = mid;
+    if (stopOf(m, fr * mid, o, still) > stop) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;
 }
 
 /** 从静止起步、路长 `d` 的东西多久以后动了超过 `still` 像素（秒）。和 settleTime 一样一步步算。纯函数，测试用。 */
-export function startTime(d: number, freq: number, aim: number, still: number): number {
+export function startTime(d: number, freq: number, o: StepOptions, still: number): number {
   if (d <= still) return 0;
   const s = new Spring(0);
   const h = 1 / 240;
   for (let t = h; t < 10; t += h) {
     const before = s.x * d;
-    s.step(1, freq, h, { aim });
+    s.step(1, freq, h, o);
     const after = s.x * d;
     if (after > still) return t - h + (h * (still - before)) / (after - before);
   }
@@ -258,18 +263,19 @@ export function startTime(d: number, freq: number, aim: number, still: number): 
 
 /**
  * 一个整体里，路长 `d` 的那部分怎么走，才和路最长（`far`）的那部分同一刻看着动起来、同一刻看着停住
- * （动了超过、剩下不到 `still` 像素）。返回 [频率倍数, 瞄准点时间常数]：
- * 先按「看着停住」对齐频率；再把瞄准点往小调，让它起步干脆一点去对齐「看着动起来」，最低到 `floor`，
- * 够不着就停在 `floor`（尽量接近）。路最长的、只剩不到 `still` 的不用调。二分着找。纯函数，测试用。
+ * （动了超过、剩下不到 `still` 像素）。返回 [频率倍数, 瞄准点时间常数的倍数]：
+ * 先按「看着停住」对齐频率；再把瞄准点的各级一起往小调，让它起步干脆一点去对齐「看着动起来」，最外面那一级最低到 `floor`
+ * 秒，够不着就停在那儿（尽量接近）。路最长的、只剩不到 `still` 的不用调。二分着找。纯函数，测试用。
  */
-export function matchPart(d: number, far: number, still: number, freq: number, aim: number, floor: number): [number, number] {
-  if (d <= still || far <= d) return [1, aim];
-  const start = startTime(far, freq, aim, still);
-  const stop = settleTime(far, freq, aim, still);
-  const paceAt = (tau: number): number => paceTo(d, stop, still, freq, tau, 1);
-  const startsBy = (tau: number): number => startTime(d, freq * paceAt(tau), tau, still);
-  let lo = Math.min(floor, aim);
-  let hi = aim;
+export function matchPart(d: number, far: number, still: number, freq: number, o: StepOptions, floor: number): [number, number] {
+  if (d <= still || far <= d) return [1, 1];
+  const start = startTime(far, freq, o, still);
+  const stop = settleTime(far, freq, o, still);
+  const paceAt = (k: number): number => paceTo(d, stop, still, freq, scaled(o, k), 1);
+  const startsBy = (k: number): number => startTime(d, freq * paceAt(k), scaled(o, k), still);
+  const outer = (o.aim ?? 0) + (o.lead ?? 0);
+  let lo = outer > 0 ? Math.min(floor / outer, 1) : 1;
+  let hi = 1;
   if (startsBy(lo) < start) {
     for (let i = 0; i < 12; i++) {
       const mid = (lo + hi) / 2;
@@ -543,8 +549,7 @@ function release(m: Mover): void {
 }
 
 const tick = (dt: number): boolean => {
-  const f = feel();
-  const fr = f.move * boost();
+  const fr = flyFreq();
   const live: Mover[] = [];
   const still = new Set<string>();
   for (const [key, m] of movers) {
@@ -555,21 +560,21 @@ const tick = (dt: number): boolean => {
     }
     // 这一程慢半拍的（要去的那一页给它标了 data-lag）：同一个频率，瞄准点跟得慢一点。
     // 「减少动态效果」时频率乘了 boost，瞄准点的时间常数也一起除掉，整程按同样的倍数变快，先后的比例不变。
-    const aim = ((m.lag ? f.aim + ROUTE.lag : f.aim) / boost()) * m.aimK;
+    const aim = flyAim(m.lag, m.aimK);
     const frm = fr * m.pace;
     let there: boolean;
     if (m.path) {
       const P = m.path;
-      P.p.step(1, frm, dt, { aim });
+      P.p.step(1, frm, dt, aim);
       walk(m, P);
       const end = endOf(P);
       there = Math.hypot(m.x.x - end[0], m.y.x - end[1]) < 0.05 && Math.hypot(m.x.v, m.y.v) < 0.5;
     } else {
-      m.x.step(m.lx, frm, dt, { aim });
-      m.y.step(m.ly, frm, dt, { aim });
+      m.x.step(m.lx, frm, dt, aim);
+      m.y.step(m.ly, frm, dt, aim);
       there = m.x.settled(m.lx, 0.05) && m.y.settled(m.ly, 0.05);
     }
-    m.s.step(m.ls, frm, dt, { aim });
+    m.s.step(m.ls, frm, dt, aim);
     if (there && m.s.settled(m.ls, 0.01)) still.add(key);
     live.push(m);
   }
@@ -609,14 +614,15 @@ function reflowInto(pl: Planned): void {
  * 这一程不再按换行的走法走（改去了第三处、两头的换行变了）：此刻的偏移连同它的速度、加速度一起并进弹簧，
  * 画出来的位置、速度、加速度都接得上（缝里正横着滑的那截不顿一下），之后按直线接着走。
  * 偏移跟着进度走，进度跟着字号走：偏移的速度 = 偏移对进度的变化率 × 进度的速度，加速度再加上二阶那一份；
- * 偏移对进度的变化率在此刻前后各取一点算。瞄准点按 goStraight 的办法摆，让此刻的加速度正好是原来画出来的那么多。
+ * 偏移对进度的变化率在此刻前后各取一点算。整根弹簧（连同瞄准点前面几级）先平移这么多，瞄准点再按 goStraight 的办法摆，
+ * 让此刻的加速度正好是原来画出来的那么多；前面几级照旧往终点去，不往没偏移的地方拉。
  */
 function bake(pl: Planned): void {
   const R = pl.plan;
   const s = pl.parts[0].s;
   const span = R.to.s - R.from.s;
   const q = reflowProgress(R, s.x);
-  const w = 2 * Math.PI * feel().move * boost() * pl.parts[0].pace;
+  const w = 2 * Math.PI * flyFreq() * pl.parts[0].pace;
   const qv = s.v / span;
   const qa = (w * w * (s.aim - s.x) - 2 * w * s.v) / span;
   const e = 1e-3;
@@ -626,7 +632,7 @@ function bake(pl: Planned): void {
       const d1 = (hi[i][k] - lo[i][k]) / (2 * e);
       const d2 = (hi[i][k] - 2 * mid[i][k] + lo[i][k]) / (e * e);
       const a = w * w * (sp.aim - sp.x) - 2 * w * sp.v + d2 * qv * qv + d1 * qa;
-      sp.x += mid[i][k];
+      sp.shift(mid[i][k]);
       sp.v += d1 * qv;
       sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
     });
@@ -701,6 +707,9 @@ function goStraight(m: Mover, a: Pt, w: number): void {
   m.path = null;
   m.x.aim = m.x.x + (a[0] + 2 * w * m.x.v) / (w * w);
   m.y.aim = m.y.x + (a[1] + 2 * w * m.y.v) / (w * w);
+  // 前面几级在沿路走时没人管（位置由进度算），留着的是旧的：从这个瞄准点出发，加速度照样接上。
+  m.x.pre.fill(m.x.aim);
+  m.y.pre.fill(m.y.aim);
 }
 
 /**
@@ -785,13 +794,18 @@ function shiftEnd(m: Mover, P: Path, d: Pt, w: number): void {
     out[out.length - 1] = segOf(last.a, last.c1, [last.c2[0] + d[0], last.c2[1] + d[1]], [last.b[0] + d[0], last.b[1] + d[1]]);
     return out;
   };
+  // 瞄准点连同前面几级都按新旧全长的比例换过去（离此刻差多少进度，换成同样的路长）。
+  const carry = (p: Spring, r: number): void => {
+    p.v = P.p.v * r;
+    p.aim = p.x + (P.p.aim - s0) * r;
+    p.pre = P.p.pre.map((a) => p.x + (a - s0) * r);
+  };
   if (s0 <= 0) {
     const p = new Spring(0);
     m.path = pathOf(moveEnd(P.segs), p, P.home);
     const r = m.path.len > 0 ? P.len / m.path.len : 0;
     p.x = s0 * r;
-    p.v = P.p.v * r;
-    p.aim = p.x + (P.p.aim - s0) * r;
+    carry(p, r);
     return;
   }
   const [i, u] = locate(P.segs, s0);
@@ -803,8 +817,7 @@ function shiftEnd(m: Mover, P: Path, d: Pt, w: number): void {
   m.path = pathOf(segs, p, P.home);
   const r = m.path.len > 0 ? P.len / m.path.len : 0;
   p.x = m.path.len > 0 ? walked / m.path.len : 0;
-  p.v = P.p.v * r;
-  p.aim = p.x + (P.p.aim - s0) * r;
+  carry(p, r);
 }
 
 /** 排版可能变了（窗口变了、字体或晚到的样式表到了）：重新量目标，从此刻的样子接着画。 */
@@ -819,7 +832,7 @@ export function relayout(): void {
     const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
     if (!sameEnds(pl.plan, to, pl.parts[0].ls, 0.25, 1e-3)) bake(pl);
   }
-  const w0 = 2 * Math.PI * feel().move * boost();
+  const w0 = 2 * Math.PI * flyFreq();
   for (const m of all) {
     const w = w0 * m.pace;
     // 目标没变（字体到了、排版没动这一段）就照原路走；变了就只把路的后半段跟着挪。
@@ -1356,8 +1369,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       list.push(...fresh.map((g) => g.mover));
     }
   }
-  const f = feel();
-  const fr = f.move * boost();
+  const fr = flyFreq();
   // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻。整个整体都从静止起步时两刻都对齐（matchPart）；
   // 有部分半路被接手（掉头，或者年份正在回列表又点开了同一年的另一篇）：各部分按平常的手感从此刻往下推，
   // 最晚停住的那一刻当共同时刻，别的放慢去等它，谁都不加速；起步不用对齐，正在飞的已经在动了。
@@ -1379,7 +1391,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const left = (m: Mover): number => (m.path ? (1 - m.path.p.x) * m.path.len : Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
   for (const ms of wholes.values()) {
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
-    const aim = (ms[0].mover.lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    const aim = flyAim(ms[0].mover.lag);
     if (ms.some((g) => !g.resting)) {
       // 有部分半路被接手：各部分按平常的手感（频率、瞄准点都是平常的）从此刻往下推，最晚停住的那一刻当共同的停住
       // 时刻；别的放慢去等它（正在飞的最多慢到 slack 倍，从静止起步的只放慢）。谁都不加速。
@@ -1395,8 +1407,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     const far = ms.map(({ mover: m }) => left(m));
     const most = Math.max(...far);
     ms.forEach(({ mover: m }, i) => {
-      const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
-      [m.pace, m.aimK] = [k, aim > 0 ? tau / aim : 1];
+      [m.pace, m.aimK] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
     });
   }
   // 标题换行的走法（见文件开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
@@ -1558,15 +1569,15 @@ function paintEls(els: HTMLElement[], p: Spring, goal: number): void {
 
 const rollTick = (dt: number): boolean => {
   const f = feel();
-  const fr = f.move * boost();
   for (const main of rolling) {
     const r = rolls.get(main);
     if (!r || !main.isConnected) {
       rolling.delete(main);
       continue;
     }
-    r.p.step(r.goal, fr, dt, { aim: (r.lagged ? f.aim + ROUTE.lag : f.aim) / boost() });
-    r.q.step(r.goal === 1 ? r.p.x : 0, fr, dt, { aim: f.aim / boost() });
+    // 正文的进度和标题同一个手感（FLY）；‹ 和轴的进度 q 追着它走，追的这一下用全站平常的手感，只晚一点、慢一点。
+    r.p.step(r.goal, flyFreq(), dt, flyAim(r.lagged));
+    r.q.step(r.goal === 1 ? r.p.x : 0, f.move * boost(), dt, { aim: f.aim / boost() });
     paintRoll(r);
     if (r.p.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
   }

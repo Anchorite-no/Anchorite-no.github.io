@@ -3,8 +3,9 @@
 // 同一个舞台有九套做法（ROUNDS），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
 // 文章里每一轮放一个舞台（.md 里写 ```stage 代码块，构建时换成舞台的 HTML，见 src/markdown/stage.ts；样子在
 // src/styles/date-stage.css），后面几轮还能切到上一轮，在同一个地方来回比。
-// 动的部分和 src/motion/morph.ts 是同一套：同一根弹簧、同一组手感（feel.ts）、同样的整体对齐算法
-// （settleTime / paceTo / matchPart）。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
+// 动的部分和 src/motion/morph.ts 是同一套整体对齐算法（settleTime / paceTo / matchPart），手感是那几轮时的样子：
+// 换页和全站同一根弹簧（瞄准点一级，feel.ts 的 move、aim）。网站后来换成了瞄准点四级的 FLY（起步慢、中间快、快到了
+// 减速，加速和减速时长更接近），舞台照旧演那几轮本来的样子。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
 // 所以只走直线、不切段（标题在舞台里只占一行）。
 //
 // 同一个东西不换人：标题、月日、年份各是一个节点。飞的时候从它所在的位置（data-home）拿出来放进飞行层，
@@ -609,11 +610,11 @@ class DateStage extends Demo {
     if (ms.some((m) => !resting.has(m))) {
       if (!R.grab) return;
       for (const m of ms) m.pace = m.aimK = 1;
-      const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
+      const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, { aim }, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
       const end = Math.max(...own);
       ms.forEach((m, i) => {
         if (own[i] >= end - 1 / 240) return;
-        m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, aim, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
+        m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, { aim }, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
       });
       return;
     }
@@ -621,11 +622,9 @@ class DateStage extends Demo {
     const most = Math.max(...far);
     ms.forEach((m, i) => {
       if (R.depart) {
-        const [k, tau] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
-        m.pace = k;
-        m.aimK = aim > 0 ? tau / aim : 1;
+        [m.pace, m.aimK] = matchPart(far[i], most, ROUTE.still, fr, { aim }, ROUTE.sharp / boost());
       } else {
-        m.pace = far[i] >= most ? 1 : paceTo(far[i], settleTime(most, fr, aim, ROUTE.still), ROUTE.still, fr, aim, 1);
+        m.pace = far[i] >= most ? 1 : paceTo(far[i], settleTime(most, fr, { aim }, ROUTE.still), ROUTE.still, fr, { aim }, 1);
         m.aimK = 1;
       }
     });

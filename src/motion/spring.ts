@@ -4,6 +4,10 @@
 //
 // 目标随时可以跳。弹簧追的不是目标本身，而是目标过一级低通以后的「瞄准点」：光是弹簧的话速度连续，
 // 但目标一跳，加速度就跟着跳（远距离起步会猛地一蹬）；瞄准点是连续的，所以加速度也连续。
+//
+// 瞄准点也可以过好几级低通（stages）。从静止起步时，速度曲线的形状由这几级加上弹簧自己的两级定：只有一级时一下冲到
+// 最快、再拖一条长长的减速尾巴；级数越多、各级越接近一样快，越像钟形，起步慢、中间快、快到了减速，加速和减速的时长越接近。
+// 还是线性的：同一程里一起走的东西任何时刻都走到同样几成。
 
 /** 瞄准点的时间常数，秒。 */
 export const AIM = 0.05;
@@ -19,8 +23,12 @@ const TAU = Math.PI * 2;
 export interface StepOptions {
   /** 阻尼比。1 是临界阻尼，不过冲；小于 1 会冲过头一点再回来。 */
   zeta?: number;
-  /** 瞄准点的时间常数（秒）；0 是直接追目标。 */
+  /** 瞄准点的时间常数（秒）；0 是直接追目标。好几级时每一级都是它。 */
   aim?: number;
+  /** 瞄准点过几级低通（默认 1）。 */
+  stages?: number;
+  /** 最外面（离目标最近）那一级多加的时间常数（秒）：慢半拍，起步晚、到得晚，形状不变多少。 */
+  lead?: number;
   /** 整个时间轴压短几倍（1 到 MAX_PACE）。只改系数，不碰此刻的位置、速度和瞄准点。 */
   pace?: number;
 }
@@ -28,35 +36,61 @@ export interface StepOptions {
 export class Spring {
   x: number;
   v: number;
+  /** 弹簧直接追的那一级瞄准点。 */
   aim: number;
+  /** 瞄准点过好几级低通时，它前面的那几级（从离目标最近的一级起）；只有一级时是空的。 */
+  pre: number[];
 
   constructor(x = 0) {
     this.x = x;
     this.v = 0;
     this.aim = x;
+    this.pre = [];
   }
 
   /** 往目标走 `dt` 秒。改目标就是下一次换一个 `target` 传进来：位置、速度、瞄准点原样接着走。 */
   step(target: number, freq: number, dt: number, o: StepOptions = {}): void {
     const zeta = o.zeta ?? 1;
     const tau = o.aim ?? AIM;
+    const lead = o.lead ?? 0;
     const pace = Math.min(Math.max(o.pace ?? 1, 1), MAX_PACE);
     const w = TAU * freq * pace;
     const sub = Math.min(SUB, 0.5 / Math.max(w, 1e-3));
     const n = Math.min(Math.max(Math.ceil(dt / sub), 1), 64 * Math.ceil(pace));
     const h = dt / n;
-    const follow = tau > 0 ? 1 - Math.exp((-h * pace) / tau) : 1;
+    const ease = (t: number) => (t > 0 ? 1 - Math.exp((-h * pace) / t) : 1);
+    const follow = ease(tau);
+    const first = ease(tau + lead);
     const k = w * w;
     const c = 2 * zeta * w;
+    // 级数变了：多出来的几级停在此刻的瞄准点上（从这里出发），少了的扔掉。
+    const ahead = Math.max(Math.round(o.stages ?? 1), 1) - 1;
+    const pre = this.pre;
+    while (pre.length < ahead) pre.push(this.aim);
+    pre.length = ahead;
     let { x, v, aim } = this;
     for (let i = 0; i < n; i++) {
-      aim += (target - aim) * follow;
+      let src = target;
+      for (let j = 0; j < ahead; j++) {
+        pre[j] += (src - pre[j]) * (j === 0 ? first : follow);
+        src = pre[j];
+      }
+      aim += (src - aim) * (ahead ? follow : first);
       v += (k * (aim - x) - c * v) * h;
       x += v * h;
     }
     this.x = x;
     this.v = v;
     this.aim = aim;
+  }
+
+  /** 一模一样的一根（往下推着算，不动它本身）。 */
+  clone(): Spring {
+    const s = new Spring(this.x);
+    s.v = this.v;
+    s.aim = this.aim;
+    s.pre = this.pre.slice();
+    return s;
   }
 
   /**
@@ -67,6 +101,7 @@ export class Spring {
    */
   launch(target: number, freq: number): void {
     this.aim = target;
+    this.pre.fill(target);
     this.v = TAU * freq * (target - this.x);
   }
 
@@ -75,18 +110,21 @@ export class Spring {
     this.x = x;
     this.v = 0;
     this.aim = x;
+    this.pre.fill(x);
   }
 
-  /** 松手：手的速度交给弹簧，瞄准点从此刻的位置出发去追目标。 */
+  /** 松手：手的速度交给弹簧，瞄准点（连同前面几级）从此刻的位置出发去追目标。 */
   release(v: number): void {
     this.v = v;
     this.aim = this.x;
+    this.pre.fill(this.x);
   }
 
   /** 整体平移（换坐标系时用：画出来的位置不变，速度不变）。 */
   shift(d: number): void {
     this.x += d;
     this.aim += d;
+    for (let j = 0; j < this.pre.length; j++) this.pre[j] += d;
   }
 
   /** 已经停在目标上了。 */

@@ -20,8 +20,8 @@
 // 管位置、速度、打断，偏移只是叠在上面的一层；起点、终点的坐标在相减时消掉，换坐标系（滚动）也不用管它。
 // 文章页回列表是一行行合起来（行往上走）：按反过来的那一程规划，进度倒着用，来去同路。
 
-import { REFLOW } from "./feel.ts";
-import { AIM, Spring } from "./spring.ts";
+import { FLY, REFLOW } from "./feel.ts";
+import { Spring } from "./spring.ts";
 
 export type Pt = [number, number];
 
@@ -54,14 +54,16 @@ function win(t: number, [a, b]: readonly [number, number]): number {
 }
 
 /**
- * 换页那根弹簧（临界阻尼、瞄准点低通）从静止走到 1 的一路进度，每 1/240 秒一个。频率、瞄准点只改时间的比例，
- * 形状由两者的乘积定；横着错开只用它摊时间的比例，换成慢半拍的瞄准点量出来差不到 1%，用平常的就行。
+ * 换页那根弹簧（feel.ts 的 FLY：临界阻尼、瞄准点过几级低通）从静止走到 1 的一路进度，每 1/240 秒一个。频率只改时间的
+ * 比例（各级瞄准点跟着它），形状由级数定；横着错开只用它摊时间的比例。慢半拍的标题最外面那一级慢一点，形状差一点，
+ * 用平常的就行（去程、回程本来就一个慢半拍、一个不慢，见 span）。「减少动态效果」只是整体快几倍，比例不变，不用管。
  */
 const CLOCK: number[] = (() => {
   const out = [0];
   const sp = new Spring(0);
+  const aim = { aim: 1 / (2 * Math.PI * FLY.freq), stages: FLY.stages };
   for (let i = 0; i < 4000 && sp.x < 0.999; i++) {
-    sp.step(1, 3, 1 / 240, { aim: AIM });
+    sp.step(1, FLY.freq, 1 / 240, aim);
     out.push(sp.x);
   }
   return out;

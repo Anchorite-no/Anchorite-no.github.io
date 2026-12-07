@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULTS, ROUTE } from "./feel.ts";
+import { FLY, flyAim, ROUTE } from "./feel.ts";
 import { arcOf, backward, inView, rollEdge, matchPart, paceTo, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
 import { Spring } from "./spring.ts";
 
@@ -127,22 +127,41 @@ test("半路切开再挪终点：此刻的位置和起步方向不变，路上�
 });
 
 test("换页从静止起步：起步慢、中间快、快到了减速（不出手）", () => {
-  const s = new Spring(0);
-  const dt = 1 / 120;
-  const v: number[] = [];
-  const x: number[] = [];
-  for (let i = 0; i < 120; i++) {
-    const before = s.x;
-    s.step(1, DEFAULTS.move, dt, { aim: DEFAULTS.aim });
-    v.push((s.x - before) / dt);
-    x.push(s.x);
+  for (const lag of [false, true]) {
+    const s = new Spring(0);
+    const dt = 1 / 120;
+    const v: number[] = [];
+    const x: number[] = [];
+    for (let i = 0; i < 240; i++) {
+      const before = s.x;
+      s.step(1, FLY.freq, dt, flyAim(lag));
+      v.push((s.x - before) / dt);
+      x.push(s.x);
+    }
+    const peak = Math.max(...v);
+    const top = v.indexOf(peak);
+    assert.ok(v[3] < 0.05 * peak, `第 4 帧就有峰值的 ${(v[3] / peak).toFixed(2)}，不是慢慢起步`);
+    assert.ok(x[top] > 0.25 && x[top] < 0.55, `最快的时候已经走了 ${x[top].toFixed(2)}，不在中段`);
+    const near = x.findIndex((q) => q >= 0.9);
+    assert.ok(v[near] < 0.35 * peak, `走到九成时还有峰值的 ${(v[near] / peak).toFixed(2)}，快碰上时没减速`);
+    // 加速和减速的时长接近：到最快用的时间比上从最快到走完 99% 用的时间，原来一级瞄准点时标题 0.22、日期 0.26，
+    // 现在标题 0.46、日期 0.57。
+    const done = x.findIndex((q) => q >= 0.99);
+    assert.ok(top / (done - top) > 0.4, `加速 ${top}、减速 ${done - top}（每 1/120 秒）`);
   }
-  const peak = Math.max(...v);
-  const top = v.indexOf(peak);
-  assert.ok(v[0] < 0.1 * peak, `第一帧就有峰值的 ${(v[0] / peak).toFixed(2)}，不是慢慢起步`);
-  assert.ok(x[top] > 0.2 && x[top] < 0.5, `最快的时候已经走了 ${x[top].toFixed(2)}，不在中段`);
-  const near = x.findIndex((q) => q >= 0.9);
-  assert.ok(v[near] < 0.35 * peak, `走到九成时还有峰值的 ${(v[near] / peak).toFixed(2)}，快碰上时没减速`);
+});
+
+test("换页飞得不急：慢半拍的标题一半路在 300 毫秒上下（用户选的），不慢半拍的早五六十毫秒", () => {
+  const half = (lag: boolean) => {
+    const s = new Spring(0);
+    for (let i = 1; i < 240; i++) {
+      s.step(1, FLY.freq, 1 / 240, flyAim(lag));
+      if (s.x >= 0.5) return i / 240;
+    }
+    return 1;
+  };
+  assert.ok(Math.abs(half(true) - 0.3) < 0.01, `慢半拍的标题一半路 ${(half(true) * 1000).toFixed(0)} 毫秒`);
+  assert.ok(half(true) - half(false) > 0.04, `不慢半拍的 ${(half(false) * 1000).toFixed(0)} 毫秒`);
 });
 
 test("进度按路长算：走完一半进度时，正好走了这条路的一半（先上升的那一小段不占一大截进度）", () => {
@@ -241,14 +260,14 @@ test("还在起点外面时挪终点：进度按全长比例换算，此刻的�
 });
 
 test("多久只剩不到 1 像素：路越长越久，频率越高越快", () => {
-  const t = (d: number, f = DEFAULTS.move) => settleTime(d, f, DEFAULTS.aim, 1);
+  const t = (d: number, f = FLY.freq) => settleTime(d, f, flyAim(false), 1);
   assert.equal(t(0.5), 0);
   assert.ok(t(650) > t(77));
   assert.ok(t(77, 2) > t(77, 3));
 });
 
 test("多久动了超过 1 像素：路越长越早看得出在动", () => {
-  const t = (d: number) => startTime(d, DEFAULTS.move, DEFAULTS.aim, 1);
+  const t = (d: number) => startTime(d, FLY.freq, flyAim(false), 1);
   assert.equal(t(0.5), 0);
   assert.ok(t(650) < t(77));
 });
@@ -258,35 +277,39 @@ test("看着同时出发、同时到：路短的部分起步干脆、频率调�
   const far = 650;
   const near = 77;
   const frame = 1 / 120;
-  for (const aim of [DEFAULTS.aim, DEFAULTS.aim + ROUTE.lag]) {
-    const [k, tau] = matchPart(near, far, still, DEFAULTS.move, aim, ROUTE.sharp);
+  for (const lag of [false, true]) {
+    const aim = flyAim(lag);
+    const [k, aimK] = matchPart(near, far, still, FLY.freq, aim, ROUTE.sharp);
+    const tight = flyAim(lag, aimK);
     assert.ok(k < 1 && k > 0.2, `频率倍数 ${k}`);
-    assert.ok(tau >= ROUTE.sharp - 1e-12 && tau <= aim, `瞄准点 ${tau}`);
-    const stopFar = settleTime(far, DEFAULTS.move, aim, still);
-    const stopNear = settleTime(near, DEFAULTS.move * k, tau, still);
+    assert.ok(aimK <= 1 && (tight.aim ?? 0) + (tight.lead ?? 0) >= ROUTE.sharp - 1e-12, `瞄准点倍数 ${aimK}`);
+    const stopFar = settleTime(far, FLY.freq, aim, still);
+    const stopNear = settleTime(near, FLY.freq * k, tight, still);
     assert.ok(Math.abs(stopFar - stopNear) < frame, `看着停住差 ${((stopNear - stopFar) * 1000).toFixed(1)}ms`);
-    const startFar = startTime(far, DEFAULTS.move, aim, still);
-    const startNear = startTime(near, DEFAULTS.move * k, tau, still);
+    const startFar = startTime(far, FLY.freq, aim, still);
+    const startNear = startTime(near, FLY.freq * k, tight, still);
     assert.ok(startNear - startFar < 0.02, `看着动起来晚了 ${((startNear - startFar) * 1000).toFixed(1)}ms`);
     // 只调频率、不调瞄准点的话，起步要晚得多：这正是「年份起步慢」
-    const onlyPace = startTime(near, DEFAULTS.move * k, aim, still);
+    const onlyPace = startTime(near, FLY.freq * k, aim, still);
     assert.ok(onlyPace - startNear > frame, "起步没有变干脆");
   }
 });
 
 test("看着同时出发、同时到：路最长的那部分、和已经只剩不到 1 像素的，都不用调", () => {
-  assert.deepEqual(matchPart(650, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
-  assert.deepEqual(matchPart(0.5, 650, 1, DEFAULTS.move, DEFAULTS.aim, ROUTE.sharp), [1, DEFAULTS.aim]);
+  assert.deepEqual(matchPart(650, 650, 1, FLY.freq, flyAim(false), ROUTE.sharp), [1, 1]);
+  assert.deepEqual(matchPart(0.5, 650, 1, FLY.freq, flyAim(false), ROUTE.sharp), [1, 1]);
 });
 
 test("迁就别人的停住时刻：从静止起步的那部分求出频率，正好在那一刻只剩不到 1 像素（快一点、慢一点都行）", () => {
+  // 平常的手感下 600 像素 0.70 秒停住、77 像素 0.56 秒。瞄准点那几级不跟着频率变快，停住的时间有下限（频率翻倍 600 像素
+  // 也要 0.6 秒），引擎里也只用它放慢。
   for (const [d, stop] of [
-    [600, 0.5],
-    [600, 0.9],
-    [77, 0.3],
+    [600, 0.62],
+    [600, 0.95],
+    [77, 0.7],
   ] as const) {
-    const k = paceTo(d, stop, 1, DEFAULTS.move, DEFAULTS.aim, 2);
-    const t = settleTime(d, DEFAULTS.move * k, DEFAULTS.aim, 1);
+    const k = paceTo(d, stop, 1, FLY.freq, flyAim(false), 2);
+    const t = settleTime(d, FLY.freq * k, flyAim(false), 1);
     assert.ok(Math.abs(t - stop) < 1 / 120, `路长 ${d}、要在 ${stop}s 停住，实际 ${t.toFixed(3)}s`);
   }
 });
