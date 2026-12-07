@@ -78,7 +78,7 @@ export function grow(el: HTMLElement, goal: 0 | 1 = 1, done?: () => void, lift?:
     if (!g.raise?.following()) {
       g.raise?.done();
       g.raise = raiseFor(el, Math.max(0, g.h.x), goal ? el.scrollHeight : 0, lift);
-    }
+    } else g.raise.retarget(goal ? el.scrollHeight : 0);
   } else {
     const from = el.hidden ? 0 : goal ? 0 : el.getBoundingClientRect().height;
     el.hidden = false;

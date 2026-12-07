@@ -168,26 +168,19 @@ export function fitOf(d: number, top: number, over: number, gap: number, y: numb
   return Math.min(Math.max(Math.min(over, top - room) / d, 0), 1);
 }
 
-/** 估的时候要算进去的：`grown` 已经长了多少（一下子长高的已经长完了，传 d；一程一程长的还没长，传 0）；`shift` 浏览器的滚动锚定
- * 这一下替它挪了多少（屏幕上的东西都往上挪了这么多，量到的位置加回去才是变之前的）。 */
-interface Est {
-  grown?: number;
-  shift?: number;
-}
-
 /**
- * 变 d 时算到滚动上几成。el 长完以后的下沿 = 此刻的下沿 + d − grown + 它上面同一时刻还没走完的几程会把它挪的那一截。
+ * 变 d 时算到滚动上几成。`grown`：已经长了多少（一下子长高的已经长完了，传 d；一程一程长的还没长，传 0）。
+ * el 长完以后的下沿 = 此刻的下沿 + d − grown + 它上面同一时刻还没走完的几程会把它挪的那一截。
  * 只挤放不下的（fit）、一下子长高的（打字多一行）：变之前下沿就已经在界线以外了，这一下没把原来看得见的东西挤出去，不挤，
  * 光标交给浏览器自己滚进来（不然在长回复的中间每打一行回车，正盯着的那一行就往上爬一行）。
  */
-function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, fit: boolean, o: Est = {}): number {
-  const grown = o.grown ?? 0;
-  const shift = o.shift ?? 0;
-  const top = keep.getBoundingClientRect().top + shift + ahead(keep) - headOf();
+function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, fit: boolean, grown = 0): number {
+  const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
   if (!fit) return shareOf(d, top, gap, y, RAISE.room, slack());
   const line = root().clientHeight - RAISE.room;
-  const bottom = el.getBoundingClientRect().bottom + shift + ahead(el);
-  if (grown > 0 && bottom - grown >= line) return 0;
+  const bottom = el.getBoundingClientRect().bottom + ahead(el);
+  // 差不到一像素算正好在界线上（上一下刚挤到这儿，下沿按屏幕像素取整，量到 670.2 对 670）：接着挤。
+  if (grown > 0 && bottom - grown > line + slack()) return 0;
   return fitOf(d, top, bottom + d - grown - line, gap, y, RAISE.room);
 }
 
@@ -277,6 +270,11 @@ export class Raise {
     return this.k > 0 && this.round === round && !takenOver();
   }
 
+  /** 同一程掉头了，要去的高换成 `to`（估别的东西会被挪多少时用）。 */
+  retarget(to: number): void {
+    this.to = to;
+  }
+
   /** 此刻高 `h`（已经写进页面了）：滚动跟上这一程的那一份。 */
   at(h: number): void {
     const dh = h - this.h;
@@ -303,17 +301,17 @@ export class Raise {
 /**
  * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：同一帧跟上，和一程一程长高同一条规矩。
  * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）；`fit`：只挤放不下的。
- * `y0`：变之前页面滚到了哪（打字前记下的）。浏览器的滚动锚定这一下要是替它挪过（锚点落在框下面），按 y0 算、直接放到
- * 该在的地方，不和浏览器那一下叠在一起，也不用为这个把锚定关着。不知道就是此刻。
+ * 按此刻的滚动位置算：编辑器打字时会自己把光标滚进屏幕（ProseMirror 的 scrollIntoView），那一下要留着；不另记打字前的
+ * 位置去撤回别人滚的（试过：回车、粘贴出来的那一行被拉回屏幕底下）。浏览器的滚动锚定这时不来叠加：焦点所在的编辑区
+ * 就是它挑的锚点，往下长、上沿不动（量过：文末的框、只挤放不下的回复框，打字时都没多挪）。
  */
-export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false, y0 = scrollY): void {
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
-  const shift = scrollY - y0;
-  const k = kOf(el, keep, d, e - d - y0, y0, fit, { grown: d, shift });
-  if (!k && Math.abs(shift) <= slack()) return;
-  window.scrollTo({ top: Math.min(Math.max(y0 + k * d, 0), e), behavior: "instant" });
+  const k = kOf(el, keep, d, e - d - scrollY, scrollY, fit, d);
+  if (!k) return;
+  window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
   // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算。
-  if (live) want += k * d + shift;
+  if (live) want += k * d;
   set = scrollY;
 }

@@ -309,7 +309,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     if (!raise?.following()) {
       raise?.done();
       raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep, o.lift?.fit);
-    }
+    } else raise.retarget(open ? openHeight() : closedH);
     run(tick);
   };
 
@@ -493,24 +493,13 @@ export function makeComposer(o: ComposeOptions): Composer {
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
-  // 打字（按键、输入、粘贴）之前页面滚到了哪：多一行时按它算、直接放到该在的地方。浏览器的滚动锚定这一下要是替它挪过
-  // （锚点落在框下面），不和那一下叠在一起，也用不着为这个把锚定关着（读者打到一半往上滚去看正文，上面的公式渲染完、
-  // 补进来一条评论，他正看着的那一段还靠锚定不动）。只认刚记下的：隔了一会儿才变高的，按此刻算。
-  let typedY = NaN;
-  let typedAt = -Infinity;
-  const typed = () => {
-    typedY = scrollY;
-    typedAt = performance.now();
-  };
-  for (const t of ["keydown", "beforeinput", "paste"]) box.addEventListener(t, typed, { capture: true, passive: true });
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
     const e = err.hidden ? 0 : err.getBoundingClientRect().height;
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
-    const y0 = performance.now() - typedAt < 200 ? typedY : scrollY;
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit, y0);
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit);
     restH = now;
     errH = e;
     o.onResize?.();
