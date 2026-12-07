@@ -60,11 +60,21 @@
     opacity var(--ms-calm) var(--ease-calm);
 }
 
-/* 只有 12 像素高：手指点不准。往外补一圈看不见的边（不改排版），上下不碰到上下两行的字太多。 */
+/*
+ * 往外补一圈看不见的边（不改排版）。标记的顶在字底下 1 像素、底离下一行的字 1.5 像素：鼠标下上下只补 1 像素，
+ * 不盖住上下两行的字（在那儿按下拖选、双击选词照常是选字）；多补的放在右边。手指点不准，触屏上补大一圈
+ * （触屏点一下字不是选字）。
+ */
 .cm-pin::before {
   content: "";
   position: absolute;
-  inset: -6px -6px -6px -4px;
+  inset: -1px -8px -1px -3px;
+}
+
+@media (pointer: coarse) {
+  .cm-pin::before {
+    inset: -6px -8px -6px -4px;
+  }
 }
 
 .cm-pin .cm-icon {
@@ -74,6 +84,10 @@
 
 .cm-pin[data-hot] {
   color: var(--ink);
+}
+
+.cm-pin[data-growing] {
+  transition: none;
 }
 
 @media (hover: hover) {
@@ -115,6 +129,9 @@
   visibility: hidden;
   font-size: 0.875rem;
   line-height: 1.5;
+  /* 图标按钮多大（按钮和借走时留的空位共用）。 */
+  --act-w: 34px;
+  --act-h: 30px;
   /* 浮在正文上的东西不当滚动锚点：里面新评论长出来时，浏览器会为了让下面写的框不动把整页往下滚（量到发一条滚 93 像素）。 */
   overflow-anchor: none;
 }
@@ -124,7 +141,6 @@
   position: absolute;
   top: 0;
   left: 0;
-  transition: opacity var(--ms-calm) var(--ease-calm);
 }
 
 .cm-bar-in {
@@ -132,10 +148,39 @@
   padding: 4px;
 }
 
-.cm-row {
+.cm-row,
+.cm-fade {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/*
+ * 按钮那一排里淡入淡出的两组（评论按钮不在里面：它去评论框当标题、又飞回来，一路看得见）。写评论时（data-look）
+ * 心和菜单那一组原地淡掉；小条（data-menu off）没有分隔线、复制、搜索：它们在小条的宽外面被裁着，小条长成评论框、
+ * 右键菜单退回小条时也不露出来。看不见了（off）直接复原，下次出来不是半透明的。
+ */
+.cm-fade,
+.cm-bar-error {
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-bar[data-look="compose"] .cm-fade,
+.cm-bar[data-look="compose"] .cm-bar-error,
+.cm-bar[data-menu="off"] .cm-menu-only {
+  opacity: 0;
+}
+
+.cm-bar[data-state="off"] .cm-fade,
+.cm-bar[data-state="off"] .cm-bar-error {
+  transition: none;
+}
+
+/* 评论按钮借走时那一排里留的空位，和按钮一样大。 */
+.cm-act-slot {
+  flex: none;
+  width: var(--act-w);
+  height: var(--act-h);
 }
 
 /*
@@ -163,7 +208,6 @@
 }
 
 .cm-bar[data-state="compose"] .cm-bar-in {
-  opacity: 0;
   pointer-events: none;
 }
 
@@ -171,7 +215,8 @@
   pointer-events: auto;
 }
 
-.cm-bar[data-state="compose"] .cm-bar-body {
+/* 收起的路上还是评论框的样子（不让心那一排淡回来），换回按钮那一排时（data-look row）才淡掉。 */
+.cm-bar[data-look="compose"] .cm-bar-body {
   opacity: 1;
 }
 
@@ -185,8 +230,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 30px;
+  width: var(--act-w);
+  height: var(--act-h);
   padding: 0;
   border-radius: 7px;
   color: var(--ink);

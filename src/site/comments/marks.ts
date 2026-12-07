@@ -34,6 +34,8 @@ interface Mark {
   fs: number;
   /** 标记多宽（量的时候记下，借走以后标记里空了量不出来）。 */
   pinW: number;
+  /** 读进来的、这一帧才画出来：线和标记安静地淡出来（下一帧拿掉）。记在句子自己身上：只有人喜欢的句子没有标记。 */
+  enter: boolean;
   /** 评论的标记（只有有评论的句子才有）。 */
   pin: HTMLElement | null;
   /** 标记里的数：一个元素，数写在属性里由 CSS 画（复制、Ctrl F、阅读模式不带上它）。标记长成评论框时连同图标一起被借走。 */
@@ -144,6 +146,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       rects: [],
       fs: 16,
       pinW: 0,
+      enter: loaded,
       pin: null,
       num: null,
       pinS: new Spring(1),
@@ -195,6 +198,8 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     m.pin.style.transform = `translate(${home.x.toFixed(2)}px, ${home.y.toFixed(2)}px)`;
     // 读者自己发的第一条：从左上（句末那个字旁边）那一点长出来。
     m.pin.style.scale = s < 1 ? String(COMMENT.grow + (1 - COMMENT.grow) * s) : "";
+    // 长出来时透明度每帧由弹簧写：CSS 的透明度过渡不再追一次（不然缩放到了，透明度还慢半拍）。
+    m.pin.toggleAttribute("data-growing", s < 1);
     if (s < 1) m.pin.style.opacity = String(s);
     else m.pin.style.removeProperty("opacity");
   };
@@ -212,7 +217,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
       while (m.lines.length > m.rects.length) m.lines.pop()!.remove();
       while (m.lines.length < m.rects.length) {
         const l = h("div", { class: "cm-line" });
-        if (m.draw.x >= 1 && m.pin?.dataset.enter !== undefined) l.dataset.enter = "";
+        if (m.draw.x >= 1 && m.enter) l.dataset.enter = "";
         layer.prepend(l);
         m.lines.push(l);
       }
@@ -299,10 +304,11 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
         m.a = a;
         paintPin(m, loaded);
         const now = kind(m);
-        // 原来看不见（还没人评论、喜欢）的这一句现在有了：线从句首画出来。已经画着的不动。
-        if (m.kindShown === "none" && now !== "none" && !loaded) {
-          m.draw.hold(0);
+        // 原来看不见（还没人评论、喜欢）的这一句现在有了：线从句首画出来；是读进来的，线是画好的、淡出来。已经画着的不动。
+        if (m.kindShown === "none" && now !== "none") {
+          m.draw.hold(loaded ? 1 : 0);
           m.drawGoal = 1;
+          m.enter = loaded;
         }
         m.kindShown = now;
       } else {
@@ -320,6 +326,7 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     // 读进来的：下一帧拿掉 data-enter，CSS 让它们淡出来。
     requestAnimationFrame(() => {
       for (const el of layer.querySelectorAll<HTMLElement>("[data-enter]")) delete el.dataset.enter;
+      for (const m of marks.values()) m.enter = false;
     });
   };
 

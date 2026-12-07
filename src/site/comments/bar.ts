@@ -67,10 +67,25 @@ export function makeBar(p: Page, marks: Marks): Bar {
   };
   for (const b of [likeBtn, talkBtn, copyBtn, findBtn]) pressable(b);
   const err = h("p", { class: "cm-error cm-bar-error", role: "status", "aria-live": "polite" });
-  const row = h("div", { class: "cm-row" }, [likeBtn, talkBtn, sep, copyBtn, findBtn]);
+  // 透明度放在外面一层（按钮自己的 transition 是按下的缩放）：心一组，只有右键菜单才有的分隔线、复制、搜索一组。
+  // 评论按钮不在里面：它借到评论框当标题、又飞回来，一路都看得见，不跟着这一排淡。
+  const likeFade = h("span", { class: "cm-fade" }, [likeBtn]);
+  const menuOnly = h("span", { class: "cm-fade cm-menu-only" }, [sep, copyBtn, findBtn]);
+  const row = h("div", { class: "cm-row" }, [likeFade, talkBtn, menuOnly]);
+  /** 评论按钮借走时留在那一排里的空位，一样大：后面的复制、搜索不往左挪。 */
+  const slot = h("span", { class: "cm-act-slot", "aria-hidden": "true" });
+  /**
+   * 换按钮那一排的样子：look（按钮那一排 / 评论框）、menu（复制、搜索那一组在不在）。要在换 data-state 之前调：框看不见
+   * （off）时 CSS 不过渡，先在这时把样式算好，出来时就是这个样子，不再淡（不然右键菜单出来时复制、搜索比心晚到半秒）。
+   */
+  const setLook = (look: "row" | "compose", menu?: "on" | "off") => {
+    bar.dataset.look = look;
+    if (menu) bar.dataset.menu = menu;
+    if (bar.dataset.state === "off") void getComputedStyle(menuOnly).opacity;
+  };
   const inner = h("div", { class: "cm-bar-in" }, [row, err]);
   const writeBox = h("div", { class: "cm-bar-compose" });
-  const bar = h("div", { class: "cm-bar", role: "toolbar", "aria-label": "选中的字", "data-comments-ui": true, "data-state": "off" }, [inner, writeBox]);
+  const bar = h("div", { class: "cm-bar", role: "toolbar", "aria-label": "选中的字", "data-comments-ui": true, "data-state": "off", "data-look": "row", "data-menu": "off" }, [inner, writeBox]);
   p.body.append(bar);
 
   const X = new Spring();
@@ -97,12 +112,29 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const HX = new Spring(0);
   const HY = new Spring(0);
   let talkLent = false;
-  const returnTalk = () => {
+  /**
+   * 评论按钮还回那一排，框里换回按钮那一排（心淡回来）。fly：收起途中又选字、点句子，看得见：从此刻在框里的位置
+   * 飞回去，和去的时候同一条路；看不见了（off）直接放回去。
+   */
+  const returnTalk = (fly = true) => {
     if (!talkLent) return;
     talkLent = false;
+    const was = talkBtn.getBoundingClientRect();
     talkBtn.removeAttribute("tabindex");
     talkBtn.style.removeProperty("translate");
-    row.insertBefore(talkBtn, sep);
+    slot.replaceWith(talkBtn);
+    setLook("row");
+    if (fly) {
+      // 量到的是屏幕上的，框此刻缩着（scale）：换成框里的。
+      const k = parseFloat(bar.style.scale) || 1;
+      const now = talkBtn.getBoundingClientRect();
+      HX.hold((was.left - now.left) / k);
+      HY.hold((was.top - now.top) / k);
+    } else {
+      HX.hold(0);
+      HY.hold(0);
+    }
+    paint();
   };
 
   const paint = () => {
@@ -118,7 +150,9 @@ export function makeBar(p: Page, marks: Marks): Bar {
     bar.style.opacity = String(Math.min(1, s * 1.6));
     // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
     bar.style.visibility = s < 0.004 && !goal.s ? "hidden" : "visible";
-    if (talkLent) talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
+    // 评论按钮离该在的地方还差的那一截（借去框里、还回那一排，都由弹簧走完）。
+    if (Math.abs(HX.x) > 0.01 || Math.abs(HY.x) > 0.01) talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
+    else talkBtn.style.removeProperty("translate");
   };
 
   const tick = (dt: number): boolean => {
@@ -142,7 +176,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       state = "off";
       bar.dataset.state = "off";
       setCopied(false);
-      returnTalk();
+      returnTalk(false);
       writeBox.replaceChildren();
     }
     return !still;
@@ -158,6 +192,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   /** 停住了（框不在动）。 */
   let resting = true;
+  /** 评论框是往上长的（在这一句上面）：里面变高变矮时底边不动。 */
+  let upward = false;
   /**
    * 写评论时框里的东西变高变矮（发出去的评论长出来、别处发来的接上、写的框长高、说没发出去）：框的高跟着。还在长成
    * 评论框的路上就改弹簧的目标；开足停住了就贴着它（和评论框开足以后高度是 auto 一样）：长出来的那条自己有弹簧，
@@ -166,10 +202,13 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const fit = new ResizeObserver(() => {
     if (state !== "compose") return;
     const hh = writeBox.offsetHeight;
-    if (Math.abs(hh - goal.h) < 0.5) return;
+    const d = hh - goal.h;
+    if (Math.abs(d) < 0.5) return;
     goal.h = hh;
+    if (upward) goal.y -= d;
     if (resting) {
       H.hold(hh);
+      Y.hold(goal.y);
       paint();
     } else run(tick);
   });
@@ -305,6 +344,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     turn();
     target = t;
     err.textContent = "";
+    setLook("row", "off");
     bar.dataset.state = "chip";
     paintLike();
     // 读者可能要评论了：编辑器的代码先拿过来，点「评论」时不用等。
@@ -328,6 +368,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     turn();
     target = { ref: a.thread.ref, key, start: a.start, end: a.end, picked: "" };
     err.textContent = "";
+    setLook("row", "off");
     bar.dataset.state = "chip";
     paintLike();
     preloadEditor();
@@ -359,6 +400,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     turn();
     target = t;
     err.textContent = "";
+    // 复制、搜索那一组出来（小条那么宽时它们被框裁在外面，框往右拉开时露出来）。
+    setLook("row", "on");
     bar.dataset.state = "menu";
     paintLike();
     const z = sizes();
@@ -426,8 +469,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 评论按钮借到框的左上角当标题：先量它在那一排里的位置，挪过去以后差的那一截由弹簧走完。
     const fromChip = S.x > 0.02 && (state === "chip" || state === "menu");
     const was = talkBtn.getBoundingClientRect();
+    talkBtn.replaceWith(slot);
     const head = h("div", { class: "cm-bar-head" }, [talkBtn]);
     talkLent = true;
+    setLook("compose");
     talkBtn.tabIndex = -1;
     writeBox.replaceChildren(head, h("div", { class: "cm-bar-body" }, [list, k.el]));
     const lines = rangeOf(p.map, t.start, t.end).getClientRects();
@@ -440,16 +485,26 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const hh = writeBox.offsetHeight;
     const line = last ? { y: last.top - box.top, h: last.height } : { y: goal.y, h: 0 };
     if (fromChip) {
-      // 小条自己长成评论框：左上角不动（放不下才往左挪），往右拉开、往下撑高。
-      go(goal.x, goal.y, w, hh);
-      HX.hold(0);
-      HY.hold(0);
+      // 小条自己长成评论框：左边不动（放不下才往左挪），往右拉开。竖着看小条在这一句下面还是上面：在下面往下撑高，
+      // 在上面往上撑高（底边对着小条的底，不盖住正在评论的这一句）；这边放不下、那边放得下就换过去。
+      const top = goal.y;
+      const bottom = goal.y + goal.h;
+      const ceiling = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const downFits = box.top + top + hh <= innerHeight - 8;
+      const upFits = box.top + bottom - hh >= ceiling;
+      upward = bottom <= line.y ? upFits || !downFits : !downFits && upFits;
+      go(goal.x, upward ? bottom - hh : top, w, hh);
+      // 评论按钮从那一排挪到框的左上角：差的那一截由弹簧走完（量的是屏幕上的，框此刻可能还缩着）。
+      talkBtn.style.removeProperty("translate");
+      const k = parseFloat(bar.style.scale) || 1;
       const now = talkBtn.getBoundingClientRect();
-      HX.hold(was.left - now.left);
-      HY.hold(was.top - now.top);
+      HX.hold((was.left - now.left) / k);
+      HY.hold((was.top - now.top) / k);
     } else {
       if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
-      go(last ? last.right - box.left - w / 2 : goal.x, below(line, hh), w, hh);
+      const y = below(line, hh);
+      upward = y < line.y;
+      go(last ? last.right - box.left - w / 2 : goal.x, y, w, hh);
       HX.hold(0);
       HY.hold(0);
     }
@@ -525,6 +580,11 @@ export function makeBar(p: Page, marks: Marks): Bar {
    * （读者常常轻点正文来收东西）。
    */
   let downAt: { x: number; y: number; busy: boolean } | null = null;
+  /**
+   * 松手时像是点了一下有虚线的句子：等浏览器的 click 再出小条。触屏上按一下让惯性滚动停住、拖着滚，浏览器不发 click，
+   * 这一下不算点句子（按下、松手照样有，位移也小）。
+   */
+  let tapped: { key: string; x: number; y: number } | null = null;
   const on = { signal: p.signal };
 
   document.addEventListener(
@@ -533,6 +593,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       lastPointer = e.pointerType;
       if (e.target instanceof Node && bar.contains(e.target)) return;
       pointerDown = e.button === 0;
+      tapped = null;
       const sel = getSelection();
       const busy = (state !== "off" && state !== "leave") || !!p.body.querySelector(".cm-pop:not([data-closing])") || (!!sel && !sel.isCollapsed);
       downAt = { x: e.clientX, y: e.clientY, busy };
@@ -547,23 +608,35 @@ export function makeBar(p: Page, marks: Marks): Bar {
       if (!pointerDown || e.button !== 0) return;
       pointerDown = false;
       if (e.target instanceof Node && bar.contains(e.target)) return;
-      // 点一下（没拖、不是双击的第二下、按下时没别的开着、不在链接按钮代码公式上）有虚线的句子：那一句的小条。
+      // 点一下（没拖、按下时没别的开着、不在链接按钮代码公式上）有虚线的句子：等 click 出那一句的小条。
       const d = downAt;
       const tap =
         !!d &&
         !d.busy &&
-        e.detail <= 1 &&
         Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 &&
         e.target instanceof Element &&
         p.prose.contains(e.target) &&
         !e.target.closest("a, button, input, textarea, select, summary, img, video, svg, pre, code, .katex, [contenteditable]");
       const key = tap ? marks.at(e.clientX, e.clientY) : null;
-      const at = { x: e.clientX, y: e.clientY };
-      setTimeout(() => {
-        const sel = getSelection();
-        if (key && (!sel || sel.isCollapsed)) showSentence(key, at.x, at.y);
-        else showChip();
-      }, 0);
+      if (key) {
+        tapped = { key, x: e.clientX, y: e.clientY };
+        return;
+      }
+      setTimeout(showChip, 0);
+    },
+    on,
+  );
+  document.addEventListener(
+    "click",
+    (e) => {
+      const t = tapped;
+      tapped = null;
+      if (!t) return;
+      const sel = getSelection();
+      // 双击的第二下是在选词：不再出这一句的小条（选好的词由选区那边出小条）。
+      if (e.detail > 1) return;
+      if (!sel || sel.isCollapsed) showSentence(t.key, t.x, t.y);
+      else showChip();
     },
     on,
   );
