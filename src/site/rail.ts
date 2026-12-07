@@ -163,7 +163,10 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
           r.aim = r.x + lead * k;
         }
         rebase(x);
+        // 加速度也接上：临界阻尼弹簧的加速度是 w²(瞄准点 − 位置) − 2wv，跳的弹簧那两样都缩了 k 倍，
+        // 缩掉的速度、缩掉的那一截瞄准点都补进偏移，画出来的位置、速度、加速度三样都不突变。
         off.v += v0 - r.v;
+        off.aim += lead - (r.aim - r.x);
       }
       return;
     }
