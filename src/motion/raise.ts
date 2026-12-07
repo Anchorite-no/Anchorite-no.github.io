@@ -215,15 +215,17 @@ export class Raise {
   }
 }
 
-/** `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：读到底了就同一帧跟上，和一程一程长高同一条规矩。 */
-export function nudge(el: HTMLElement, d: number): void {
+/**
+ * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：读到底了就同一帧跟上，和一程一程长高同一条规矩。
+ * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）。
+ */
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
-  const k = shareOf(d, el.getBoundingClientRect().top - headOf(), e - d - scrollY, scrollY, RAISE.room, slack());
+  const k = shareOf(d, keep.getBoundingClientRect().top - headOf(), e - d - scrollY, scrollY, RAISE.room, slack());
   if (!k) return;
   window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
-  if (live) {
-    want += k * d;
-    set = scrollY;
-  }
+  // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算。
+  if (live) want += k * d;
+  set = scrollY;
 }

@@ -21,7 +21,7 @@ import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
-import { grow } from "./grow.ts";
+import { grow, isGrowing } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
 export interface Composer {
@@ -53,6 +53,11 @@ export interface ComposeOptions {
    * 刷新回来重新打开它、字放回去（page.ts 的 saveKept）。
    */
   keep(text: string): void;
+  /**
+   * 读到底了框往上挤的时候，要留在屏幕里的那一块（默认是框自己）。回复框是「回复」那一行：看得见在回谁
+   * （src/motion/raise.ts）。
+   */
+  stay?: HTMLElement;
 }
 
 /**
@@ -114,21 +119,27 @@ const loadEditor = () =>
  */
 let still = 0;
 
-/** 有一根手指或者鼠标键还按着。 */
+/** 有一根手指或者鼠标键还按着；等松手的事。 */
 let pressing = false;
-addEventListener("pointerdown", () => (pressing = true), { capture: true, passive: true });
-for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => (pressing = false), { capture: true, passive: true });
+let waiting: (() => void)[] = [];
+/** 松手了：等着的都做掉。有的按法等不到 pointerup（按在滚动条上、按着切走窗口），鼠标不带键地动了、窗口失焦也算松手，不一直卡着。 */
+const released = () => {
+  pressing = false;
+  const w = waiting;
+  waiting = [];
+  for (const fn of w) fn();
+};
+const opts = { capture: true, passive: true };
+addEventListener("pointerdown", () => (pressing = true), opts);
+addEventListener("pointerup", released, opts);
+addEventListener("pointercancel", released, opts);
+addEventListener("pointermove", (e) => pressing && !e.buttons && released(), opts);
+addEventListener("blur", released);
 
 /** 按着的时候等松手（点完）再做 `fn`，没按着就当场做。 */
 function afterPress(fn: () => void): void {
   if (!pressing) return fn();
-  const up = () => {
-    removeEventListener("pointerup", up, true);
-    removeEventListener("pointercancel", up, true);
-    fn();
-  };
-  addEventListener("pointerup", up, true);
-  addEventListener("pointercancel", up, true);
+  waiting.push(fn);
 }
 
 let lastScroll = 0;
@@ -174,6 +185,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   const foot = h("div", { class: "cm-foot" }, [h("div", { class: "cm-foot-left" }, [toolRow, fieldRow]), send]);
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   const el = h("div", { class: "cm-compose" }, [box]);
+  /** 出错的那一行长出来、收回去：读到底了也往上挤（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
+  const lift = { keep: o.stay ?? box };
 
   let ed: MdEditor | null = null;
   let open = false;
@@ -209,13 +222,18 @@ export function makeComposer(o: ComposeOptions): Composer {
       }
       if (!errShown) {
         errShown = true;
-        grow(err, 1);
+        grow(err, 1, undefined, lift);
       }
     } else if (errShown) {
       errShown = false;
-      grow(err, 0, () => {
-        if (!errShown) err.textContent = "";
-      });
+      grow(
+        err,
+        0,
+        () => {
+          if (!errShown) err.textContent = "";
+        },
+        lift,
+      );
     }
   };
   const paintSend = () => {
@@ -287,7 +305,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 半路掉头、滚动还在跟着：同一程，接着按原来那几成走（原路回去）。从静止起步、或者读者已经接手了，按此刻重新定。
     if (!raise?.following()) {
       raise?.done();
-      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH);
+      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.stay);
     }
     run(tick);
   };
@@ -474,7 +492,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, now - restH);
+    // 出错的那一行正在长、收：那是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里不每帧重算。
+    if (open && !animating && !isGrowing(err) && !Number.isNaN(restH)) nudge(box, now - restH, o.stay);
     restH = now;
     o.onResize?.();
   }).observe(box);

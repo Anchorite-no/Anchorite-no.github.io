@@ -139,6 +139,8 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
         open: true,
+        // 读到底了打字多几行、出错那一行长出来，往上挤的时候「回复」那一行留在屏幕里（和回复框长出来时一样）。
+        stay: item.querySelector<HTMLElement>(".cm-actions") ?? undefined,
         // 刷新回来重新打开这一条的回复框：在浮层里的，先开那一句的浮层（main.ts）。
         keep: (body) => saveKept({ post: p.post, where: "reply", id: c.id, pop: item.closest(".cm-pop") ? thread.key : undefined, text: body }),
         text: text ?? (top && c.author ? `@${c.author.login} ` : ""),

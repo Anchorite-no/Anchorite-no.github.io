@@ -55,6 +55,9 @@ const tick = (dt: number): boolean => {
   return growing.size > 0;
 };
 
+/** el 正在长或者收。 */
+export const isGrowing = (el: HTMLElement): boolean => growing.has(el);
+
 /** el 从现在的高度长到自己的高（goal 1）或收到 0 再藏起来（goal 0）。done：到了以后。lift：见 Lift，不给就不挤。 */
 export function grow(el: HTMLElement, goal: 0 | 1 = 1, done?: () => void, lift?: Lift): void {
   let g = growing.get(el);
