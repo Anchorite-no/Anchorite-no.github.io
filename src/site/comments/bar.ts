@@ -100,17 +100,22 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (still && state === "leave") {
       state = "off";
       bar.dataset.state = "off";
+      copyBtn.textContent = "复制";
     }
     return !still;
   };
 
-  /** 去 (x, y)、长成 w × h；第一次出现（此刻看不见）时直接就位，从 origin 长出来。 */
-  const go = (x: number, y: number, w: number, hh: number) => {
+  /** 不出屏幕左右（窄屏上正文两边只有一点空）。 */
+  const clampX = (x: number, w: number) => {
     const bw = p.body.clientWidth;
     const vw = document.documentElement.clientWidth;
     const box = p.body.getBoundingClientRect();
-    // 不出屏幕左右（窄屏上正文两边只有一点空）。
-    x = Math.min(Math.max(x, 8 - box.left), Math.min(bw, vw - box.left - 8) - w);
+    return Math.min(Math.max(x, 8 - box.left), Math.min(bw, vw - box.left - 8) - w);
+  };
+
+  /** 去 (x, y)、长成 w × h；第一次出现（此刻看不见）时直接就位，从 origin 长出来。 */
+  const go = (x: number, y: number, w: number, hh: number) => {
+    x = clampX(x, w);
     Object.assign(goal, { x, y, w, h: hh, s: 1 });
     if (S.x < 0.02) {
       X.hold(x);
@@ -151,7 +156,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const hide = () => {
     // 读者要收起（Esc、点别处、第二次右键）：排着的「停一会儿算选好了」作废，不让它过一会儿又把小条叫回来。
     clearTimeout(settle);
-    resetCopy();
+    // 「已复制」带着当时的宽一起收起去，不在收的路上变字、变窄；看不见了（off）再复原。
+    clearTimeout(copyTimer);
     if (state === "off" || state === "leave") return;
     if (state === "compose" && target && composer) drafts.set(target.key, composer.area.value);
     state = "leave";
@@ -196,6 +202,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   const refit = () => {
     if (state !== "menu") return;
     goal.w = sizes().menu;
+    goal.x = clampX(goal.x, goal.w);
     run(tick);
   };
 
@@ -221,8 +228,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (!t || !hand) return hide();
     // 右键菜单开着、选的还是那几句：菜单不退回小条（键盘选完马上右键，「停一会儿算选好了」晚到一步）。
     if (state === "menu" && target?.key === t.key) return;
+    if (state === "leave" || target?.key !== t.key) resetCopy();
     turn();
-    if (target?.key !== t.key) resetCopy();
     target = t;
     err.textContent = "";
     bar.dataset.state = "chip";
@@ -238,8 +245,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const sel = getSelection();
     const t = targetOf(sel);
     if (!t) return false;
+    if (state === "leave" || target?.key !== t.key) resetCopy();
     turn();
-    if (target?.key !== t.key) resetCopy();
     target = t;
     err.textContent = "";
     bar.dataset.state = "menu";
