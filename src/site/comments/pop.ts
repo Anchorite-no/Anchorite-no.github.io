@@ -178,6 +178,7 @@ export function makePop(p: Page, marks: Marks): Pop {
       }
       o.s.release(o.s.v);
       o.goal = 1;
+      delete o.el.dataset.closing;
     }
     if (current && current !== o) shut(current);
     current = o;
@@ -197,6 +198,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     if (c && p.boxes.get(o.key) === c) p.boxes.delete(o.key);
     o.s.release(o.s.v);
     o.goal = 0;
+    // 正在缩回去：读者已经不看它了，这时候里面的心没点上，话不说在这里（list.ts 的 heartButton 记下来，再打开时说）。
+    o.el.dataset.closing = "";
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");
     run(tick);
   };

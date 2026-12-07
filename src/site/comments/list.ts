@@ -32,10 +32,20 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   };
   paint();
   pressable(btn);
+  // 这一处早先点的没点上、那时按钮已经不在页面上了（浮层关了）：重新画出来时说（第 7 条）。
+  const missed = p.likeMissed.get(key());
+  if (missed) {
+    p.likeMissed.delete(key());
+    err.textContent = missed;
+  }
   btn.addEventListener("click", () => {
     err.textContent = "";
-    flipHeart(p, key(), ref?.()).catch((e) => {
-      if (wrap.isConnected) err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+    const k = key();
+    flipHeart(p, k, ref?.()).catch((e) => {
+      const msg = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+      // 读者还看着这颗心才当场说；不在页面上了、所在的浮层正在缩回去，记下来，再画出这颗心时说。
+      if (wrap.isConnected && !wrap.closest("[data-closing]")) err.textContent = msg;
+      else p.likeMissed.set(k, `刚才${msg}`);
     });
   });
   const off = (c: { kind: string; id?: string }) => {

@@ -56,13 +56,15 @@ export function parseCookies(header: string | undefined): Record<string, string>
 
 /**
  * 固定窗口限频：同一个人（或同一个地址）在 windowMs 里最多 limit 次。时间从外面传进来，好测。
- * 最多记 maxKeys 个：窗口长（一天）时有人换着地址来，过期的清不掉，表会一直长；满了就不收新的（新来的那一次不算数）。
+ * 最多记 maxKeys 个：窗口长（一天）时有人换着地址来，过期的清不掉，表会一直长。满了丢掉最早记下的那个：宁可放过
+ * 几下，也不能让真读者一整天都被拒。过期的隔一会儿清一次，不是每来一个就扫整张表。
  */
 export class RateLimit {
   private hits = new Map<string, { start: number; n: number }>();
   private readonly limit: number;
   private readonly windowMs: number;
   private readonly maxKeys: number;
+  private swept = 0;
   constructor(limit: number, windowMs: number, maxKeys = 100_000) {
     this.limit = limit;
     this.windowMs = windowMs;
@@ -73,12 +75,10 @@ export class RateLimit {
   hit(key: string, now: number): boolean {
     const h = this.hits.get(key);
     if (!h || now - h.start >= this.windowMs) {
-      if (!h && this.hits.size >= this.maxKeys) {
-        this.sweep(now);
-        if (this.hits.size >= this.maxKeys) return false;
-      }
+      if (h) this.hits.delete(key);
+      if (this.hits.size > 10000 && now - this.swept > 60_000) this.sweep(now);
+      if (this.hits.size >= this.maxKeys) this.hits.delete(this.hits.keys().next().value as string);
       this.hits.set(key, { start: now, n: 1 });
-      if (this.hits.size > 10000) this.sweep(now);
       return true;
     }
     if (h.n >= this.limit) return false;
@@ -87,6 +87,7 @@ export class RateLimit {
   }
 
   private sweep(now: number): void {
+    this.swept = now;
     for (const [k, h] of this.hits) if (now - h.start >= this.windowMs) this.hits.delete(k);
   }
 }

@@ -138,6 +138,8 @@ export function shownCount(p: Page, key: string): number {
  * 没点上抛出去，点的那一处在原地说（第 7 条）。
  */
 export function flipHeart(p: Page, key: string, ref?: QuoteThread): Promise<void> {
+  // 又点了一下：早先没点上的那句话作废（不然按钮已经是喜欢了，旁边还说刚才没点上）。
+  p.likeMissed.delete(key);
   p.wants.set(key, { on: !wantedOn(p, key), ref: ref ?? p.wants.get(key)?.ref });
   changed(p, { kind: "heart", id: key });
   let run = p.syncs.get(key);
@@ -313,9 +315,10 @@ export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThr
     changed(p, { kind: "heart", id: key });
   };
   flip(on);
-  p.touched.add(key);
   try {
     const n = await p.api.like(p.post, key, on, ref);
+    // 对上了才算动过（读回来的那份照本地的）：没点上的已经改回去了，读回来的那份才是对的。还在送的由 wants 盖住。
+    p.touched.add(key);
     if (p.mine.has(key) === on && n !== likeCount(p, key)) {
       p.likes.set(key, n);
       changed(p, { kind: "heart", id: key });

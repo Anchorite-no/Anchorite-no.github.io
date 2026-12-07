@@ -375,7 +375,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
       },
       (e) => {
         const msg = e instanceof ApiError ? `刚才没点上：${e.message}。` : "刚才没点上，再点一次。";
-        if (target?.key === t.key && state !== "off" && state !== "leave") showErr(msg);
+        // 小条还是这一句的按钮那一排（不是在写评论）才当场说；别的情况记下来，再选中这一句时说。
+        if (target?.key === t.key && (state === "chip" || state === "menu")) showErr(msg);
         else p.likeMissed.set(t.key, msg);
       },
     );

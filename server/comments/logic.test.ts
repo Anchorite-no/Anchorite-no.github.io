@@ -106,12 +106,13 @@ test("限频认的地址：IPv4 整个，IPv6 前 64 位（同一个 /64 换着�
   assert.notEqual(ipKey("2001:db8:1:3::1"), ipKey("2001:db8:1:2::1"));
 });
 
-test("限频的表满了不收新的：换着地址来，表不会一直长", () => {
-  const r = new RateLimit(5, 1000, 2);
+test("限频的表满了丢掉最早的：换着地址来表不会一直长，新来的真读者也不会被拒", () => {
+  const r = new RateLimit(1, 1000, 2);
   assert.ok(r.hit("a", 0));
   assert.ok(r.hit("b", 0));
-  assert.ok(!r.hit("c", 10));
+  assert.ok(!r.hit("a", 5));
+  // 满了：c 照样收，丢掉最早记下的 a，a 又能点一次（宁可放过一下）。
+  assert.ok(r.hit("c", 10));
   assert.ok(r.hit("a", 20));
-  // 过期的清掉以后又能收。
-  assert.ok(r.hit("c", 2000));
+  assert.ok(!r.hit("a", 30));
 });

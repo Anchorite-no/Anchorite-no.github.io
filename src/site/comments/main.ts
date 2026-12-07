@@ -85,7 +85,8 @@ function init(): void {
    * 里，读回来的那份不盖掉它们（page.ts 的 takeLikes）。
    */
   const readLikes = () => {
-    p.touched.clear();
+    // 还在对的那几样留着：它们的回应可能比这一次读更晚到（服务先处理读、后处理喜欢）。
+    p.touched = new Set(p.syncs.keys());
     return api.likes(p.post).then(
       (got) => got,
       () => null,

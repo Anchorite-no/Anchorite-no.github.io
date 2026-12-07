@@ -64,6 +64,24 @@ const claims = new TtlMap<Grant>(60_000);
 const used = new TtlMap<string>(30 * 60_000);
 const whoIs = new TtlMap<string>(10 * 60_000);
 const postSeen = new TtlMap<string | null>(10 * 60_000);
+/** 一篇文章下面的评论、回复的 id（记一分钟）：喜欢一条评论之前核对它确实在这篇文章下面，编出来的键进不了库。 */
+const commentIds = new TtlMap<Set<string>>(60_000);
+
+async function commentsOf(post: string): Promise<Set<string>> {
+  const now = Date.now();
+  const known = commentIds.get(post, now);
+  if (known) return known;
+  const t = await gh.forPost(post);
+  const ids = new Set<string>();
+  for (const th of [...(t.post ? [t.post] : []), ...t.quotes]) {
+    for (const c of th.comments) {
+      ids.add(c.id);
+      for (const r of c.replies) ids.add(r.id);
+    }
+  }
+  commentIds.set(post, ids, now);
+  return ids;
+}
 const limits = {
   login: new RateLimit(30, 10 * 60_000),
   read: new RateLimit(120, 60_000),
@@ -264,6 +282,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // 按地址限频时 IPv6 按 /64 算（换着末尾的地址绕不过去）。
     const where = ipKey(ip);
     if (!limits.like.hit(where, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
+    // 喜欢一条评论：核对它确实在这篇文章下面（问 GitHub，记一分钟；放在按地址限频之后，不能拿来刷 GitHub）。
+    if (ask.on && ask.key.startsWith("c:") && !(await commentsOf(ask.post)).has(ask.key.slice(2))) return oops(res, 404, "这条评论找不到了，刷新一下再试", cors);
     // 只有真要多一个喜欢时才扣（同一个人来回点不占这个网络里别人的额度）。
     const fresh = ask.on && !likes.has(ask.key, ask.reader);
     if (fresh && !limits.likeKey.hit(`${where} ${ask.key}`, now)) return oops(res, 429, "今天从你这个网络点这里的喜欢太多了，明天再试", cors);
