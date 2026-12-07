@@ -16,7 +16,7 @@
 //   速度不突变。不按此刻重算：此刻离底多远已经被这一程自己挪过，第二次掉头会算成 0，上面的东西一帧里刹住。
 // - 只管在页面里排着的东西：挂在浮层、小条里的（fixed、absolute）长高不撑长页面，不动滚动。
 //   要看得见的那一块已经在顶栏底下（看不见）的不管：浏览器自己的滚动锚定会让看着的那一段不动。在屏幕下面看不见的，
-//   离得越远抬得越少，远到抬了也露不出它就不抬（不平白挪走读者手底下的东西），连续地减到 0。
+//   只有刚压在屏幕底下 RAISE.room 以内的才抬，越往下抬得越少、连续地减到 0（远在屏幕外的不平白挪走读者手底下的东西）。
 //   长着的东西不在页面上了（换页了）：这一程完了，不再滚新的这一页。
 // - 页面同一时刻只有一个主人。这里每帧 scrollTo 一下，会把刚开始、头一帧还没挪的平滑滚动吞掉（点了、按了像没反应），
 //   所以别人要滚页面的那一下本身就让路，不等位置变：
@@ -149,9 +149,11 @@ function hook(): void {
  * 界线（屏幕底往上 room）多少；`gap`：页面离底还有多远；`y`：页面滚到了哪；`hidden`：要看得见的那一块的上沿在屏幕底
  * 下面多远（看得见就是 0 或负的）。
  * - 长高：超出界线的那一截摊成这一程的比例，最多挤到要看得见的那一块碰到顶栏下 room；放得下就是 0。
- *   要看得见的那一块在屏幕下面看不见（发出去的那一条加在列表最后，列表很长）：离屏幕底越远抬得越少，按 1 − hidden / d
- *   打折，远到抬满 d 也露不出它（hidden ≥ d）就不抬——抬了只是把读者手底下的东西平白挪走。连续地减到 0，不在哪条线上
- *   一刀切（屏幕底以内 1 像素抬一整条、以外 1 像素一动不动，人眼分不出这两个位置）。
+ *   要看得见的那一块在屏幕下面看不见（发出去的那一条加在列表最后，列表很长）：只有刚压在屏幕底下 room 以内的才抬，
+ *   按 1 − hidden / room 打折，越往下抬得越少，过了 room 就不抬（远在屏幕外的，抬了只是把读者手底下的东西平白挪走）。
+ *   连续地减到 0，不在哪条线上一刀切：屏幕底以内 1 像素抬一整条、以外 1 像素一动不动，人眼分不出这两个位置。
+ *   代价说实话：这 room 里靠下的那一段，可能抬了一点还露不出它（白抬最多不到 room）；换来起点差 1 像素，抬的量只差
+ *   d / room 像素。打折的距离用 room，不用 d：用 d 的话白抬能到半条。
  *   页面还没比屏幕高（滚不动）也是 0：滚动的上限要等页面撑满屏幕才开始涨，按比例跟会先被夹住、半路换方向。
  * - 变矮：只落回不得不落的——离底的距离不够它缩的，浏览器就要在半路把页面夹回底上（上面的东西突然开始往下掉），
  *   k 就是差的那几成，最多滚回顶上。原来挤上去的，收起时正好原路落回；离底够远就是 0，你点的东西留在原处。
@@ -161,7 +163,7 @@ export function shareOf(d: number, top: number, over: number, gap: number, y: nu
   let k: number;
   if (d > 0) {
     if (y + gap < 1) return 0;
-    k = Math.min(Math.max(Math.min(over, top - room) / d, 0), 1) * Math.max(1 - Math.max(hidden, 0) / d, 0);
+    k = Math.min(Math.max(Math.min(over, top - room) / d, 0), 1) * Math.max(1 - Math.max(hidden, 0) / room, 0);
   } else k = Math.min(1 - gap / -d, y / -d);
   return Math.min(Math.max(k, 0), 1);
 }
@@ -174,7 +176,7 @@ export function shareOf(d: number, top: number, over: number, gap: number, y: nu
  */
 function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, grown = 0, shift = 0): number {
   const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
-  // 要看得见的那一块的上沿在屏幕底下面多远（看得见是负的）：远了就少抬、更远就不抬（shareOf 的 hidden）。
+  // 要看得见的那一块的上沿在屏幕底下面多远（看得见是负的）：刚压在下面的少抬、再远就不抬（shareOf 的 hidden）。
   // 按屏幕底算，不按界线：压在屏幕底边、还看得见的「回复」，点开以后照样挤。
   const hidden = top + headOf() - root().clientHeight;
   const line = root().clientHeight - RAISE.room;
