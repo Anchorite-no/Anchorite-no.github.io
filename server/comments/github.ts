@@ -184,6 +184,8 @@ export class GitHub {
       headers: { accept: "application/json", "content-type": "application/json", "user-agent": UA },
       body: JSON.stringify({ client_id: this.cfg.clientId, client_secret: this.cfg.clientSecret, ...params }),
     });
+    // 换不到令牌时 GitHub 的英文原因只进日志，读者看到的是 toGrant 换成的中文。
+    if (typeof res?.error === "string") console.error(new Date().toISOString(), "GitHub 换令牌出错", res.error, res.error_description ?? "");
     return toGrant(res ?? {}, Date.now());
   }
 

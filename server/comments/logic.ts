@@ -126,9 +126,19 @@ export interface Grant {
   refreshExpiresAt: number;
 }
 
-/** GitHub 换令牌接口的回答 → Grant。回答里带着 error（码过期了、用过了）就返回那句错。 */
+/** GitHub 换令牌时的错 → 读者看得懂的一句话（英文原文只进日志）。 */
+const GRANT_ERROR: Record<string, string> = {
+  bad_verification_code: "这次登录的码过期了",
+  bad_refresh_token: "登录过期了",
+  unverified_user_email: "这个 GitHub 账号的邮箱还没验证",
+  access_denied: "在 GitHub 上取消了授权",
+  incorrect_client_credentials: "评论服务的配置不对",
+  redirect_uri_mismatch: "评论服务的配置不对",
+};
+
+/** GitHub 换令牌接口的回答 → Grant。回答里带着 error（码过期了、用过了）就返回一句中文的原因。 */
 export function toGrant(res: Record<string, unknown>, now: number): Grant | string {
-  if (typeof res.error === "string") return typeof res.error_description === "string" ? res.error_description : res.error;
+  if (typeof res.error === "string") return GRANT_ERROR[res.error] ?? "GitHub 没给令牌";
   if (typeof res.access_token !== "string") return "GitHub 没给令牌";
   const secs = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : Number(res[k]) || 0);
   return {
@@ -139,27 +149,56 @@ export function toGrant(res: Record<string, unknown>, now: number): Grant | stri
   };
 }
 
+const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * 文章页的字，拿来查读者引的那句话是不是真在文章里（防人借这个服务用随便什么字开帖子）。
+ * 去掉脚本、样式、标签，解开实体，空白全去掉：选区里的换行、公式两份字（读屏的和看的）都按页面上的顺序算，
+ * 和浏览器里选中的字（Range.toString）对得上。
+ */
+export function pageText(html: string): string {
+  return html
+    .replace(/<(script|style|template)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === "#") {
+        const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+      }
+      return ENTITY[e.toLowerCase()] ?? m;
+    })
+    .replace(/\s+/g, "");
+}
+
 /** 放进 <script> 里的 JSON：把 < 转义，内容里的「</script>」就关不掉标签。 */
 export function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 /**
- * 登录完 GitHub 把读者送回来的那一页。小窗口登录的（读者还在文章页上）：把令牌交给打开它的那一页，只交给认得的
- * 那个网址来源，然后关掉自己。整页跳过来的（手机上小窗口被拦了）：带着一次性的码回到文章，文章再拿码来换令牌，
- * 令牌不进网址和浏览历史。出错了：在这一页上说清楚，给一个回文章的链接。
+ * 登录完 GitHub 把读者送回来的那一页。
+ * - 小窗口登录的（读者还在文章页上）：结果交给打开它的那一页，只交给认得的那个网址来源，然后关掉自己。没登录上
+ *   也交回去（{ error }），由文章页在登录按钮旁边说为什么、给「再登录一次」：错在哪就在哪说（第 7 条）。
+ *   只有知道文章页来源时（sure）才这样；不知道就留在小窗口里说。
+ * - 整页跳过来的（手机上小窗口被拦了）：带着一次性的码回到文章，文章再拿码换令牌，令牌不进网址和浏览历史。
+ *   没登录上就在这一页说清楚，给回文章的链接。
+ * - 什么都没带（后退回到了已经用过的登录）：安静地回到文章，不报错（第 10 条）。
  */
-export function callbackPage(o: { origin: string; back: string; grant?: Grant; code?: string; error?: string }): string {
+export function callbackPage(o: { origin: string; back: string; sure?: boolean; grant?: Grant; code?: string; error?: string }): string {
   const data = scriptJson(o);
   return `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${o.error ? "没登录上" : "登录好了"}</title>
+<title>${o.error ? "没登录上" : "登录"}</title>
 <style>body{font:16px/1.7 system-ui,sans-serif;margin:3em auto;max-width:28em;padding:0 20px;color:#141414}a{color:inherit}</style>
-<p id="msg">${o.error ? "没登录上。" : "登录好了，正在回到文章……"}</p>
+<p id="msg">${o.error ? "没登录上。" : "正在回到文章……"}</p>
 <script>
 const o = ${data};
 const msg = document.getElementById("msg");
 if (o.error) {
+  if (window.opener && o.sure) {
+    window.opener.postMessage({ anchoriteLogin: { error: o.error } }, o.origin);
+    window.close();
+  }
   msg.textContent = "没登录上：" + o.error + "。";
   const a = document.createElement("a"); a.href = o.back; a.textContent = "回到文章";
   msg.append(" ", a);
@@ -167,8 +206,10 @@ if (o.error) {
   window.opener.postMessage({ anchoriteLogin: o.grant }, o.origin);
   window.close();
   msg.textContent = "登录好了，可以关掉这个窗口。";
+} else if (o.code) {
+  location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code));
 } else {
-  location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code || ""));
+  location.replace(o.back);
 }
 </script>
 </html>`;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { test } from "node:test";
-import { allowOrigin, appJwt, callbackPage, parseCookies, RateLimit, safeReturn, scriptJson, toGrant, TtlMap } from "./logic.ts";
+import { allowOrigin, appJwt, callbackPage, pageText, parseCookies, RateLimit, safeReturn, scriptJson, toGrant, TtlMap } from "./logic.ts";
 
 const site = "https://example.github.io";
 const allowed = [site, "http://localhost:4321"];
@@ -65,7 +65,8 @@ test("GitHub 的回答换成绝对时间；出错的说出错在哪", () => {
     refreshExpiresAt: 1000 + 15811200_000,
   });
   assert.deepEqual(toGrant({ access_token: "t" }, 5), { token: "t", expiresAt: 0, refresh: "", refreshExpiresAt: 0 });
-  assert.equal(toGrant({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." }, 0), "The code passed is incorrect or expired.");
+  assert.equal(toGrant({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." }, 0), "这次登录的码过期了");
+  assert.equal(toGrant({ error: "something_new" }, 0), "GitHub 没给令牌", "没见过的错也不把英文给读者");
   assert.equal(toGrant({}, 0), "GitHub 没给令牌");
 });
 
@@ -75,11 +76,20 @@ test("放进 <script> 的 JSON 关不掉标签", () => {
   assert.deepEqual(JSON.parse(s), { x: "</script><script>alert(1)</script>" });
 });
 
-test("登录完的那一页：令牌只交给认得的来源；出错时说清楚、给回去的链接", () => {
+test("登录完的那一页：令牌只交给认得的来源；出错时交回文章页（知道来源时）、也在原地说清楚；什么都没带就安静回去", () => {
   const ok = callbackPage({ origin: site, back: `${site}/posts/a/`, grant: { token: "t", expiresAt: 0, refresh: "", refreshExpiresAt: 0 }, code: "c" });
   assert.ok(ok.includes(`"origin":"${site}"`));
   assert.ok(ok.includes("postMessage({ anchoriteLogin: o.grant }, o.origin)"));
   const bad = callbackPage({ origin: site, back: `${site}/posts/a/`, error: "<b>坏</b>" });
   assert.ok(bad.includes("没登录上"));
   assert.ok(!bad.includes("<b>坏</b>"), "错误文字不能当成 HTML");
+  assert.ok(callbackPage({ origin: site, back: site, sure: true, error: "x" }).includes("anchoriteLogin: { error: o.error }"));
+  assert.ok(callbackPage({ origin: site, back: `${site}/posts/a/` }).includes("location.replace(o.back);"));
+});
+
+test("文章页的字：去掉标签、脚本、样式，解开实体，空白全去掉", () => {
+  const html = `<style>p{}</style><p>弹簧的<b>状态</b>&nbsp;就是 &lt;动画&gt; 的进度&#65281;&#x4e00;</p>
+<script>var s = "不算";</script><template>也不算</template><span class="katex"><math><annotation>x^2</annotation></math><span aria-hidden="true">x2</span></span>`;
+  assert.equal(pageText(html), "弹簧的状态就是<动画>的进度！一x^2x2");
+  assert.equal(pageText("&bogus; &#0; &amp;"), "&bogus;&#0;&");
 });

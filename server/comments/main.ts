@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { checkRef } from "../../src/lib/thread.ts";
 import { GitHub, GitHubError, type Config } from "./github.ts";
-import { allowOrigin, callbackPage, parseCookies, RateLimit, safeReturn, TtlMap, type Grant } from "./logic.ts";
+import { allowOrigin, callbackPage, pageText, parseCookies, RateLimit, safeReturn, TtlMap, type Grant } from "./logic.ts";
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -46,14 +46,16 @@ const origins = [site, ...(process.env.DEV_ORIGINS ?? "").split(",").map((s) => 
 const port = Number(process.env.PORT ?? 8787);
 /** 在 Nginx / Caddy 后面：读者的地址看 X-Forwarded-For。 */
 const behindProxy = process.env.TRUST_PROXY !== "0";
-/** 开帖子之前问一下博客这篇文章在不在（本地写新文章、还没发布时可以关掉）。 */
+/** 开帖子之前问一下博客：这篇文章在不在，引的那句话在不在文章里（本地写新文章、还没发布时可以关掉）。 */
 const checkPosts = process.env.CHECK_POSTS !== "0";
 const secureCookie = cfg.publicUrl.startsWith("https://");
 
 const gh = new GitHub(cfg);
 const claims = new TtlMap<Grant>(60_000);
+/** 用过的登录（state → 回到哪）：后退回到 GitHub、又被送回来时认得出，安静地回文章。 */
+const used = new TtlMap<string>(30 * 60_000);
 const whoIs = new TtlMap<string>(10 * 60_000);
-const postSeen = new TtlMap<boolean>(10 * 60_000);
+const postSeen = new TtlMap<string | null>(10 * 60_000);
 const limits = {
   login: new RateLimit(30, 10 * 60_000),
   read: new RateLimit(120, 60_000),
@@ -102,16 +104,19 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-async function postExists(post: string): Promise<boolean> {
-  if (!checkPosts) return true;
+/**
+ * 文章页的字（pageText），文章不在返回 null。记十分钟；不在的只记一分钟：刚发布的文章过一会儿就能评论。
+ * 连不上博客时抛出去（读者看到「过一会儿再试」），不当成文章不在。
+ */
+async function postText(post: string): Promise<string | null> {
   const now = Date.now();
   const known = postSeen.get(post, now);
   if (known !== undefined) return known;
-  const res = await fetch(`${site}/posts/${post}/`, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  const ok = !!res?.ok;
-  // 不在的只记一会儿：刚发布的文章过一分钟就能评论。
-  postSeen.set(post, ok, ok ? now : now - 9 * 60_000);
-  return ok;
+  const res = await fetch(`${site}/posts/${post}/`, { signal: AbortSignal.timeout(10_000) });
+  const text = res.ok ? pageText(await res.text()) : res.status === 404 ? null : undefined;
+  if (text === undefined) throw new GitHubError(`博客回了 ${res.status}`, 502);
+  postSeen.set(post, text, text === null ? now - 9 * 60_000 : now);
+  return text;
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -140,7 +145,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "GET" && url.pathname === "/login") {
     const back = safeReturn(url.searchParams.get("return"), origins);
     if (!back) return send(res, 400, callbackPage({ origin: site, back: site, error: "不知道登录完要回到哪篇文章" }));
-    if (!limits.login.hit(ip, now)) return send(res, 429, callbackPage({ origin: site, back, error: "登录点得太频繁了，过几分钟再试" }));
+    if (!limits.login.hit(ip, now)) return send(res, 429, callbackPage({ origin: new URL(back).origin, back, sure: true, error: "登录点得太频繁了，过几分钟再试" }));
     const state = randomBytes(16).toString("base64url");
     res.writeHead(302, {
       location: gh.authorizeUrl(state),
@@ -155,17 +160,27 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const raw = parseCookies(req.headers.cookie).cl_state ?? "";
     const bar = raw.indexOf("|");
     const state = bar < 0 ? "" : raw.slice(0, bar);
-    const back = safeReturn(bar < 0 ? "" : raw.slice(bar + 1), origins) ?? site;
+    const asked = url.searchParams.get("state") ?? "";
+    // 后退回到了已经用过的这次登录（GitHub 记得授权过，又直接送回来）：安静地回到文章，那边已经是登录好的。
+    const usedBack = asked && asked !== state ? used.get(asked, now) : undefined;
+    const fromCookie = safeReturn(bar < 0 ? "" : raw.slice(bar + 1), origins);
+    const back = usedBack ?? fromCookie ?? site;
     const page = (o: { grant?: Grant; code?: string; error?: string }) =>
-      send(res, o.error ? 400 : 200, callbackPage({ origin: new URL(back).origin, back, ...o }), {
+      send(res, o.error ? 400 : 200, callbackPage({ origin: new URL(back).origin, back, sure: !!(usedBack ?? fromCookie), ...o }), {
         "cache-control": "no-store",
         "set-cookie": `cl_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie ? "; Secure" : ""}`,
       });
+    if (usedBack) return page({});
     if (url.searchParams.get("error")) return page({ error: "在 GitHub 上取消了授权" });
     const code = url.searchParams.get("code");
-    if (!state || !code || url.searchParams.get("state") !== state) return page({ error: "这次登录过期了，回到文章再点一次登录" });
-    const grant = await gh.exchange(code);
-    if (typeof grant === "string") return page({ error: `GitHub 没给令牌（${grant}），回到文章再点一次登录` });
+    if (!state || !code || asked !== state) return page({ error: "这次登录过期了，再点一次登录" });
+    used.set(state, back, now);
+    // 连不上 GitHub、GitHub 报错：也在这一页（和交回文章页）说，不让小窗口里出现一段 JSON。
+    const grant = await gh.exchange(code).catch((e) => {
+      console.error(new Date().toISOString(), "换令牌时出错", e);
+      return "连不上 GitHub";
+    });
+    if (typeof grant === "string") return page({ error: `${grant}，再点一次登录` });
     const claim = randomBytes(24).toString("base64url");
     claims.set(claim, grant, now);
     return page({ grant, code: claim });
@@ -211,7 +226,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!limits.open.hit(login, now) || !limits.open.hit(`ip:${ip}`, now)) return oops(res, 429, "开得太频繁了，过一会儿再试", cors);
     const ref = checkRef(await readJson(req));
     if (typeof ref === "string") return oops(res, 400, ref, cors);
-    if (!(await postExists(ref.post))) return oops(res, 404, "博客上没有这篇文章", cors);
+    if (checkPosts) {
+      const text = await postText(ref.post);
+      if (text === null) return oops(res, 404, "博客上没有这篇文章", cors);
+      if (ref.kind === "quote" && !text.includes(ref.quote.replace(/\s+/g, ""))) return oops(res, 409, "文章里找不到这句话，可能刚改过，刷新一下再试", cors);
+    }
     const t = await gh.ensure(ref);
     return send(res, 200, { id: t.id, number: t.number, url: t.url, key: t.key }, cors);
   }
