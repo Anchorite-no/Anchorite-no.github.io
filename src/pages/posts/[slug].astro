@@ -103,9 +103,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       COMMENTS_ON && (
         <section class="comments" data-comments data-unroll aria-labelledby="comments-title">
           <h2 class="comments-title" id="comments-title">评论</h2>
-          <p class="comments-nojs">
-            评论用 GitHub 账号写，存在博客仓库的 Discussions 里：<a href={discussions}>在 GitHub 上看这一篇的评论</a>
-          </p>
+          <p class="comments-nojs"><a href={discussions}>在 GitHub 上看这一篇的评论</a></p>
         </section>
       )
     }

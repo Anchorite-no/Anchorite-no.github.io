@@ -129,12 +129,13 @@ export async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
 }
 
 /** 发一条（replyTo：回复哪一条顶层评论）。要先登录的先登录。 */
-export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string): Promise<{ thread: Thread; comment: Comment }> {
+/** html：编辑器渲染好的样子，只有开发时的假数据拿来显示（真的由 GitHub 按 Markdown 渲染）。 */
+export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string, html?: string): Promise<{ thread: Thread; comment: Comment }> {
   savePending({ post: p.post, ref, text, replyTo });
   await needMe(p);
   sessionStorage.removeItem(PENDING);
   const thread = await threadFor(p, ref);
-  const comment = await p.api.comment(thread.id, text, replyTo);
+  const comment = await p.api.comment(thread.id, text, replyTo, html);
   const parent = replyTo ? thread.comments.find((c) => c.id === replyTo) : undefined;
   if (parent) {
     parent.replies.push(comment);

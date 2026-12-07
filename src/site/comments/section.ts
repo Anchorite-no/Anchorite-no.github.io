@@ -81,7 +81,8 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       if (t.ref.kind !== "quote") continue;
       quotes.append(
         h("div", { class: "comments-thread", "data-lost": true }, [
-          h("blockquote", { class: "cm-quote" }, [h("del", {}, [t.ref.quote]), h("span", { class: "cm-lost" }, ["原文改过了"])]),
+          // 文章改过、这句话找不回来了：原文划掉就是在说这件事，不另加小字。
+          h("blockquote", { class: "cm-quote" }, [h("del", {}, [t.ref.quote])]),
           renderList(p, t),
         ]),
       );
@@ -95,10 +96,9 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     head.append(heartButton(p, () => p.data.post?.id ?? "", () => p.data.post?.hearts ?? 0, "喜欢这一篇", async () => (await threadFor(p, { kind: "post", post: p.post })).id, "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
-      me: p.me,
-      text: text ?? composer?.area.value ?? "",
-      onSend: async (body) => {
-        const { thread, comment } = await post(p, { kind: "post", post: p.post }, body);
+      text: text ?? composer?.value() ?? "",
+      onSend: async (body, html) => {
+        const { thread, comment } = await post(p, { kind: "post", post: p.post }, body, undefined, html);
         k.clear();
         if (!list.querySelector(".cm-list")) list.replaceChildren(renderList(p, null));
         const el = renderComment(p, thread, comment);
@@ -153,14 +153,14 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
 
   const off = (c: Change) => {
     if (!el.isConnected) return p.listeners.delete(off);
-    if (c.kind === "me") composer?.setMe(p.me);
     take(c);
   };
   p.listeners.add(off);
 
   return {
     loading() {
-      status.textContent = "正在读评论……";
+      // 读的时候不写「正在读」：写评论的框已经能用，读到了评论从下面长出来（第 8 条：不加说明的小字）。
+      status.textContent = "";
     },
     failed(e, retry) {
       const msg = e instanceof ApiError ? e.message : "评论服务出错了";

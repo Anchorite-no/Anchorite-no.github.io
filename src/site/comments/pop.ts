@@ -83,9 +83,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      me: p.me,
-      onSend: async (text) => {
-        const { comment } = await post(p, t.ref, text);
+      onSend: async (text, html) => {
+        const { comment } = await post(p, t.ref, text, undefined, html);
         k.clear();
         const el = renderComment(p, t, comment);
         list.append(el);
@@ -95,7 +94,6 @@ export function makePop(p: Page, marks: Marks): Pop {
     // 别处（文末、小条）往这一句发了一条：浮层开着就加进来（这里发的已经在了，不重复）。
     const off = (c: Change) => {
       if (!k.el.isConnected) return p.listeners.delete(off);
-      if (c.kind === "me") k.setMe(p.me);
       if (c.kind === "thread" && c.thread.key === t.key && c.comment) {
         const cm = c.comment;
         setTimeout(() => k.el.isConnected && appendMissing(p, list, t, cm, c.parent));

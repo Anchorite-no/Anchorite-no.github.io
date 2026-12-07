@@ -70,6 +70,25 @@ export function heartButton(p: Page, id: () => string, count: () => number, labe
   return wrap;
 }
 
+/**
+ * 评论里的公式：GitHub 给回来的是没渲染的 <math-renderer>$x^2$</math-renderer>（它在自己页面上用脚本渲染），
+ * 开发时的假数据是编辑器的 <span data-type="inline-math" data-latex="x^2">。都用 KaTeX 画（第一次碰到公式时才加载）。
+ */
+async function renderMath(root: HTMLElement): Promise<void> {
+  const nodes = [...root.querySelectorAll<HTMLElement>("math-renderer, [data-type='inline-math'], [data-type='block-math']")];
+  if (!nodes.length) return;
+  const katex = (await import("katex")).default;
+  for (const n of nodes) {
+    const raw = (n.textContent ?? "").trim();
+    const block = n.matches("[data-type='block-math'], .js-display-math") || raw.startsWith("$$");
+    const tex = n.dataset.latex ?? raw.replace(/^\${1,2}|\${1,2}$/g, "");
+    const out = document.createElement(block ? "div" : "span");
+    out.className = block ? "cm-math-block" : "cm-math";
+    katex.render(tex, out, { throwOnError: false, displayMode: block });
+    n.replaceWith(out);
+  }
+}
+
 function whoLine(c: Comment): HTMLElement {
   const a = c.author;
   const time = h("time", { datetime: c.createdAt, title: new Date(c.createdAt).toLocaleString("zh-CN") }, [ago(new Date(c.createdAt), new Date())]);
@@ -88,6 +107,8 @@ function whoLine(c: Comment): HTMLElement {
 export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment | null = null, holder: HTMLElement | null = null): HTMLElement {
   const body = h("div", { class: "cm-text" });
   body.innerHTML = c.html; // GitHub 渲染好、过滤过的
+  body.classList.add("cm-md");
+  void renderMath(body);
   for (const a of body.querySelectorAll("a")) {
     a.target = "_blank";
     a.rel = "nofollow noopener";
@@ -127,10 +148,10 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     if (!box) {
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
-        me: p.me,
+        open: true,
         text: top && c.author ? `@${c.author.login} ` : "",
-        onSend: async (text) => {
-          const { comment } = await post(p, thread.ref, text, parent.id);
+        onSend: async (text, html) => {
+          const { comment } = await post(p, thread.ref, text, parent.id, html);
           k.clear();
           setOpen(false);
           // 新的那一条从回复列表的底下长出来。
@@ -140,11 +161,6 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
         },
       });
       composer = k;
-      const off = (ch: { kind: string }) => {
-        if (!k.el.isConnected) return p.listeners.delete(off);
-        if (ch.kind === "me") k.setMe(p.me);
-      };
-      p.listeners.add(off);
       box = h("div", { class: "cm-reply-box" }, [k.el]);
       box.hidden = true;
       item.querySelector(".cm-actions")!.after(box);

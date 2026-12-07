@@ -153,6 +153,10 @@
   gap: 2px;
 }
 
+.cm-bar-compose {
+  padding: 8px;
+}
+
 .cm-bar-compose,
 .cm-bar[data-state="compose"] .cm-bar-in {
   opacity: 0;
@@ -194,71 +198,192 @@
 
 /* ---- 写评论的那一块 ---- */
 
+/*
+ * 收着是一条一行高的淡底；展开时框往下长（高度由 compose.ts 的弹簧画，内容不动、能看见的范围往下卷开），
+ * 下面那一行（工具栏、发送）被下沿卷出来，工具一个接一个出来（透明度、位置也由脚本按展开的进度画）。
+ */
 .cm-compose {
-  display: grid;
-  gap: 6px;
-  padding: 8px;
+  font-size: 0.9375rem;
+}
+
+.cm-box {
+  overflow: clip;
+  border-radius: 10px;
+  background: var(--well);
+  transition: box-shadow var(--ms-calm) var(--ease-calm);
+}
+
+.cm-compose[data-open] .cm-box {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.cm-compose[data-open] .cm-box:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+.cm-edit {
+  cursor: text;
+}
+
+.cm-editor {
+  min-height: 40px;
+  max-height: 18em;
+  overflow-y: auto;
+  padding: 8px 12px;
+  outline: none;
+  color: var(--ink);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 展开以后至少能写四五行。 */
+.cm-compose[data-open] .cm-editor {
+  min-height: 7.4em;
+}
+
+/* 占位字（Tiptap 的 Placeholder 标在第一段上；收着时的替身也照这个样子）。 */
+.cm-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.cm-stub p {
+  margin: 0;
+}
+
+/* 下面那一行：左边工具栏（链接、公式时换成一个输入框），右边发送。和输入的地方隔开一截。 */
+.cm-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 8px 6px;
+}
+
+.cm-foot-left {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+}
+
+.cm-tools,
+.cm-field-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-tools {
+  gap: 2px;
+  overflow: hidden;
+}
+
+.cm-tools.off,
+.cm-field-row:not(.on) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cm-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--muted);
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .cm-tool:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.cm-tool[data-pressed] {
+  background: var(--hover-strong);
+}
+
+.cm-tool[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--hover-strong);
+}
+
+.cm-icon-tool {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.cm-field {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
   font-size: 0.875rem;
 }
 
-.cm-area {
-  display: block;
-  width: 100%;
-  min-height: 3.4em;
-  max-height: 16em;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--well);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.6;
-  resize: none;
-}
-
-.cm-area:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
-}
-
-.cm-area::placeholder {
-  color: var(--muted);
-}
-
-.cm-compose-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.cm-compose-foot .cm-error {
-  flex: 1;
+.cm-field:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
 /* 发送按钮长得和气泡一样：发出去以后它就是那一句的气泡。 */
 .cm-send {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 12px 0 10px;
-  border-radius: 14px;
+  height: 30px;
+  padding: 0 14px 0 11px;
+  border-radius: 15px;
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    opacity var(--ms-calm) var(--ease-calm),
+    background-color var(--ms-calm) var(--ease-calm);
+}
+
+/* 空着：淡一点（还能点，点了轻摇，见 press.ts）。发送中：淡、光标转圈。 */
+.cm-send[aria-disabled="true"] {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .cm-send[aria-busy] {
-  opacity: 0.6;
   cursor: progress;
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
 }
 
 .cm-send .cm-icon {
   width: 14px;
   height: 14px;
+}
+
+/* 没发出去的那句话：框里输入的地方下面一行。 */
+.cm-box > .cm-error {
+  margin: 0;
+  padding: 0 12px 2px;
 }
 
 .cm-error {
@@ -270,6 +395,106 @@
 
 .cm-error:empty {
   display: none;
+}
+
+/*
+ * Markdown 的样子：写的时候（编辑器）和发出去以后（一条评论）一样，和正文一个说法，小一号。
+ */
+.cm-md > :first-child {
+  margin-top: 0;
+}
+
+.cm-md > :last-child {
+  margin-bottom: 0;
+}
+
+.cm-md p {
+  margin: 0 0 0.6em;
+}
+
+.cm-md h1,
+.cm-md h2,
+.cm-md h3,
+.cm-md h4 {
+  margin: 0.8em 0 0.4em;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.cm-md ul,
+.cm-md ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.4em;
+}
+
+.cm-md li > p {
+  margin: 0;
+}
+
+.cm-md blockquote {
+  margin: 0 0 0.6em;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.cm-md code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.cm-md pre {
+  margin: 0 0 0.6em;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.875em;
+  line-height: 1.55;
+}
+
+.cm-md pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+
+.cm-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.cm-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.cm-md img {
+  max-width: 100%;
+  height: auto;
+}
+
+.cm-md .cm-math-block,
+.cm-md [data-type="block-math"] {
+  margin: 0 0 0.6em;
+  overflow-x: auto;
+}
+
+/* 编辑器里的公式：点一下改它。 */
+.cm-editor [data-type="inline-math"],
+.cm-editor [data-type="block-math"] {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cm-editor [data-type="inline-math"]:hover,
+.cm-editor [data-type="block-math"]:hover {
+  background: var(--hover);
 }
 
 /* ---- 一条评论 ---- */
@@ -329,27 +554,6 @@
   overflow-wrap: anywhere;
 }
 
-.cm-text > :first-child {
-  margin-top: 0;
-}
-
-.cm-text > :last-child {
-  margin-bottom: 0;
-}
-
-.cm-text p {
-  margin: 0 0 0.6em;
-}
-
-.cm-text a {
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 0.2em;
-}
-
-.cm-text img {
-  max-width: 100%;
-  height: auto;
-}
 
 .cm-actions {
   display: flex;
@@ -421,7 +625,7 @@
 }
 
 .cm-reply-box .cm-compose {
-  padding: 8px 0 0;
+  padding-top: 8px;
 }
 
 .cm-more {
@@ -461,10 +665,6 @@
   }
 }
 
-.cm-lost {
-  margin-left: 8px;
-  font-size: 0.75rem;
-}
 
 /* ---- 点气泡出来的浮层 ---- */
 

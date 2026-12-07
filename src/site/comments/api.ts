@@ -46,7 +46,8 @@ export interface Api {
   /** 这些帖子、评论里，我点过喜欢的。 */
   mine(ids: string[]): Promise<Set<string>>;
   ensure(ref: ThreadRef): Promise<Thread>;
-  comment(threadId: string, body: string, replyTo?: string): Promise<Comment>;
+  /** html：编辑器渲染好的样子（假的拿它显示；真的不用，GitHub 自己按 Markdown 渲染）。 */
+  comment(threadId: string, body: string, replyTo?: string, html?: string): Promise<Comment>;
   heart(subjectId: string, on: boolean): Promise<void>;
 }
 
@@ -130,7 +131,7 @@ class Fake implements Api {
     return t;
   }
 
-  async comment(threadId: string, body: string, replyTo?: string): Promise<Comment> {
+  async comment(threadId: string, body: string, replyTo?: string, rendered?: string): Promise<Comment> {
     await this.wait();
     const s = this.read();
     const t = s.threads.find((x) => x.id === threadId);
@@ -142,10 +143,12 @@ class Fake implements Api {
       author: { login: this.who?.login ?? "you", avatar: "", url: "https://github.com/" },
       owner: false,
       createdAt: new Date().toISOString(),
-      html: esc
-        .split(/\n{2,}/)
-        .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
-        .join(""),
+      html:
+        rendered ??
+        esc
+          .split(/\n{2,}/)
+          .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
+          .join(""),
       hearts: 0,
       minimized: false,
       replyCount: 0,

@@ -26,6 +26,21 @@ function icon(path: string, cls: string): SVGSVGElement {
   return svg;
 }
 
+/** 写评论的工具栏上的图标（16 格的线条）。 */
+export const TOOL_ICONS = {
+  bold: "M4.5 3h4a2.5 2.5 0 0 1 0 5h-4zM4.5 8h4.8a2.6 2.6 0 0 1 0 5.2H4.5z",
+  italic: "M7 3h5M4 13h5M10 3 6 13",
+  code: "M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5",
+  link: "M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.4 6.6a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.8-.8",
+  quote: "M3 3.5v9M6 5h7M6 8h7M6 11h5",
+  bullet: "M2.75 4.5h.01M2.75 8h.01M2.75 11.5h.01M6 4.5h7.5M6 8h7.5M6 11.5h7.5",
+  ordered: "M2.5 3.5h1v3M2.5 9.5h2l-2 2.5h2M6.5 4.5h7M6.5 8h7M6.5 11.5h7",
+  codeBlock: "M2.5 3h11v10h-11zM5 6.5 6.5 8 5 9.5M8 10h3",
+  math: "M12 3H4l4 5-4 5h8",
+} as const;
+
+export const toolIcon = (name: keyof typeof TOOL_ICONS) => icon(TOOL_ICONS[name], "cm-icon cm-icon-tool");
+
 /** 气泡：一句话有几条评论。 */
 export const bubble = () => icon("M3 3.25h10a1.25 1.25 0 0 1 1.25 1.25v6A1.25 1.25 0 0 1 13 11.75H7.5L4.5 14v-2.25H3A1.25 1.25 0 0 1 1.75 10.5v-6A1.25 1.25 0 0 1 3 3.25z", "cm-icon cm-icon-bubble");
 

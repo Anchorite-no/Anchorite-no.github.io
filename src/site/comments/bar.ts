@@ -162,7 +162,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 「已复制」带着当时的宽一起收起去，不在收的路上变字、变窄；看不见了（off）再复原。
     clearTimeout(copyTimer);
     if (state === "off" || state === "leave") return;
-    if (state === "compose" && target && composer) drafts.set(target.key, composer.area.value);
+    if (state === "compose" && target && composer) drafts.set(target.key, composer.value());
     state = "leave";
     bar.dataset.state = "leave";
     goal.s = 0;
@@ -267,7 +267,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     markTarget();
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      me: p.me,
+      open: true,
       text: text ?? drafts.get(t.key) ?? "",
       onResize: () => {
         if (state === "compose") {
@@ -275,10 +275,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
           run(tick);
         }
       },
-      onSend: async (body, send) => {
+      onSend: async (body, html, send) => {
         marks.expect(t.key);
         try {
-          await post(p, t.ref, body);
+          await post(p, t.ref, body, undefined, html);
         } catch (e) {
           marks.cancel(t.key);
           throw e;
@@ -435,7 +435,6 @@ export function makeBar(p: Page, marks: Marks): Bar {
   });
 
   const off = (c: { kind: string }) => {
-    if (c.kind === "me") composer?.setMe(p.me);
     if (c.kind === "heart" || c.kind === "me") paintLike();
   };
   p.listeners.add(off);
