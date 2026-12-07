@@ -289,8 +289,10 @@
 }
 
 .cm-box {
+  /* 框的圆角。贴着它拐角的里层东西（「发送」）按它算同心的圆角，见 .cm-send。 */
+  --box-r: 10px;
   overflow: clip;
-  border-radius: 10px;
+  border-radius: var(--box-r);
   background: var(--well);
   transition: box-shadow var(--ms-calm) var(--ease-calm);
 }
@@ -343,7 +345,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 8px 8px 6px;
+  /* 「发送」离框右边、下边的缝。 */
+  --foot-pad: 8px;
+  padding: 6px var(--foot-pad) var(--foot-pad) 6px;
 }
 
 .cm-foot-left {
@@ -437,7 +441,8 @@
   gap: 4px;
   height: 30px;
   padding: 0 14px 0 11px;
-  border-radius: 15px;
+  /* 贴着框的右下角：和框同心，缝处处一样宽（框圆角减去缝），不另挑一个数。 */
+  border-radius: max(0px, var(--box-r) - var(--foot-pad));
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 0.8125rem;
