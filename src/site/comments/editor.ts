@@ -5,6 +5,7 @@
 
 import { Editor, Extension, InputRule, markInputRule } from "@tiptap/core";
 import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { Transform } from "@tiptap/pm/transform";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -24,10 +25,10 @@ export interface MdEditor {
    */
   focus(atEnd?: boolean): void;
   /**
-   * 光标、选区放到纯文字里第 anchor、head 个字的地方，同一帧拿到焦点（从替身交过来时接着写）。块和块之间、
-   * 换行算一个字；Infinity 是末尾。字数对不上时（公式这种解析掉的）尽量靠近。
+   * 从替身交过来时把光标、选区放回同一个字旁边，同一帧拿到焦点。marked 是替身里的字、在光标两头各插了一个记号
+   * （anchor、head 两个字符）。放不准（记号改了 Markdown 的读法，或者落进了公式、链接地址里）就放到末尾。
    */
-  select(anchor: number, head: number): void;
+  place(marked: string, anchor: string, head: string): void;
   clear(): void;
   /** 工具栏上的按钮：点了做什么。链接、公式要一段字（网址、LaTeX），由调用的人问。 */
   run(tool: Tool, text?: string): void;
@@ -149,35 +150,36 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
     markdown: () => editor.getMarkdown().trim(),
     html: () => editor.getHTML(),
     empty: () => editor.isEmpty,
-    select(anchor, head) {
-      const doc = editor.state.doc;
-      const posAt = (n: number): number => {
-        if (n === Infinity) return Selection.atEnd(doc).from;
-        let left = n;
-        let first = true;
-        let found = -1;
+    place(marked, anchor, head) {
+      // 用同一个解析器读带记号的字，找到两个记号在文档里的位置；删掉记号以后要和编辑器里的文档一模一样，
+      // 位置才算数。不靠数字数（Markdown 记号解析掉了多少个字猜不准）。
+      try {
+        const json = editor.markdown?.parse(marked);
+        if (!json) throw new Error("no parser");
+        const doc = editor.schema.nodeFromJSON(json);
+        const at = new Map<string, number>();
         doc.descendants((node, pos) => {
-          if (found >= 0) return false;
-          if (!node.isTextblock) return true;
-          if (!first) left -= 1;
-          first = false;
-          if (left <= 0) {
-            found = pos + 1;
-            return false;
+          if (!node.isText) return true;
+          for (const m of [anchor, head]) {
+            const i = node.text!.indexOf(m);
+            if (i >= 0) at.set(m, pos + i);
           }
-          node.forEach((child, off) => {
-            if (found >= 0) return;
-            const len = child.isText ? child.text!.length : child.type.name === "hardBreak" ? 1 : 0;
-            if (left <= len) found = pos + 1 + off + (child.isText ? left : len);
-            else left -= len;
-          });
-          if (found < 0 && left <= 0) found = pos + 1 + node.content.size;
           return false;
         });
-        return found >= 0 ? found : Selection.atEnd(doc).from;
-      };
-      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, posAt(anchor), posAt(head))));
-      editor.view.focus();
+        const pa = at.get(anchor);
+        const ph = at.get(head);
+        if (pa === undefined || ph === undefined) throw new Error("mark lost");
+        const lo = Math.min(pa, ph);
+        const hi = Math.max(pa, ph);
+        // 后面的先删，前面的位置不变；删完以后前面那个在 lo，后面那个在 hi - 1。
+        const clean = new Transform(doc).delete(hi, hi + 1).delete(lo, lo + 1).doc;
+        if (!clean.eq(editor.state.doc)) throw new Error("parsed differently");
+        const to = (p: number) => (p === lo ? lo : hi - 1);
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, to(pa), to(ph))));
+        editor.view.focus();
+      } catch {
+        this.focus(true);
+      }
     },
     focus(atEnd = true) {
       if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));

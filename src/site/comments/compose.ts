@@ -215,15 +215,15 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("compositionend", () => (composing = false));
 
   /**
-   * 光标、选区在替身那段纯文字里是第几个字（去掉 Markdown 的记号，解析以后这些字没有了）。不在里面是 null。
-   * 在两头各放一个记号、和交给编辑器的字用同一种读法（innerText，换行包成 div 也读得出）再数；读完拿掉。
+   * 替身里的字，光标、选区两头各插一个记号（读法和交给编辑器的字一样：innerText，换行包成 div 也读得出）；
+   * 编辑器拿它把光标放回同一个字旁边。光标不在替身里是 null。读完把记号拿掉。
    */
-  const caretIn = (text: string): { anchor: number; head: number } | null => {
+  const A = String.fromCharCode(0xe000);
+  const B = String.fromCharCode(0xe001);
+  const caretIn = (): { marked: string; anchor: string; head: string } | null => {
     const sel = getSelection();
     if (draft !== document.activeElement || !sel?.rangeCount || !sel.anchorNode || !sel.focusNode || !draft.contains(sel.anchorNode)) return null;
     const backward = sel.anchorNode === sel.focusNode ? sel.focusOffset < sel.anchorOffset : !!(sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING);
-    const A = String.fromCharCode(0xe000);
-    const B = String.fromCharCode(0xe001);
     const r = sel.getRangeAt(0);
     const b = document.createTextNode(B);
     const a = document.createTextNode(A);
@@ -237,15 +237,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     a.remove();
     b.remove();
     draft.normalize();
-    const at = (mark: string) => {
-      const before = marked.slice(0, marked.indexOf(mark)).replaceAll(A, "").replaceAll(B, "");
-      if (before.length >= text.trimEnd().length) return Infinity; // 在末尾
-      // 空一行分段在编辑器里是两段之间（算一个字），不是两个换行。
-      return before.replace(/\n(?=\n)|\*\*|__|~~|`|(^|\n)(#{1,6} |[-*+] |\d+\. |> )/g, "$1").length;
-    };
-    const s0 = at(A);
-    const s1 = at(B);
-    return backward ? { anchor: s1, head: s0 } : { anchor: s0, head: s1 };
+    return backward ? { marked, anchor: B, head: A } : { marked, anchor: A, head: B };
   };
 
   const mount = async () => {
@@ -256,7 +248,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     if (ed) return ed;
     // 替身里的字（草稿、加载时打的）交给编辑器，按 Markdown 解析。
     const text = stubText();
-    const caret = caretIn(text);
+    const caret = caretIn();
     const holder = h("div", {});
     ed = makeEditor(holder, {
       text,
@@ -273,25 +265,38 @@ export function makeComposer(o: ComposeOptions): Composer {
     edit.replaceChildren(...holder.childNodes);
     paintSend();
     // 读者正在替身里写：光标、选区放回同一处，同一帧接着写（第 1 条：还是那个输入的地方）。
-    if (caret) ed.select(caret.anchor, caret.head);
+    if (caret) ed.place(caret.marked, caret.anchor, caret.head);
     return ed;
   };
 
-  /** 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载，网回来了自己再拿一次（第 7 条）。 */
+  /**
+   * 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载（第 7 条）。网回来了自己再拿一次，那一行
+   * 改成正在重新加载（看得见在补救）；又没拿到，多半是网站更新过、旧的代码没了，让读者刷新。
+   */
+  let loadFails = 0;
+  let onlineHooked = false;
   const tryMount = async (): Promise<MdEditor | null> => {
     try {
       const e = await mount();
+      loadFails = 0;
       if (errKind === "load") setErr("");
       return e;
     } catch {
-      setErr("写评论的框没加载出来，网络好了再点一下。", "load");
-      addEventListener(
-        "online",
-        () => {
-          if (errKind === "load" && el.isConnected) void tryMount();
-        },
-        { once: true },
-      );
+      loadFails += 1;
+      setErr(loadFails > 1 ? "写评论的框还是没加载出来，刷新一下页面试试。" : "写评论的框没加载出来，网络好了再点一下。", "load");
+      if (!onlineHooked) {
+        onlineHooked = true;
+        addEventListener(
+          "online",
+          () => {
+            onlineHooked = false;
+            if (errKind !== "load" || !el.isConnected) return;
+            setErr("网络回来了，正在重新加载写评论的框。", "load");
+            void tryMount();
+          },
+          { once: true },
+        );
+      }
       return null;
     }
   };
