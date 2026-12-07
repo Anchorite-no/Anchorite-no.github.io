@@ -441,6 +441,14 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     release(m);
     movers.delete(key);
   }
+  // 同一个节点正在按别的名字飞（一串日期里跟着同伴出现的那部分按同伴认，见 besideKey）：换成这个名字接着飞，
+  // 不另起一根弹簧。两根弹簧管同一个节点，会各画各的。
+  for (const [k, o] of movers) {
+    if (o.el !== el) continue;
+    movers.delete(k);
+    movers.set(key, o);
+    return { mover: o, resting: false };
+  }
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   const fs = parseFloat(cs.fontSize) || 16;
@@ -966,6 +974,15 @@ function besideMate(el: HTMLElement, slot: HTMLElement): boolean {
   return false;
 }
 
+/**
+ * 跟着同伴走的那部分（一个整体里没配上对的，比如按文件夹的列表上每一行的「2026 年」）在弹簧表里的名字。
+ * 同名的可能有好几处（同一年的每一行都叫 year:2026），只按自己的名字记会互相顶掉：被顶掉的那几个画在起点、
+ * 再也没人推，年份一直错在半路。按同伴（同一行的月日，名字是唯一的）记，一行一个。
+ */
+function besideKey(id: string, i: number, mate: Mover): string {
+  return `${id}\u0000${i}\u0000${mate.el.dataset.morph ?? ""}`;
+}
+
 /** 在收着的 <details> 里（不是它的标题那一行）：排出来看不见。 */
 function folded(el: HTMLElement): boolean {
   for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
@@ -1064,7 +1081,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       continue;
     }
     const keyOf = (i: number) => `${id}\u0000${i}`;
-    const flyingOf = (el: HTMLElement) => partsOf(el).some((part, i) => movers.get(keyOf(i))?.el === part);
+    // 正在飞：按节点认，不按名字（跟着同伴出现的那部分是按同伴记的，见 besideKey）。
+    const flyingOf = (el: HTMLElement) => partsOf(el).some((part) => [...movers.values()].some((m) => m.el === part));
     let cands = olds.get(id) ?? [];
     if (slot.dataset.whole !== undefined && (cands.length > 1 || (slotCount.get(id) ?? 0) > 1)) {
       cands = cands.filter((el) => besideMate(el, slot));
@@ -1204,7 +1222,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     const mate = pairs.find((p) => !undone.has(p) && p.whole === whole && p.ghost.parentElement === el.parentElement);
     if (!mate) continue;
     const id = el.dataset.morph ?? "";
-    partsOf(el).forEach((part, i) => leavers.push({ part, key: `${id}\u0000${i}`, mate: mate.movers[0], whole }));
+    partsOf(el).forEach((part, i) => leavers.push({ part, key: besideKey(id, i, mate.movers[0]), mate: mate.movers[0], whole }));
   }
   if (undone.size) {
     const gone = new Set([...undone].flatMap((p) => p.movers));
@@ -1273,7 +1291,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       const mate = w ? moving.find((g) => g.mover.whole === w && g.mover.el.parentElement === slot.parentElement) : undefined;
       if (!mate) continue;
       partsOf(slot).forEach((part, i) => {
-        const got = capture(part, `${slot.dataset.morph ?? ""}\u0000${i}`);
+        const got = capture(part, besideKey(slot.dataset.morph ?? "", i, mate.mover));
         got.mover.corner = null;
         got.mover.lag = slot.dataset.lag !== undefined;
         got.mover.whole = w;
