@@ -39,6 +39,11 @@ export interface Page {
    * 「评论」、点气泡）时放回去。
    */
   drafts: Map<string, string>;
+  /**
+   * 正在往哪几句发（小条、浮层）：发的途中框被关掉，写着的字不记成草稿（不然再打开时框里又是正在发的那段，发出去
+   * 以后还在，像没发出去）；没发出去、框又已经关了，才记回草稿。
+   */
+  sending: Set<string>;
 }
 
 export function changed(p: Page, c: Change): void {

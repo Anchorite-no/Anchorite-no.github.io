@@ -92,7 +92,18 @@ export function makePop(p: Page, marks: Marks): Pop {
       text: text ?? p.drafts.get(key),
       keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
       onSend: async (text, html) => {
-        const { comment } = await post(p, t.ref, text, undefined, html);
+        p.sending.add(key);
+        let sent: Awaited<ReturnType<typeof post>>;
+        try {
+          sent = await post(p, t.ref, text, undefined, html);
+        } catch (e) {
+          // 发的途中浮层已经关了：没发出去的字记回草稿，再打开这一句接着发。
+          if (current?.key !== key || !k.el.isConnected) p.drafts.set(key, text);
+          throw e;
+        } finally {
+          p.sending.delete(key);
+        }
+        const { comment } = sent;
         k.clear();
         // 发送中浮层被关掉时，写着的字已经记成了草稿：发出去了就不是草稿了。
         p.drafts.delete(key);
@@ -158,7 +169,8 @@ export function makePop(p: Page, marks: Marks): Pop {
 
   const shut = (o: Open) => {
     // 写着的字记下来：点到外面、点气泡收起，字不丢，再打开这一句（浮层、小条）时放回去。
-    const v = composers.get(o.key)?.value() ?? "";
+    // 正在发的不记：再打开时框里不该又是正在发的那段。
+    const v = p.sending.has(o.key) ? "" : (composers.get(o.key)?.value() ?? "");
     if (v) p.drafts.set(o.key, v);
     else p.drafts.delete(o.key);
     o.s.release(o.s.v);

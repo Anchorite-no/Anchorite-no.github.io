@@ -165,7 +165,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 「已复制」带着当时的宽一起收起去，不在收的路上变字、变窄；看不见了（off）再复原。
     clearTimeout(copyTimer);
     if (state === "off" || state === "leave") return;
-    if (state === "compose" && target && composer) drafts.set(target.key, composer.value());
+    if (state === "compose" && target && composer) {
+      if (p.sending.has(target.key)) drafts.delete(target.key);
+      else drafts.set(target.key, composer.value());
+    }
     state = "leave";
     bar.dataset.state = "leave";
     goal.s = 0;
@@ -284,18 +287,28 @@ export function makeBar(p: Page, marks: Marks): Bar {
       },
       onSend: async (body, html, send) => {
         marks.expect(t.key);
+        p.sending.add(t.key);
         try {
           await post(p, t.ref, body, undefined, html);
         } catch (e) {
           marks.cancel(t.key);
+          // 发的途中小条已经关了：没发出去的字记回草稿，再点「评论」接着发。
+          if (!(composer === k && state === "compose")) drafts.set(t.key, body);
           throw e;
+        } finally {
+          p.sending.delete(t.key);
         }
         drafts.delete(t.key);
-        // 发送按钮离开小条、变成这一句的气泡飞过去；小条在原地收掉。
-        marks.land(t.key, send);
-        composer = null;
-        hide();
-        getSelection()?.removeAllRanges();
+        if (composer === k && state === "compose") {
+          // 发送按钮离开小条、变成这一句的气泡飞过去；小条在原地收掉。
+          marks.land(t.key, send);
+          composer = null;
+          hide();
+          getSelection()?.removeAllRanges();
+        } else {
+          // 发的途中小条已经关了（或者换去写别的句子了）：按钮不在页面上，气泡照常出来；读者现在开着的不动。
+          marks.cancel(t.key);
+        }
       },
     });
     composer = k;
