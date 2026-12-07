@@ -146,10 +146,12 @@ export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35,
 
 /**
  * 读到底了，底下的东西长高时页面的底贴着屏幕的底、把上面的往上挤（src/motion/raise.ts）。
- * room：往上挤时，长高的那个东西的上沿离顶栏底下至少留多少（像素，和小标题跳过来停的地方一样）；再挤就挤出屏幕了，
+ * room：往上挤时，要看得见的那一块的上沿离顶栏底下至少留多少（像素，和小标题跳过来停的地方一样）；再挤就挤出屏幕了，
  * 剩下的往下长。
+ * still、wait：脚本滚页面（点轴、点引文）以后，页面挪过、又连着 still 帧没动，算停下来了，新的一程才跟；
+ * 一直没挪（要去的地方就是这里）等 wait 帧。按帧数，不按时间：看的是页面停没停。
  */
-export const RAISE = { room: 32 };
+export const RAISE = { room: 32, still: 3, wait: 10 };
 
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();

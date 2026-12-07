@@ -17,7 +17,7 @@
 import { hereAt, scrollAt, spreadStops, swell } from "../motion/axis.ts";
 import { boost, feel, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
-import { release as stopRaise } from "../motion/raise.ts";
+import { raisedHere, yieldScroll } from "../motion/raise.ts";
 import { anchorTop, pushJump, setScroller } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
@@ -149,7 +149,8 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     "scroll",
     () => {
       mark();
-      wake();
+      // 评论区长高、页面跟着往上挤的那几下不是读者滚的：窄屏上的轴不醒（醒了说不出为什么）。
+      if (!raisedHere()) wake();
       if (unfold && !jump && Math.abs(scrollY - openAt) > 2) setOpen(false, false);
     },
     on,
@@ -232,9 +233,9 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     return false;
   };
   const go = (row: number, head: HTMLElement | null) => {
-    // 评论区正在长、页面正跟着往上挤（src/motion/raise.ts）：读者点了轴，页面归这一跳，那边撒手。
+    // 评论区正在长、页面正跟着往上挤（src/motion/raise.ts）：读者点了轴，页面归这一跳，那边撒手、跳完以前也不再跟。
     // 不然两边每帧都滚页面、都把对方当成读者接手了，点了像没点到。
-    stopRaise();
+    yieldScroll();
     if (jump) {
       jump.r.release(jump.r.v);
       jump.goal = row;

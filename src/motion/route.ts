@@ -9,7 +9,7 @@
 // 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
 import { morphSwap, relayout } from "./morph.ts";
-import { release } from "./raise.ts";
+import { release, yieldScroll } from "./raise.ts";
 
 export interface ClickInfo {
   button: number;
@@ -376,7 +376,7 @@ export function initRouter(): void {
       // 双击的第二下不算：双击顶栏的「文章」，第一下已经退回列表、回到刚才的位置，第二下落在同一个地方，不是又想回顶上。
       cancelWaiting();
       if (e.detail <= 1) {
-        release();
+        yieldScroll();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
       return;
@@ -434,7 +434,7 @@ export function initRouter(): void {
       // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。怎么滚过去的就怎么滚回来（来去同路）：
       // 这一页有自己的滚法（setScroller）就交给它，没有就用浏览器的平滑滚动。
       cancelWaiting();
-      release();
+      yieldScroll();
       if (typeof target === "number") {
         if (!scroller?.(target)) window.scrollTo({ top: target, behavior: "smooth" });
       } else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });

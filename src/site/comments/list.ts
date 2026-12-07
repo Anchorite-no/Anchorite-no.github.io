@@ -129,7 +129,8 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   const setOpen = (v: boolean, focus = true) => {
     open = v;
     reply.setAttribute("aria-expanded", String(v));
-    if (box) grow(box, v ? 1 : 0);
+    // 读到底了往上挤时，「回复」那一行（来处，看得见在回谁）留在屏幕里。
+    if (box) grow(box, v ? 1 : 0, undefined, { keep: item.querySelector<HTMLElement>(".cm-actions") ?? undefined });
     if (v && focus) composer?.focus();
     else if (!v) reply.focus({ preventScroll: true });
   };
@@ -145,10 +146,10 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
           const { comment } = await post(p, thread.ref, text, parent.id, html);
           k.clear();
           setOpen(false);
-          // 新的那一条从回复列表的底下长出来。
+          // 新的那一条从回复列表的底下长出来（读者在这里发的：读到底了往上挤）。
           const el = renderComment(p, thread, comment, parent, list);
           list?.append(el);
-          grow(el);
+          grow(el, 1, undefined, {});
         },
       });
       composer = k;

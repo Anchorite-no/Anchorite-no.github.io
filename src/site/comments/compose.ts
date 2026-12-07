@@ -17,7 +17,7 @@
 import { boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
-import { Raise } from "../../motion/raise.ts";
+import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
@@ -113,6 +113,24 @@ const loadEditor = () =>
  * 不拖慢首屏和滚动（第 12 条）。真要写的时候（点开框）不等，直接拿。
  */
 let still = 0;
+
+/** 有一根手指或者鼠标键还按着。 */
+let pressing = false;
+addEventListener("pointerdown", () => (pressing = true), { capture: true, passive: true });
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => (pressing = false), { capture: true, passive: true });
+
+/** 按着的时候等松手（点完）再做 `fn`，没按着就当场做。 */
+function afterPress(fn: () => void): void {
+  if (!pressing) return fn();
+  const up = () => {
+    removeEventListener("pointerup", up, true);
+    removeEventListener("pointercancel", up, true);
+    fn();
+  };
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
+}
+
 let lastScroll = 0;
 addEventListener("scroll", () => (lastScroll = Date.now()), { passive: true, capture: true });
 export function preloadEditor(): void {
@@ -164,6 +182,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   const H = new Spring(0);
   let animating = false;
   let closedH = 0;
+  /** 上一次量到的框高（开收以外一下子变高变矮时，看变了多少）。 */
+  let restH = NaN;
 
   const isEmpty = () => (ed ? ed.empty() : !stubText().trim());
 
@@ -243,7 +263,8 @@ export function makeComposer(o: ComposeOptions): Composer {
         delete el.dataset.closing;
       }
       paintProgress(open ? 1 : 0);
-      raise?.at(box.getBoundingClientRect().height);
+      restH = box.getBoundingClientRect().height;
+      raise?.at(restH);
       raise?.done();
       raise = null;
       o.onResize?.();
@@ -449,16 +470,26 @@ export function makeComposer(o: ComposeOptions): Composer {
     { rootMargin: "600px 0px" },
   );
   near.observe(el);
-  // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。
-  new ResizeObserver(() => o.onResize?.()).observe(box);
+  // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
+  // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
+  new ResizeObserver(() => {
+    const now = box.getBoundingClientRect().height;
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, now - restH);
+    restH = now;
+    o.onResize?.();
+  }).observe(box);
 
-  // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。
+  // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、
+  // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它上面（到底了）或下面的东西就从手底下挪走，
+  // 松手时点不上、选字被拖出一大片。
   el.addEventListener("focusout", (e) => {
     if (o.open || busy) return;
     if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
-    requestAnimationFrame(() => {
-      if (!el.contains(document.activeElement) && isEmpty() && !fieldRow.classList.contains("on")) setOpen(false);
-    });
+    afterPress(() =>
+      requestAnimationFrame(() => {
+        if (!el.contains(document.activeElement) && isEmpty() && !fieldRow.classList.contains("on")) setOpen(false);
+      }),
+    );
   });
 
   // ---- 工具栏 ----
