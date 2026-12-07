@@ -96,20 +96,9 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       <Content />
     </div>
     {/*
-      文末的评论（src/site/comments/section.ts）。在正文和「下一篇」之间：读完先说话，再往下走。和正文一起卷开。
-      选中正文里的字评论一句话、句尾的气泡，也由那几个脚本加在正文上面。
-    */}
-    {
-      COMMENTS_ON && (
-        <section class="comments" data-comments data-unroll aria-labelledby="comments-title">
-          <h2 class="comments-title" id="comments-title">评论</h2>
-          <p class="comments-nojs"><a href={discussions}>在 GitHub 上看这一篇的评论</a></p>
-        </section>
-      )
-    }
-    {/*
       组里的下一篇：读完接着读。它的标题就是下一篇的大标题，点下去从这里飞上去；从下一篇后退，又落回这里。
-      和正文一起卷开（data-unroll）。
+      和正文一起卷开（data-unroll）。紧挨着正文、在评论前面（用户：「每一张最后的“下一张”和“评论”的位置换一下」）：
+      评论会越攒越长，放在它后面，要翻过所有评论才找得到下一篇。
     */}
     {
       next && (
@@ -121,6 +110,18 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
             </span>
           </a>
         </nav>
+      )
+    }
+    {/*
+      文末的评论（src/site/comments/section.ts）：页面最后一块，在「下一篇」后面。和正文一起卷开。
+      选中正文里的字评论一句话、句尾的气泡，也由那几个脚本加在正文上面。
+    */}
+    {
+      COMMENTS_ON && (
+        <section class="comments" data-comments data-unroll aria-labelledby="comments-title">
+          <h2 class="comments-title" id="comments-title">评论</h2>
+          <p class="comments-nojs"><a href={discussions}>在 GitHub 上看这一篇的评论</a></p>
+        </section>
       )
     }
     {/*
