@@ -51,7 +51,8 @@ test("在屏幕下面看不见：只有刚压在屏幕底下 room 以内的才�
 test("白抬（抬了还露不出它）最多不到 room·d / (room + d)，比 room 小，和长多高几乎无关", () => {
   for (const d of [40, 120, 600]) {
     let worst = 0;
-    for (let h = 0; h <= ROOM; h += 0.25) {
+    // 步长按坡度定：每一步抬的量变不到 0.25 像素，才找得到白抬最多的那一点（长 600 时一像素差 19）。
+    for (let h = 0; h <= ROOM; h += (0.25 * ROOM) / d) {
       const s = shareOf(d, 900, 10 * d, 0, Y, ROOM, h) * d;
       if (s <= h) worst = Math.max(worst, s);
     }
