@@ -50,6 +50,11 @@ export function makePop(p: Page, marks: Marks): Pop {
       o.s.step(o.goal, f.move * boost(), dt, { aim: f.aim / boost() });
       paint(o);
       if (o.goal === 0 && o.s.settled(0, 0.002)) {
+        // 真拿掉了：写着的字记成草稿，再打开这一句（浮层、小条）时放回去。正在发的那个框不记：写着的就是正在发的。
+        const c = composers.get(key);
+        if (c && !p.sending.has(c)) putDraft(p, key, c.value());
+        if (c && p.boxes.get(key) === c) p.boxes.delete(key);
+        composers.delete(key);
         o.el.remove();
         live.delete(key);
       }
@@ -120,6 +125,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     };
     p.listeners.add(off);
     composers.set(key, k);
+    p.boxes.set(key, k);
     // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
     const failed = p.failed.get(key);
     if (failed) {
@@ -157,8 +163,19 @@ export function makePop(p: Page, marks: Marks): Pop {
       place(o);
       paint(o);
     } else {
-      // 正在缩回去：从此刻掉头，瞄准点从此刻出发。框还是原来那个、字还在里面：收起时记下的草稿取回来。
-      if (p.drafts.get(key) === composers.get(key)?.value()) p.drafts.delete(key);
+      // 正在缩回去：从此刻掉头，瞄准点从此刻出发（框还是原来那个，字都在里面）。又算开着了；缩回去的这一会儿
+      // 有没发出去的记进了草稿，拿回这个框里、当场说。
+      const c = composers.get(key);
+      if (c) {
+        p.boxes.set(key, c);
+        const d = takeDraft(p, key);
+        if (d && !c.value().includes(d)) c.append(d);
+        const f = p.failed.get(key);
+        if (f) {
+          p.failed.delete(key);
+          c.note(f);
+        }
+      }
       o.s.release(o.s.v);
       o.goal = 1;
     }
@@ -173,12 +190,8 @@ export function makePop(p: Page, marks: Marks): Pop {
   };
 
   const shut = (o: Open) => {
-    // 写着的字记下来：点到外面、点气泡收起，字不丢，再打开这一句（浮层、小条）时放回去。
-    // 正在发的那个框不记：写着的就是正在发的，再打开时框里不该又是这段（记过的同一段也删掉）。
-    const c = composers.get(o.key);
-    if (c && p.sending.has(c)) {
-      if (p.drafts.get(o.key) === c.value()) p.drafts.delete(o.key);
-    } else putDraft(p, o.key, c?.value() ?? "");
+    // 收起了就不算开着：这时这一句早先发的没发出去，记进草稿、下次打开时说（不说给正在缩回去的框）。
+    if (p.boxes.get(o.key) === composers.get(o.key)) p.boxes.delete(o.key);
     o.s.release(o.s.v);
     o.goal = 0;
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");

@@ -29,6 +29,8 @@ export interface MdEditor {
    * （anchor、head 两个字符）。放不准（记号改了 Markdown 的读法，或者落进了公式、链接地址里）就放到末尾。
    */
   place(marked: string, anchor: string, head: string): void;
+  /** 在最后接一段 Markdown（另起一段）。 */
+  append(md: string): void;
   clear(): void;
   /** 工具栏上的按钮：点了做什么。链接、公式要一段字（网址、LaTeX），由调用的人问。 */
   run(tool: Tool, text?: string): void;
@@ -189,6 +191,9 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
         // 解析不了就放末尾。
       }
       this.focus(true);
+    },
+    append(md) {
+      editor.commands.insertContentAt(editor.state.doc.content.size, md, { contentType: "markdown" });
     },
     focus(atEnd = true) {
       if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));

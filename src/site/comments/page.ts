@@ -6,6 +6,7 @@ import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 import { ApiError, type Api, type Me } from "./api.ts";
+import type { Composer } from "./compose.ts";
 import type { TextMap } from "./text.ts";
 
 /** 找回了位置的一句话的帖子：在这一串字（TextMap.text）里的 [start, end)。 */
@@ -46,16 +47,13 @@ export interface Page {
   sending: WeakSet<object>;
   /** 没发出去、框又已经关了：那一句为什么没发出去，再打开这一句时在框里说（keepFailed）。 */
   failed: Map<string, string>;
+  /** 每一句此刻开着的写评论的框（小条、浮层登记）：早先往这一句发的没发出去，直接回到这个框里、当场说。 */
+  boxes: Map<string, Composer>;
 }
 
-/**
- * 这一句的框关掉了，写着的字记成草稿。草稿在框打开时已经取走（takeDraft），这时草稿里还有的，是框开着的时候
- * 记进来的（这一句早先发的途中关掉、没发出去的那段）：和框里的合在一起（空一行接在后面），空框关掉也不删它。
- */
+/** 这一句的框关掉了，写着的字记成草稿（空的就不记）。 */
 export function putDraft(p: Page, key: string, value: string): void {
-  const had = p.drafts.get(key);
-  const merged = had && !value.includes(had) ? (value.trim() ? [value, had].join(String.fromCharCode(10, 10)) : had) : value;
-  if (merged.trim()) p.drafts.set(key, merged);
+  if (value.trim()) p.drafts.set(key, value);
   else p.drafts.delete(key);
 }
 
@@ -71,11 +69,18 @@ export function takeDraft(p: Page, key: string): string | undefined {
  * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（第 7 条）。读者自己取消的（登录窗口关了）不算失败。
  */
 export function keepFailed(p: Page, key: string, text: string, e: unknown): void {
+  const msg = e instanceof ApiError && e.kind === "cancel" ? "" : e instanceof ApiError ? `刚才没发出去：${e.message}，再点一下发送。` : "刚才没发出去：出了点问题，再点一下发送。";
+  // 这一句此刻有框开着（读者又打开了这一句）：字接在框里的后面，当场说。
+  const box = p.boxes.get(key);
+  if (box) {
+    if (!box.value().includes(text)) box.append(text);
+    if (msg) box.note(msg);
+    return;
+  }
   const had = p.drafts.get(key);
   // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。
   p.drafts.set(key, had && had !== text && !had.includes(text) ? [had, text].join(String.fromCharCode(10, 10)) : text);
-  if (e instanceof ApiError && e.kind === "cancel") return;
-  p.failed.set(key, e instanceof ApiError ? `刚才没发出去：${e.message}，再点一下发送。` : "刚才没发出去：出了点问题，再点一下发送。");
+  if (msg) p.failed.set(key, msg);
 }
 
 export function changed(p: Page, c: Change): void {

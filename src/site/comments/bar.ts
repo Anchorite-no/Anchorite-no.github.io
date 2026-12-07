@@ -170,6 +170,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       if (p.sending.has(composer)) {
         if (drafts.get(target.key) === composer.value()) drafts.delete(target.key);
       } else putDraft(p, target.key, composer.value());
+      if (p.boxes.get(target.key) === composer) p.boxes.delete(target.key);
     }
     state = "leave";
     bar.dataset.state = "leave";
@@ -314,6 +315,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       },
     });
     composer = k;
+    p.boxes.set(t.key, k);
     // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
     const failed = p.failed.get(t.key);
     if (failed) {

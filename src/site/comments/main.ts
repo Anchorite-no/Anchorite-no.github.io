@@ -54,6 +54,7 @@ function init(): void {
     drafts: new Map(),
     sending: new WeakSet(),
     failed: new Map(),
+    boxes: new Map(),
   };
   let pop: ReturnType<typeof makePop> | null = null;
   const marks = makeMarks(p, (key) => pop?.toggle(key, false));

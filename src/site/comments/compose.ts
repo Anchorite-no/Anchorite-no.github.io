@@ -33,6 +33,8 @@ export interface Composer {
   value(): string;
   /** 框里那一行说一句（比如字是从哪儿搬过来的）；读者改了字就收。 */
   note(msg: string): void;
+  /** 在写着的字后面接一段（空一行）：这一句早先发的途中关掉、没发出去的那段，回到读者眼前这个框里。 */
+  append(md: string): void;
 }
 
 export interface ComposeOptions {
@@ -565,6 +567,15 @@ export function makeComposer(o: ComposeOptions): Composer {
       paintSend();
     },
     value: () => (ed ? ed.markdown() : stubText().trim()),
+    append(md) {
+      if (ed) ed.append(md);
+      else {
+        const had = stubText().trim();
+        draft.textContent = had ? [had, md].join(NL + NL) : md;
+        paintStub();
+      }
+      paintSend();
+    },
     note: (msg) => {
       note = msg;
       setErr(msg, "note");
