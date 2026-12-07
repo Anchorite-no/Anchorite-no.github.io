@@ -493,8 +493,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
-  // 打字（按键、输入、粘贴）之前页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前到没到底、在不在界线外」
-  // 要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚记下的（RAISE.typed）。
+  // 打字（按键、输入、粘贴）之前、或者上一次处理完框长高时，页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前
+  // 到没到底、在不在界线外」要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚打过字的（RAISE.typed）。
   let typedY = NaN;
   let typedAt = -Infinity;
   const typed = () => {
