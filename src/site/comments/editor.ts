@@ -4,7 +4,7 @@
 // 只在写评论的框第一次展开时才加载（Tiptap、ProseMirror、KaTeX 不小），打开文章不变慢。
 
 import { Editor, Extension, InputRule, markInputRule } from "@tiptap/core";
-import { Plugin, Selection } from "@tiptap/pm/state";
+import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -23,6 +23,11 @@ export interface MdEditor {
    * 同一帧就进去（Tiptap 的 focus 要等下一帧，这一帧里按的键会丢）。
    */
   focus(atEnd?: boolean): void;
+  /**
+   * 光标、选区放到纯文字里第 anchor、head 个字的地方，同一帧拿到焦点（从替身交过来时接着写）。块和块之间、
+   * 换行算一个字；Infinity 是末尾。字数对不上时（公式这种解析掉的）尽量靠近。
+   */
+  select(anchor: number, head: number): void;
   clear(): void;
   /** 工具栏上的按钮：点了做什么。链接、公式要一段字（网址、LaTeX），由调用的人问。 */
   run(tool: Tool, text?: string): void;
@@ -144,6 +149,36 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
     markdown: () => editor.getMarkdown().trim(),
     html: () => editor.getHTML(),
     empty: () => editor.isEmpty,
+    select(anchor, head) {
+      const doc = editor.state.doc;
+      const posAt = (n: number): number => {
+        if (n === Infinity) return Selection.atEnd(doc).from;
+        let left = n;
+        let first = true;
+        let found = -1;
+        doc.descendants((node, pos) => {
+          if (found >= 0) return false;
+          if (!node.isTextblock) return true;
+          if (!first) left -= 1;
+          first = false;
+          if (left <= 0) {
+            found = pos + 1;
+            return false;
+          }
+          node.forEach((child, off) => {
+            if (found >= 0) return;
+            const len = child.isText ? child.text!.length : child.type.name === "hardBreak" ? 1 : 0;
+            if (left <= len) found = pos + 1 + off + (child.isText ? left : len);
+            else left -= len;
+          });
+          if (found < 0 && left <= 0) found = pos + 1 + node.content.size;
+          return false;
+        });
+        return found >= 0 ? found : Selection.atEnd(doc).from;
+      };
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, posAt(anchor), posAt(head))));
+      editor.view.focus();
+    },
     focus(atEnd = true) {
       if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));
       editor.view.focus();

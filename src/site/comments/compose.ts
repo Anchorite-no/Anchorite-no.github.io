@@ -66,9 +66,27 @@ const loadEditor = () =>
     throw e;
   }));
 
-/** 读者可能要写了（选了字出小条、评论区快到屏幕里了）：先把编辑器的代码拿过来，展开时不用等。 */
+/**
+ * 读者可能要写了（选了字出小条、手靠近了框、评论区快到屏幕里了）：先把编辑器的代码拿过来，展开时不用等。
+ * 拿和跑这一大包（Tiptap、ProseMirror、KaTeX）要占主线程好几帧：放到浏览器空下来的时候，正在滚就等滚停了再拿，
+ * 不拖慢首屏和滚动（第 12 条）。真要写的时候（点开框）不等，直接拿。
+ */
+let still = 0;
+let lastScroll = 0;
+addEventListener("scroll", () => (lastScroll = Date.now()), { passive: true, capture: true });
 export function preloadEditor(): void {
-  loadEditor().catch(() => {});
+  if (loading || still) return;
+  const idle = (f: () => void) => ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 300));
+  const kick = () => {
+    const quiet = Date.now() - lastScroll;
+    if (quiet < 250) {
+      still = window.setTimeout(kick, 250 - quiet);
+      return;
+    }
+    still = 0;
+    idle(() => void loadEditor().catch(() => {}));
+  };
+  still = window.setTimeout(kick, 0);
 }
 
 export function makeComposer(o: ComposeOptions): Composer {
@@ -112,7 +130,10 @@ export function makeComposer(o: ComposeOptions): Composer {
    * 从此刻掉头长回来。只在内容真的变了时才去掉（光标挪一下不算，话还没读完）。
    */
   let errShown = false;
-  const setErr = (msg: string) => {
+  /** 说的是哪一种：编辑器没加载出来（重新加载好了就收），还是没发出去（改了字才收）。 */
+  let errKind: "load" | "send" | null = null;
+  const setErr = (msg: string, kind: "load" | "send" | null = null) => {
+    errKind = msg ? kind : null;
     if (msg) {
       err.textContent = msg;
       if (!errShown) {
@@ -188,14 +209,57 @@ export function makeComposer(o: ComposeOptions): Composer {
     run(tick);
   };
 
+  /** 读者正在用输入法拼一个字（拼音还没上屏）。 */
+  let composing = false;
+  draft.addEventListener("compositionstart", () => (composing = true));
+  draft.addEventListener("compositionend", () => (composing = false));
+
+  /**
+   * 光标、选区在替身那段纯文字里是第几个字（去掉 Markdown 的记号，解析以后这些字没有了）。不在里面是 null。
+   * 在两头各放一个记号、和交给编辑器的字用同一种读法（innerText，换行包成 div 也读得出）再数；读完拿掉。
+   */
+  const caretIn = (text: string): { anchor: number; head: number } | null => {
+    const sel = getSelection();
+    if (draft !== document.activeElement || !sel?.rangeCount || !sel.anchorNode || !sel.focusNode || !draft.contains(sel.anchorNode)) return null;
+    const backward = sel.anchorNode === sel.focusNode ? sel.focusOffset < sel.anchorOffset : !!(sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING);
+    const A = String.fromCharCode(0xe000);
+    const B = String.fromCharCode(0xe001);
+    const r = sel.getRangeAt(0);
+    const b = document.createTextNode(B);
+    const a = document.createTextNode(A);
+    const end = r.cloneRange();
+    end.collapse(false);
+    end.insertNode(b);
+    const start = r.cloneRange();
+    start.collapse(true);
+    start.insertNode(a);
+    const marked = stubText();
+    a.remove();
+    b.remove();
+    draft.normalize();
+    const at = (mark: string) => {
+      const before = marked.slice(0, marked.indexOf(mark)).replaceAll(A, "").replaceAll(B, "");
+      if (before.length >= text.trimEnd().length) return Infinity; // 在末尾
+      // 空一行分段在编辑器里是两段之间（算一个字），不是两个换行。
+      return before.replace(/\n(?=\n)|\*\*|__|~~|`|(^|\n)(#{1,6} |[-*+] |\d+\. |> )/g, "$1").length;
+    };
+    const s0 = at(A);
+    const s1 = at(B);
+    return backward ? { anchor: s1, head: s0 } : { anchor: s0, head: s1 };
+  };
+
   const mount = async () => {
     if (ed) return ed;
     const { makeEditor } = await loadEditor();
+    // 正在拼一个字：等它上屏再换（换走正在拼的那一段，拼音就丢了）。
+    while (composing) await new Promise((r) => draft.addEventListener("compositionend", () => setTimeout(r, 0), { once: true }));
     if (ed) return ed;
-    const holder = h("div", {});
     // 替身里的字（草稿、加载时打的）交给编辑器，按 Markdown 解析。
+    const text = stubText();
+    const caret = caretIn(text);
+    const holder = h("div", {});
     ed = makeEditor(holder, {
-      text: stubText(),
+      text,
       placeholder: o.placeholder,
       onChange: (content) => {
         paintTools();
@@ -206,19 +270,28 @@ export function makeComposer(o: ComposeOptions): Composer {
       onSubmit: () => go(),
       onEditMath: (latex, replace) => ask("math", latex, replace),
     });
-    const hadFocus = draft === document.activeElement;
     edit.replaceChildren(...holder.childNodes);
     paintSend();
-    if (hadFocus) ed.focus();
+    // 读者正在替身里写：光标、选区放回同一处，同一帧接着写（第 1 条：还是那个输入的地方）。
+    if (caret) ed.select(caret.anchor, caret.head);
     return ed;
   };
 
-  /** 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载（第 7 条）。 */
+  /** 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载，网回来了自己再拿一次（第 7 条）。 */
   const tryMount = async (): Promise<MdEditor | null> => {
     try {
-      return await mount();
+      const e = await mount();
+      if (errKind === "load") setErr("");
+      return e;
     } catch {
-      setErr("写评论的框没加载出来，网络好了再点一下。");
+      setErr("写评论的框没加载出来，网络好了再点一下。", "load");
+      addEventListener(
+        "online",
+        () => {
+          if (errKind === "load" && el.isConnected) void tryMount();
+        },
+        { once: true },
+      );
       return null;
     }
   };
@@ -233,31 +306,42 @@ export function makeComposer(o: ComposeOptions): Composer {
     animate();
   };
 
-  const focus = async () => {
+  /**
+   * 读者要往里写（点了框、空着点发送、外面要把光标放进来）：展开，光标进去。编辑器还没好就进替身那一段的末尾，
+   * 能打字；好了以后 mount 把光标交过去。只在这一下给焦点：加载完了不再回头拉焦点（读者可能已经去了别处）。
+   */
+  const focus = () => {
     setOpen(true);
-    // 编辑器还没好：光标先放进替身那一段的末尾，能打字；好了以后 mount 把焦点交过去。
-    if (!ed && draft !== document.activeElement) {
+    if (ed) {
+      if (!edit.contains(document.activeElement)) ed.focus();
+      return;
+    }
+    if (draft !== document.activeElement) {
       draft.focus({ preventScroll: true });
       getSelection()?.selectAllChildren(draft);
       getSelection()?.collapseToEnd();
     }
-    const e = await tryMount();
-    if (e && !el.contains(document.activeElement)) e.focus();
+    void tryMount();
   };
 
-  // 收着时点哪儿都是展开、光标进去。
-  draft.addEventListener("focus", () => void focus());
+  // 光标已经在替身里了（点进去、Tab 进来）：展开、去拿编辑器，光标不动。
+  draft.addEventListener("focus", () => {
+    setOpen(true);
+    void tryMount();
+  });
   draft.addEventListener("input", () => {
     paintStub();
     paintSend();
-    if (!busy) setErr("");
+    if (!busy && errKind === "send") setErr("");
   });
   // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
   // 点到段落下面的空白，光标也进去（和编辑器一样，框里哪儿都能点）。点在字上照常放光标。
   stub.addEventListener("pointerdown", (e) => {
     if (!open || ed) return;
-    if (e.target === stub) e.preventDefault();
-    void focus();
+    if (e.target === stub) {
+      e.preventDefault();
+      focus();
+    } else void tryMount();
   });
   draft.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -268,7 +352,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   box.addEventListener("pointerdown", (e) => {
     if (!open && !(e.target instanceof Element && e.target.closest("button"))) {
       e.preventDefault();
-      void focus();
+      focus();
     }
   });
   // 手靠近、评论区快到屏幕里：先把编辑器的代码拿过来（第一次展开时不用等）。
@@ -351,7 +435,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 空着按 Ctrl+Enter：和空着点「发送」一样，按钮轻摇、焦点回去。
     if (isEmpty()) {
       shake(send);
-      void focus();
+      focus();
       return;
     }
     const e = await tryMount();
@@ -363,7 +447,7 @@ export function makeComposer(o: ComposeOptions): Composer {
       await o.onSend(e.markdown(), e.html(), send);
     } catch (x) {
       if (!(x instanceof ApiError && x.kind === "cancel")) {
-        setErr(x instanceof ApiError ? `没发出去：${x.message}，再点一下发送。` : "没发出去：出了点问题，再点一下发送。");
+        setErr(x instanceof ApiError ? `没发出去：${x.message}，再点一下发送。` : "没发出去：出了点问题，再点一下发送。", "send");
       }
     } finally {
       busy = false;
@@ -374,7 +458,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   send.addEventListener(
     "click",
     () => {
-      if (send.getAttribute("aria-disabled") === "true") void focus();
+      if (send.getAttribute("aria-disabled") === "true") focus();
     },
     true,
   );
@@ -401,7 +485,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   return {
     el,
     send,
-    focus: () => void focus(),
+    focus,
     clear() {
       if (ed) ed.clear();
       else {
