@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, keepFailed, post, saveKept, takeDraft, toggleHeart, type Page } from "./page.ts";
+import { heartQuote, keepFailed, post, putDraft, saveKept, takeDraft, toggleHeart, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -169,7 +169,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       // 正在发的那个框：写着的就是正在发的，不记（记过的同一段也删掉）。
       if (p.sending.has(composer)) {
         if (drafts.get(target.key) === composer.value()) drafts.delete(target.key);
-      } else drafts.set(target.key, composer.value());
+      } else putDraft(p, target.key, composer.value());
     }
     state = "leave";
     bar.dataset.state = "leave";

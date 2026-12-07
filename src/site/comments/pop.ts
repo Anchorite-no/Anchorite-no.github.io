@@ -14,7 +14,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { keepFailed, post, saveKept, takeDraft, type Change, type Page } from "./page.ts";
+import { keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
 
 interface Open {
   key: string;
@@ -157,7 +157,8 @@ export function makePop(p: Page, marks: Marks): Pop {
       place(o);
       paint(o);
     } else {
-      // 正在缩回去：从此刻掉头，瞄准点从此刻出发。
+      // 正在缩回去：从此刻掉头，瞄准点从此刻出发。框还是原来那个、字还在里面：收起时记下的草稿取回来。
+      if (p.drafts.get(key) === composers.get(key)?.value()) p.drafts.delete(key);
       o.s.release(o.s.v);
       o.goal = 1;
     }
@@ -177,11 +178,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     const c = composers.get(o.key);
     if (c && p.sending.has(c)) {
       if (p.drafts.get(o.key) === c.value()) p.drafts.delete(o.key);
-    } else {
-      const v = c?.value() ?? "";
-      if (v) p.drafts.set(o.key, v);
-      else p.drafts.delete(o.key);
-    }
+    } else putDraft(p, o.key, c?.value() ?? "");
     o.s.release(o.s.v);
     o.goal = 0;
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");

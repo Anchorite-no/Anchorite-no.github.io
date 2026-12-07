@@ -48,6 +48,17 @@ export interface Page {
   failed: Map<string, string>;
 }
 
+/**
+ * 这一句的框关掉了，写着的字记成草稿。草稿在框打开时已经取走（takeDraft），这时草稿里还有的，是框开着的时候
+ * 记进来的（这一句早先发的途中关掉、没发出去的那段）：和框里的合在一起（空一行接在后面），空框关掉也不删它。
+ */
+export function putDraft(p: Page, key: string, value: string): void {
+  const had = p.drafts.get(key);
+  const merged = had && !value.includes(had) ? (value.trim() ? [value, had].join(String.fromCharCode(10, 10)) : had) : value;
+  if (merged.trim()) p.drafts.set(key, merged);
+  else p.drafts.delete(key);
+}
+
 /** 这一句的草稿拿出来放进框里：框拿着它（关掉时再记），草稿里不留，发出去以后不会又冒出来。 */
 export function takeDraft(p: Page, key: string): string | undefined {
   const v = p.drafts.get(key);
