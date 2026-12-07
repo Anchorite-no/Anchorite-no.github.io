@@ -49,7 +49,7 @@
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
 import { boost, feel, flyAim, flyFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
-import { run } from "./loop.ts";
+import { run, since } from "./loop.ts";
 import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
 import { Spring, type StepOptions } from "./spring.ts";
@@ -93,6 +93,8 @@ interface Mover {
   /** 换行的走法叠在直线位置上的偏移（见 reflows）。 */
   dx: number;
   dy: number;
+  /** 这一程从静止起步的那一刻（performance.now()），第一帧用过就拿掉；正在动的没有。 */
+  born?: number;
 }
 
 export type Pt = [number, number];
@@ -562,19 +564,22 @@ const tick = (dt: number): boolean => {
     // 「减少动态效果」时频率乘了 boost，瞄准点的时间常数也一起除掉，整程按同样的倍数变快，先后的比例不变。
     const aim = flyAim(m.lag, m.aimK);
     const frm = fr * m.pace;
+    // 这一帧才从静止起步的：只算起步以后过去的时间（见 morphSwap）。
+    const d = m.born === undefined ? dt : since(m.born, dt);
+    m.born = undefined;
     let there: boolean;
     if (m.path) {
       const P = m.path;
-      P.p.step(1, frm, dt, aim);
+      P.p.step(1, frm, d, aim);
       walk(m, P);
       const end = endOf(P);
       there = Math.hypot(m.x.x - end[0], m.y.x - end[1]) < 0.05 && Math.hypot(m.x.v, m.y.v) < 0.5;
     } else {
-      m.x.step(m.lx, frm, dt, aim);
-      m.y.step(m.ly, frm, dt, aim);
+      m.x.step(m.lx, frm, d, aim);
+      m.y.step(m.ly, frm, d, aim);
       there = m.x.settled(m.lx, 0.05) && m.y.settled(m.ly, 0.05);
     }
-    m.s.step(m.ls, frm, dt, aim);
+    m.s.step(m.ls, frm, d, aim);
     if (there && m.s.settled(m.ls, 0.01)) still.add(key);
     live.push(m);
   }
@@ -1380,11 +1385,13 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     ms.push(got);
     wholes.set(got.mover.whole, ms);
   }
-  // 先定每一段这一程怎么走（路线）：从静止起步的先按平常的手感，半路被接手的在 route 里松手，下面再按整体调。
+  // 先定每一段这一程怎么走（路线）：从静止起步的先按平常的手感，半路被接手的在 route 里接手，下面再按整体调。
+  const now = performance.now();
   for (const { mover, resting } of moving) {
     // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
     // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
-    if (resting) [mover.pace, mover.aimK] = [1, 1];
+    // 从静止起步的记下这一刻：它的第一帧只算这以后过去的时间（上一程还在飞、循环一直在跑时，上一帧到这一帧隔着换页那一大段活）。
+    if (resting) [mover.pace, mover.aimK, mover.born] = [1, 1, now];
     route(mover, resting, fr * mover.pace, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
   }
   // 再按整体调（路线定了，路长按真的路算：走曲线的按路长，走直线的按直线距离）。
@@ -1519,6 +1526,8 @@ interface Roll {
    */
   whole: HTMLElement[];
   q: Spring;
+  /** 这一程从静止起步的那一刻，第一帧用过就拿掉（同 Mover.born）。 */
+  born?: number;
 }
 
 const rolls = new WeakMap<HTMLElement, Roll>();
@@ -1576,8 +1585,10 @@ const rollTick = (dt: number): boolean => {
       continue;
     }
     // 正文的进度和标题同一个手感（FLY）；‹ 和轴的进度 q 追着它走，追的这一下用全站平常的手感，只晚一点、慢一点。
-    r.p.step(r.goal, flyFreq(), dt, flyAim(r.lagged));
-    r.q.step(r.goal === 1 ? r.p.x : 0, f.move * boost(), dt, { aim: f.aim / boost() });
+    const d = r.born === undefined ? dt : since(r.born, dt);
+    r.born = undefined;
+    r.p.step(r.goal, flyFreq(), d, flyAim(r.lagged));
+    r.q.step(r.goal === 1 ? r.p.x : 0, f.move * boost(), d, { aim: f.aim / boost() });
     paintRoll(r);
     if (r.p.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
   }
@@ -1591,6 +1602,8 @@ const rollTick = (dt: number): boolean => {
  */
 function roll(main: HTMLElement, goal: number, lagged: boolean): void {
   let r = rolls.get(main);
+  // 不在卷的（新的一页、早卷完了停着的）是从静止起步：记下这一刻（见 Mover.born）。
+  const born = rolling.has(main) ? undefined : performance.now();
   if (!r) {
     const all = [...main.querySelectorAll<HTMLElement>("[data-unroll]")];
     if (!all.length) return;
@@ -1604,6 +1617,7 @@ function roll(main: HTMLElement, goal: number, lagged: boolean): void {
     r.goal = goal;
     r.lagged = lagged;
   }
+  r.born = born;
   paintRoll(r);
   rolling.add(main);
   run(rollTick);

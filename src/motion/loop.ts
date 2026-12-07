@@ -33,13 +33,25 @@ export function stop(tick: Tick): void {
 
 const secs = (ms: number) => Math.min(Math.max(ms / 1000, 0), MAX_DT);
 
+/** 这一帧的时刻（requestAnimationFrame 给的）。 */
+let current = 0;
+
+/**
+ * 这一帧里，从 `t`（performance.now() 记的）那一刻起过去了多久（秒），不超过这一帧的 `dt`。
+ * 一个 tick 管着好几样东西、其中一样这一帧才加进来（上一程还在飞，又换了一页，新从静止起步的那几样）时，它的第一帧用这个。
+ */
+export function since(t: number, dt: number): number {
+  return Math.min(secs(current - t), dt);
+}
+
 function frame(now: number): void {
   const dt = secs(now - last);
   last = now;
+  current = now;
   for (const t of [...ticks]) {
     const b = born.get(t);
     born.delete(t);
-    if (!t(b === undefined ? dt : Math.min(secs(now - b), dt))) ticks.delete(t);
+    if (!t(b === undefined ? dt : since(b, dt))) ticks.delete(t);
   }
   raf = ticks.size ? requestAnimationFrame(frame) : 0;
 }
