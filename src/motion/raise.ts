@@ -174,13 +174,14 @@ export function fitOf(d: number, top: number, over: number, gap: number, y: numb
  * 只挤放不下的（fit）、一下子长高的（打字多一行）：变之前下沿就已经在界线以外了，这一下没把原来看得见的东西挤出去，不挤，
  * 光标交给浏览器自己滚进来（不然在长回复的中间每打一行回车，正盯着的那一行就往上爬一行）。
  */
-function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, fit: boolean, grown = 0): number {
+function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, fit: boolean, grown = 0, shift = 0): number {
   const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
   if (!fit) return shareOf(d, top, gap, y, RAISE.room, slack());
   const line = root().clientHeight - RAISE.room;
   const bottom = el.getBoundingClientRect().bottom + ahead(el);
+  // 变之前的下沿：此刻的减去长出来的，再加回编辑器刚把光标滚进屏幕的那一截（shift）。
   // 差不到一像素算正好在界线上（上一下刚挤到这儿，下沿按屏幕像素取整，量到 670.2 对 670）：接着挤。
-  if (grown > 0 && bottom - grown > line + slack()) return 0;
+  if (grown > 0 && bottom + shift - grown > line + slack()) return 0;
   return fitOf(d, top, bottom + d - grown - line, gap, y, RAISE.room);
 }
 
@@ -301,17 +302,21 @@ export class Raise {
 /**
  * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：同一帧跟上，和一程一程长高同一条规矩。
  * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）；`fit`：只挤放不下的。
- * 按此刻的滚动位置算：编辑器打字时会自己把光标滚进屏幕（ProseMirror 的 scrollIntoView），那一下要留着；不另记打字前的
- * 位置去撤回别人滚的（试过：回车、粘贴出来的那一行被拉回屏幕底下）。浏览器的滚动锚定这时不来叠加：焦点所在的编辑区
- * 就是它挑的锚点，往下长、上沿不动（量过：文末的框、只挤放不下的回复框，打字时都没多挪）。
+ * 挪多少、从哪挪都按此刻：编辑器打字时会自己把光标滚进屏幕（ProseMirror 的 scrollIntoView），那一下要留着（试过按打字前
+ * 的位置放：回车、粘贴出来的那一行被拉回屏幕底下）。可「变之前到没到底、在不在界线外」要按变之前答：`shift` 是编辑器
+ * 这一下替它滚了多少（打字前记下的位置到此刻），判断时加回去。不然同一个起点，打一行停在屏幕底、粘贴一大段却被多挤一截；
+ * 没到底时粘贴，编辑器一滚就被当成到底了。浏览器的滚动锚定这时不来叠加：焦点所在的编辑区就是它挑的锚点，往下长、上沿不动
+ * （量过：文末的框、只挤放不下的回复框，打字时都没多挪）。
  */
-export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false): void {
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, fit = false, shift = 0): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
-  const k = kOf(el, keep, d, e - d - scrollY, scrollY, fit, d);
+  const y = scrollY - shift;
+  const k = kOf(el, keep, d, e - d - y, y, fit, d, shift);
   if (!k) return;
+  const before = scrollY;
   window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
-  // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算。
-  if (live) want += k * d;
+  // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算（记实际挪了多少，被夹住的不算）。
+  if (live) want += scrollY - before;
   set = scrollY;
 }

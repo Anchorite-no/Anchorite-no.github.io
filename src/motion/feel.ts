@@ -150,8 +150,10 @@ export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35,
  * 剩下的往下长。
  * still、wait：脚本滚页面（点轴、点引文）以后，页面挪过、又连着 still 帧没动，算停下来了，新的一程才跟；
  * 一直没挪（要去的地方就是这里）等 wait 帧。按帧数，不按时间：看的是页面停没停。
+ * typed：框一下子长高时，多久以内按过键、输入、粘贴，就当是打字引起的（毫秒）：判断「变之前到没到底」要把编辑器
+ * 这一下滚的加回去；隔了这么久才变高的，按此刻算。
  */
-export const RAISE = { room: 32, still: 3, wait: 10 };
+export const RAISE = { room: 32, still: 3, wait: 10, typed: 200 };
 
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();

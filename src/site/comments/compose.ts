@@ -14,7 +14,7 @@
 // 这个按钮本身就变成那一句的气泡飞过去（bar.ts、marks.ts）。
 // 没发出去：框里一行人话说为什么，「发送」还在原地，再点就是重试，写的字都在（第 7 条）。
 
-import { boost, feel } from "../../motion/feel.ts";
+import { boost, feel, RAISE } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../../motion/raise.ts";
@@ -493,13 +493,23 @@ export function makeComposer(o: ComposeOptions): Composer {
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
+  // 打字（按键、输入、粘贴）之前页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前到没到底、在不在界线外」
+  // 要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚记下的（RAISE.typed）。
+  let typedY = NaN;
+  let typedAt = -Infinity;
+  const typed = () => {
+    typedY = scrollY;
+    typedAt = performance.now();
+  };
+  for (const t of ["keydown", "beforeinput", "paste"]) box.addEventListener(t, typed, { capture: true, passive: true });
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
     const e = err.hidden ? 0 : err.getBoundingClientRect().height;
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit);
+    const shift = performance.now() - typedAt < RAISE.typed ? scrollY - typedY : 0;
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit, shift);
     restH = now;
     errH = e;
     o.onResize?.();
