@@ -9,52 +9,58 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { post, toggleHeart, type Page } from "./page.ts";
+import { needMe, post, setHeart, type Page } from "./page.ts";
 
 /**
  * 心形按钮：id() 是帖子或评论的 id，数和填没填按此刻的数据画。还没有帖子（id 是空的，比如还没人评论过的文章）时，
- * 点下去用 first 先开帖子再喜欢。
+ * 点下去用 open 先开帖子（返回帖子的 id）再喜欢。
+ * 每点一下，读者要的那一头（want）翻过来，同一帧照它画；后面一个同步过程把服务对到读者最后要的那一头：
+ * 等登录、等网络的时候再点，就是改主意（点回去就是不要了），不会被忽略、也不会排队一下一下去切（第 4、6 条）。
  * words：按钮上写着的字（喜欢这一句、喜欢这一篇）：单独一个心在评论区顶上看不出是什么（第 11 条）。评论上的心
  * 跟着评论，看得懂，只写数。
  */
-export function heartButton(p: Page, id: () => string, count: () => number, label: string, first?: () => Promise<unknown>, words?: string): HTMLElement {
+export function heartButton(p: Page, id: () => string, count: () => number, label: string, open?: () => Promise<string>, words?: string): HTMLElement {
   const n = h("span", { class: "cm-heart-n" });
   const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [heart(), words ? h("span", {}, [words]) : null, n]);
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
   const wrap = h("span", { class: "cm-heart-wrap" }, [btn, err]);
-  /** 开帖子、登录的那一会儿（busy）：先填上的样子保持住，别的事件（登录好了、帖子开好了）重画时不退回去。 */
-  let busy = false;
+  /** 读者要的那一头：还没和服务对上时有值，照它画；对上了是 null，照数据画。 */
+  let want: boolean | null = null;
+  let syncing = false;
   const paint = () => {
     const mine = p.mine.has(id());
-    const c = count() + (busy && !mine ? 1 : 0);
-    n.textContent = c ? String(c) : "";
-    btn.setAttribute("aria-pressed", String(busy || mine));
+    const on = want ?? mine;
+    const c = count() + (on === mine ? 0 : on ? 1 : -1);
+    n.textContent = c > 0 ? String(c) : "";
+    btn.setAttribute("aria-pressed", String(on));
   };
   paint();
   pressable(btn);
-  btn.addEventListener("click", async () => {
-    if (busy) return;
-    err.textContent = "";
-    // 还没有帖子：要先开帖子（等网络），心先在这一帧填上、数加一（第 6 条），开好、喜欢好了按数据重画；
-    // 没成改回来。等着的时候再点不算（不然第二下成了取消）。
-    const opening = !id() && !!first;
-    if (opening) {
-      busy = true;
-      btn.setAttribute("aria-busy", "");
-      paint();
-    }
+  const sync = async () => {
+    syncing = true;
     try {
-      if (opening) await first!();
-      else await toggleHeart(p, id());
+      await needMe(p);
+      let sid = id();
+      // 还没有帖子：读者最后不要了（登录的时候又点回去），就不开帖子（开了是一个公开的空帖子）。
+      if (!sid) {
+        if (!want || !open) return;
+        sid = await open();
+      }
+      // 对到读者最后要的那一头；对的时候又点了（want 变了），接着对。
+      while (want !== null && p.mine.has(sid) !== want) await setHeart(p, sid, want);
     } catch (e) {
       if (!(e instanceof ApiError && e.kind === "cancel")) err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
     } finally {
-      if (opening) {
-        busy = false;
-        btn.removeAttribute("aria-busy");
-        paint();
-      }
+      syncing = false;
+      want = null;
+      paint();
     }
+  };
+  btn.addEventListener("click", () => {
+    err.textContent = "";
+    want = !(want ?? p.mine.has(id()));
+    paint();
+    if (!syncing) sync();
   });
   const off = (c: { kind: string; id?: string }) => {
     if (!wrap.isConnected) return p.listeners.delete(off);

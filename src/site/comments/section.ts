@@ -11,7 +11,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { heartQuote, post, type Change, type Page } from "./page.ts";
+import { post, threadFor, type Change, type Page } from "./page.ts";
 import { rangeOf } from "./text.ts";
 
 export interface Section {
@@ -92,7 +92,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     status.textContent = "";
     head.replaceChildren();
     const t = p.data.post;
-    head.append(heartButton(p, () => p.data.post?.id ?? "", () => p.data.post?.hearts ?? 0, "喜欢这一篇", () => heartQuote(p, { kind: "post", post: p.post }), "喜欢这一篇"));
+    head.append(heartButton(p, () => p.data.post?.id ?? "", () => p.data.post?.hearts ?? 0, "喜欢这一篇", async () => (await threadFor(p, { kind: "post", post: p.post })).id, "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
       me: p.me,

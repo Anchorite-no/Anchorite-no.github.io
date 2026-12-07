@@ -384,6 +384,8 @@ class Real implements Api {
 
 /** 这个站上用哪一套；不开评论返回 null。 */
 export function makeApi(): Api | null {
+  // 开发时想不碰真数据地试（喜欢、发评论都是公开的）：localStorage 里 anchorite-comments-fake 设成 1，用假的。
+  if (import.meta.env.DEV && localStorage.getItem("anchorite-comments-fake") === "1") return new Fake();
   if (SERVICE) return new Real(SERVICE);
   return import.meta.env.DEV ? new Fake() : null;
 }

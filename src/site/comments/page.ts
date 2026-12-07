@@ -150,7 +150,12 @@ export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: stri
 /** 喜欢 / 不喜欢了。先在本地改（同一帧看得见），失败了改回来再抛出去。 */
 export async function toggleHeart(p: Page, id: string): Promise<void> {
   await needMe(p);
-  const on = !p.mine.has(id);
+  await setHeart(p, id, !p.mine.has(id));
+}
+
+/** 把喜欢设成 on（已经是就什么都不做）。先在本地改（同一帧看得见），失败了改回来再抛出去。要先登录好。 */
+export async function setHeart(p: Page, id: string, on: boolean): Promise<void> {
+  if (p.mine.has(id) === on) return;
   const s = subject(p, id);
   const flip = (v: boolean) => {
     if (v) p.mine.add(id);
