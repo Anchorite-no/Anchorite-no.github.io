@@ -793,7 +793,9 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
     return;
   }
   // 正在动、朝着新终点：路的开头顺着此刻的速度，进度的速度 = 此刻的速率 / 全长，位置的速度就接上；
-  // 进度照此刻沿路的加速度接着走（和上面直线接手一样，不急刹）。
+  // 进度照此刻沿路的加速度接着走（和上面直线接手一样，不急刹）。进度是新的一根，瞄准点各级按此刻速度摆：刚起步就被接手时，
+  // 原来那股「正在加速」的劲会丢一截。现在没有元素声明拐角，走不到这里；用上时照 shiftEnd 的 carry 把原来的各级换过去
+  // （原来走直线的，把横竖两根的各级投影到新路开头的方向上）。
   const [c1, c2] = controls(a, b, c, v, w);
   m.path = pathOf([segOf(a, c1, c2, b)], p, null);
   const L = m.path.len;
@@ -1430,10 +1432,18 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     if (fresh.length) {
       measureTargets(fresh.map((g) => g.mover));
       for (const { mover: m, mate } of fresh) {
-        m.x.hold(m.lx + (mate.x.x - mate.lx));
-        m.y.hold(m.ly + (mate.y.x - mate.ly));
-        m.x.v = mate.x.v;
-        m.y.v = mate.y.v;
+        // 和同伴是同一个运动状态：位置、速度、瞄准点连同前面几级都照抄同伴的，整体挪开两者目标之差。只抄位置和速度的话，
+        // 它的瞄准点全堆在此刻的位置上，同伴被接手接着飞时它却像从此刻出发、一出现就急刹，一串日期在半空拉开。
+        // 同伴正沿路走（横竖两根的瞄准点没人管）：按同伴此刻的速度、加速度摆（cruise）。
+        const w = 2 * Math.PI * flyFreq() * mate.pace;
+        const acc = mate.path ? accelOf(mate, w) : null;
+        ([[m.x, mate.x, m.lx - mate.lx, 0], [m.y, mate.y, m.ly - mate.ly, 1]] as const).forEach(([sp, of, d, k]) => {
+          sp.x = of.x + d;
+          sp.v = of.v;
+          sp.aim = of.aim + d;
+          sp.pre = of.pre.map((q) => q + d);
+          if (acc) sp.cruise(of.v, acc[k], flyFreq() * mate.pace, flyAim(mate.lag, mate.aimK));
+        });
         m.s.hold(m.ls);
         companions.set(m, { mate, rx: m.lx - mate.lx, ry: m.ly - mate.ly });
       }
