@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { REFLOW } from "./feel.ts";
 import { planReflow, reflowOffsets, reflowProgress, rowsOf, sameEnds, type Pt } from "./reflow.ts";
+import { Spring } from "./spring.ts";
 
 /**
  * 一段字按给定的断行排成几行，每个字一段（1 em 宽）：返回每个字的左上角。
@@ -112,6 +113,50 @@ test("桌面上一行拆成两行（列表一行 30 字，文章页 20 字一行
   assert.ok(R);
   assert.equal(R.gaps.length, 0);
   for (let i = 0; i <= 100; i++) assert.ok(worst(drawn(a, b, 17, 40, 25.5, 52, i / 100)) < 0.01, `第 ${i} 步`);
+});
+
+test("列表一行比文章页两行还长（第一行的尾巴和第二行一起落进第三行，一个往左、一个往右）：尾巴从缝里过，一路不叠", () => {
+  // 桌面按时间的列表一行 41 字，文章页 40 像素一行 20 字：60 字的标题列表两行、文章页三行，第 40 字从第 0 行去第 2 行行首，
+  // 第 41 字起从第 1 行行首去第 2 行、排在它右边。原来认成「直接落」，两边落进同一行再横着交错，叠了九成六。
+  const a = lay(60, [0, 41], 17, 25.5, [214, 500]);
+  const b = lay(60, [0, 20, 40], 40, 52, [214, 140]);
+  const R = planReflow(a, b, 17, 40, 25.5, 52);
+  assert.ok(R);
+  assert.equal(R.parts[40].kind, 2);
+  assert.ok(R.gaps.includes(1));
+  for (const [sa, sb, la, lb, from, to] of [[17, 40, 25.5, 52, a, b], [40, 17, 52, 25.5, b, a]] as const) {
+    for (let i = 0; i <= 200; i++) assert.ok(worst(drawn(from, to, sa, sb, la, lb, i / 200)) < 0.01, `${sa} → ${sb}，第 ${i} 步`);
+  }
+});
+
+test("横着错开不挤在弹簧最快的那几帧里：桌面上最快的一截不超过标题本身的 3.5 倍（原来 4.7～5.9 倍），手机上不超过一倍半（两个方向）", () => {
+  // 换页那根弹簧（3 Hz，去文章页标题慢半拍：瞄准点 0.12 秒；回列表 0.05）逐帧推，标题第一个字的速度当「标题本身」。
+  const cases: [string, number, number[], number, number, number[], number, number, number][] = [
+    ["桌面 按时间 一行变三行", 41, [0], 17, 25.5, [0, 20, 40], 40, 52, 3.5],
+    ["桌面 按文件夹 两行变三行", 41, [0, 39], 17, 25.5, [0, 20, 40], 40, 52, 3.5],
+    ["手机 三行变四行", 41, [0, 14, 28], 17, 25.5, [0, 10, 21, 31], 28, 36.4, 1.5],
+  ];
+  for (const [name, n, ba, sa, la, bb, sb, lb, most] of cases) {
+    const a = lay(n, ba, sa, la, [20, 600]);
+    const b = lay(n, bb, sb, lb, [20, 140]);
+    for (const back of [false, true]) {
+      const [from, to, s0, s1, l0, l1] = back ? [b, a, sb, sa, lb, la] : [a, b, sa, sb, la, lb];
+      const sp = new Spring(0);
+      let prev: [number, number, number, number][] | null = null;
+      let fastest = 0;
+      let title = 0;
+      for (let f = 0; f < 90; f++) {
+        const now = drawn(from, to, s0, s1, l0, l1, sp.x);
+        if (prev) {
+          now.forEach((p, i) => (fastest = Math.max(fastest, Math.hypot(p[0] - prev![i][0], p[1] - prev![i][1]))));
+          title = Math.max(title, Math.hypot(now[0][0] - prev[0][0], now[0][1] - prev[0][1]));
+        }
+        prev = now;
+        sp.step(1, 3, 1 / 60, { aim: back ? 0.05 : 0.12 });
+      }
+      assert.ok(fastest < title * most, `${name}${back ? "（回列表）" : ""}：最快每帧 ${fastest.toFixed(1)}，标题 ${title.toFixed(1)}`);
+    }
+  }
 });
 
 test("回列表是同一条路倒着走：从文章页规划的偏移，正好是从列表规划的同一进度倒过来", () => {

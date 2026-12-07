@@ -5,15 +5,23 @@
 // 行挨着行，上面一行、下面一行都占着，要越过只能从两行之间的缝里过。所以：
 // - 要去下一行行首、那一行已经有人（下一行原有的开头）的那截：先沉进两行之间的缝，在缝里横着滑到行首，再落进去；
 //   下一行原有的那截同时往右让。缝不够容下一截字面时，只在这两行之间临时撑开差的那一点，下面的行跟着往下让一让，落定时合上。
+//   要去的那一行起点没人、但有从更下面一行来、最后排在它右边的（列表一行比文章页两行还长，第一行的尾巴和第二行一起
+//   落进第三行，一个从右往左、一个从左往右），也得从缝里过：两个落进同一行再横着交错，会整个叠在一起。
 // - 要去的那一行是空的（一行拆成几行，多出来的那几行）：直接落下去，再横着滑到位。
 // - 不换行的：只横着挪。
 // 字号、行距照常跟着进度长，不另起一根弹簧：标题从头到尾是一个整体，一个进度。
+//
+// 横着错开按时间摊，不按进度摊：桌面上要横走一整行（七八百像素），比整个标题飞的路还长。按进度匀着摊，就全挤在弹簧最快的
+// 那十来帧里，一截字每帧一百多像素地甩过去，看着像瞬移（用户指出过）。弹簧从静止起步慢、收尾更慢，按它实际走的时间摊开，
+// 起步和收尾那几帧也在横着走；字大的时候横着同样几成走得更远，所以再按字号加权（warp）。去程、回程是同一条路、时间顺序
+// 相反，摊的时候两个方向都算上（span）。
 //
 // 位置都用「偏移」交给引擎：此刻按这个走法该在哪，减去各段直线走到同样几成时在哪。两头都是 0，所以引擎里的弹簧照旧
 // 管位置、速度、打断，偏移只是叠在上面的一层；起点、终点的坐标在相减时消掉，换坐标系（滚动）也不用管它。
 // 文章页回列表是一行行合起来（行往上走）：按反过来的那一程规划，进度倒着用，来去同路。
 
 import { REFLOW } from "./feel.ts";
+import { AIM, Spring } from "./spring.ts";
 
 export type Pt = [number, number];
 
@@ -29,6 +37,8 @@ export interface Reflow {
   parts: { XA: number; XB: number; rA: number; rB: number; kind: 0 | 1 | 2 }[];
   /** 要撑开的缝：第 g 行和第 g + 1 行之间。 */
   gaps: number[];
+  /** 横着错开走到几成（0 到 1），在 slide 那一段上等分取 WARP_STEPS 份：按时间摊、按字号加权（见文件开头）。 */
+  warp: number[];
   /** 这一程真正的起点、终点（不翻转）：各段相对第一段的位置，和字号。认「又回到了这一程的哪一头」用。 */
   from: { rel: Pt[]; s: number };
   to: { rel: Pt[]; s: number };
@@ -36,10 +46,74 @@ export interface Reflow {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+const smooth = (u: number) => u * u * (3 - 2 * u);
+
 /** 0 到 1 之间两头抹平的台阶：进度在 [a, b] 里从 0 走到 1。 */
 function win(t: number, [a, b]: readonly [number, number]): number {
-  const u = Math.min(Math.max((t - a) / (b - a), 0), 1);
-  return u * u * (3 - 2 * u);
+  return smooth(Math.min(Math.max((t - a) / (b - a), 0), 1));
+}
+
+/**
+ * 换页那根弹簧（临界阻尼、瞄准点低通）从静止走到 1 的一路进度，每 1/240 秒一个。频率、瞄准点只改时间的比例，
+ * 形状由两者的乘积定；横着错开只用它摊时间的比例，换成慢半拍的瞄准点量出来差不到 1%，用平常的就行。
+ */
+const CLOCK: number[] = (() => {
+  const out = [0];
+  const sp = new Spring(0);
+  for (let i = 0; i < 4000 && sp.x < 0.999; i++) {
+    sp.step(1, 3, 1 / 240, { aim: AIM });
+    out.push(sp.x);
+  }
+  return out;
+})();
+
+/** 从静止走到进度 `t` 用的时间，占走完全程的几成。 */
+function clock(t: number): number {
+  const n = CLOCK.length - 1;
+  if (t <= 0) return 0;
+  if (t >= CLOCK[n]) return 1;
+  let lo = 0;
+  let hi = n;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (CLOCK[m] < t) lo = m;
+    else hi = m;
+  }
+  return (lo + (t - CLOCK[lo]) / (CLOCK[hi] - CLOCK[lo])) / n;
+}
+
+/**
+ * 进度从 `t0` 走到 `t1` 要多久：去程、回程是同一条路、时间顺序相反（回程从 1 走到 0），两个方向都要照顾。
+ * 取两边的几何平均：只取一边，另一边在那一段走得快，横着那截就一甩；算术平均被两头慢的那一边拖着（去程起步和回程收尾
+ * 都慢），两头摊得太多，起步那一下猛。几何平均离线扫下来速度、加速度都最均衡。
+ */
+function span(t0: number, t1: number): number {
+  return Math.sqrt((clock(t1) - clock(t0)) * (clock(1 - t0) - clock(1 - t1)));
+}
+
+const WARP_STEPS = 200;
+
+/**
+ * 横着错开走到几成的表（见文件开头）：slide 那一段按时间摊开，再除以那一刻的字号（字大时同样几成横着走得更远）。
+ * `sA`、`sB` 是规划方向上起点、终点的字号。纯函数，测试用。
+ */
+export function warpOf(sA: number, sB: number): number[] {
+  const [a, b] = REFLOW.slide;
+  const g = [0];
+  for (let i = 1; i <= WARP_STEPS; i++) {
+    const t0 = a + ((b - a) * (i - 1)) / WARP_STEPS;
+    const t1 = a + ((b - a) * i) / WARP_STEPS;
+    g.push(g[i - 1] + span(t0, t1) / lerp(sA, sB, (t0 + t1) / 2));
+  }
+  return g.map((x) => x / g[WARP_STEPS]);
+}
+
+/** 进度 `t` 时横着错开走到几成：查 warp 表，两头再抹平（起步、停下时速度从 0 连续地变）。 */
+function slideAt(R: Reflow, t: number): number {
+  const [a, b] = REFLOW.slide;
+  const u = Math.min(Math.max((t - a) / (b - a), 0), 1) * WARP_STEPS;
+  const i = Math.min(Math.floor(u), WARP_STEPS - 1);
+  return smooth(R.warp[i] + (R.warp[i + 1] - R.warp[i]) * (u - i));
 }
 
 /** 按竖着的位置分行（同一行的各段顶边一样高，差不到半行算一行），返回每段在第几行。 */
@@ -74,11 +148,12 @@ export function planReflow(a: Pt[], b: Pt[], sA: number, sB: number, LA: number,
   const parts = a.map((p, i) => ({ XA: (p[0] - leftA) / sA, XB: (b[i][0] - leftB) / sB, rA: rA[i], rB: rB[i], kind: 0 as 0 | 1 | 2 }));
   for (const c of parts) {
     if (c.rB === c.rA) continue;
-    // 要去的那一行在起点就有人（那一行原有的开头，它不换行或者从更下面来）：得从缝里过；不然那一行是空的，直接落下去。
-    c.kind = parts.some((d) => d !== c && d.rB === c.rB && d.rA >= c.rB) ? 2 : 1;
+    // 得从缝里过：要去的那一行在起点就有人（那一行原有的开头，它不换行或者从更下面来）；或者有从它下面某一行来、
+    // 最后排在它右边的（它从右往左、那个从左往右，非越过去不可）。都不是：那一行是空的，直接落下去。
+    c.kind = parts.some((d) => d !== c && d.rB === c.rB && (d.rA >= c.rB || (d.rA > c.rA && d.XB > c.XB))) ? 2 : 1;
   }
   const gaps = [...new Set(parts.filter((c) => c.kind === 2).map((c) => c.rB - 1))];
-  return { flip, sA, sB, LA, LB, parts, gaps, from, to };
+  return { flip, sA, sB, LA, LB, parts, gaps, warp: warpOf(sA, sB), from, to };
 }
 
 /**
@@ -90,7 +165,7 @@ export function reflowOffsets(R: Reflow, q: number): Pt[] {
   const s = lerp(R.sA, R.sB, t);
   const L = lerp(R.LA, R.LB, t);
   const v1 = win(t, REFLOW.sink);
-  const h = win(t, REFLOW.slide);
+  const h = slideAt(R, t);
   const v3 = win(t, REFLOW.land);
   // 缝要容下一截字面，上下再留一点空：行距不够时，差的那一点只在要过的那几道缝里撑开，沉进去时张开、落定时合上。
   const need = (2 * REFLOW.ink + REFLOW.air) * s;
