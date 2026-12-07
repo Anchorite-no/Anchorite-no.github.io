@@ -136,6 +136,13 @@ export const RAIL = { reach: 24, sigma: 28, grow: 9, idle: 1, hold: 0.6, settle:
  */
 export const COMMENT = { below: 8, grow: 0.5, margin: 24, pinGap: 4, room: 72, pop: 420, draw: 2.2, settle: 0.35, lost: 1.5 };
 
+/**
+ * 读到底了，底下的东西长高时页面的底贴着屏幕的底、把上面的往上挤（src/motion/raise.ts）。
+ * room：往上挤时，长高的那个东西的上沿离顶栏底下至少留多少（像素，和小标题跳过来停的地方一样）；再挤就挤出屏幕了，
+ * 剩下的往下长。
+ */
+export const RAISE = { room: 32 };
+
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
 

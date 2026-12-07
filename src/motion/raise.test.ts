@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { shareOf } from "./raise.ts";
+
+const ROOM = 32;
+
+test("读到底了长高：全算到滚动上，页面的底贴着屏幕的底", () => {
+  assert.equal(shareOf(115, 490, 0, ROOM), 1);
+  // 页面实际滚到的地方按屏幕像素取整，差不到一像素也算到底了。
+  assert.equal(shareOf(115, 490, 0.67, ROOM), 1);
+});
+
+test("没读到底长高：不动滚动，往下长", () => {
+  assert.equal(shareOf(115, 490, 2, ROOM), 0);
+  assert.equal(shareOf(115, 490, 400, ROOM), 0);
+});
+
+test("离顶栏太近：只挤到上沿离顶栏 room 那么远，剩下的往下长", () => {
+  const k = shareOf(115, 70, 0, ROOM);
+  assert.ok(Math.abs(70 - k * 115 - ROOM) < 1e-9, `上沿停在 ${70 - k * 115}`);
+  assert.equal(shareOf(115, 20, 0, ROOM), 0);
+  // 上沿已经在顶栏底下：不管，交给浏览器的滚动锚定。
+  assert.equal(shareOf(115, -10, 0, ROOM), 0);
+});
+
+test("变矮：到了底全算上，离底够远不算", () => {
+  assert.equal(shareOf(-115, 300, 0, ROOM), 1);
+  assert.equal(shareOf(-115, 300, 115, ROOM), 0);
+  assert.equal(shareOf(-115, 300, 500, ROOM), 0);
+});
+
+test("来去同路：挤上去几成，收回来正好是那几成", () => {
+  for (const top of [40, 70, 100, 140]) {
+    const d = 115;
+    const up = shareOf(d, top, 0, ROOM);
+    // 长完以后：滚动多走了 up·d，页面变长了 d，离底还差 (1 − up)·d；上沿往上挪了 up·d。
+    const down = shareOf(-d, top - up * d, (1 - up) * d, ROOM);
+    assert.ok(Math.abs(down - up) < 1e-9, `上沿 ${top}：去 ${up}，回 ${down}`);
+  }
+});
+
+test("半路掉头：按此刻还差多少算，和来时同一个比例，速度不突变", () => {
+  const d = 115;
+  const up = shareOf(d, 70, 0, ROOM);
+  // 长了 40 就掉头：离底差 (1 − up)·40，要缩回去 40。
+  const back = shareOf(-40, 70 - up * 40, (1 - up) * 40, ROOM);
+  assert.ok(Math.abs(back - up) < 1e-9);
+});
+
+test("变得太少不算", () => {
+  assert.equal(shareOf(0.2, 490, 0, ROOM), 0);
+});

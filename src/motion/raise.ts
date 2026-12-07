@@ -1,0 +1,96 @@
+// 读到底了，底下的东西长高（评论框展开、回复框长出来、新的一条长出来）：页面的底一直贴着屏幕的底，长出来的那一截
+// 把上面的东西往上挤，视角跟着抬高，展开的东西整个露在屏幕里，不往屏幕底下长（用户：「滚轮一直停在最下面，然后它展开，
+// 并且会被往上挤。这样相当于我们把评论区的视角抬高了」）。没读到底就照浏览器的来：往下长，下面的东西被推下去。
+// 变矮是同一条路倒着走：原来挤上去多少，就落回来多少；到了底的，上面的东西落下来，页面的底还贴着屏幕的底。
+//
+// 一程开始时定好这一程的高度变化有几成算到滚动上（k），中途不变：长高的东西的上沿、下沿，上面、下面的东西，速度都是
+// 它长高的速度乘一个固定的数；它的速度连续，它们就都连续，不会走到一半一个突然停、另一个突然动。
+// - 长高：到了底，k = 1。一直贴着底会把它的上沿挤到顶栏底下 RAISE.room 以内（它本来就靠近顶栏）：只挤到那儿，
+//   k 按能挤多少折算，剩下的往下长，正在写的那一行不被挤出屏幕。没到底，k = 0。
+// - 变矮：离底的距离不够它缩的（不跟着往上滚，浏览器就要在半路把页面夹回底上，上面的东西突然开始往下掉），k 就是差的
+//   那几成：到了底是 1；原来挤上去一部分的，正好是那一部分，原路回去。离底够远就是 0。
+// - 只管在页面里排着的东西：挂在浮层、小条里的（fixed、absolute）长高不撑长页面，不动滚动。
+// - 上沿已经在顶栏底下（看不见）的不管：浏览器自己的滚动锚定会让看着的那一段不动。
+// - 半路读者自己滚了（滚轮、手指、键盘、拖滚动条、点了跳到哪一句）：撒手，页面归读者，正在跟的这几程都不再动滚动。
+// - 几个东西同时变（回复框收起、新的一条同时长出来）：各自那份加在一起。
+
+import { RAISE } from "./feel.ts";
+
+/** 想让页面滚到哪。不取整：页面实际滚到的地方按屏幕像素取整，取整的零头不累积。 */
+let want = 0;
+/** 上一次滚好以后页面实际在哪：再看到的不是这个，就是读者自己滚了。 */
+let set = NaN;
+/** 第几轮：读者一接手就换一轮，旧的那几程作废。 */
+let round = 0;
+/** 这一轮还在跟着的程数。 */
+let live = 0;
+
+/** 页面最多滚到哪。 */
+const end = () => Math.max(document.documentElement.scrollHeight - document.documentElement.clientHeight, 0);
+
+/** 读者自己滚了没有：滚了就撒手。 */
+function takenOver(): boolean {
+  if (!live || Math.abs(scrollY - set) <= 1) return false;
+  round++;
+  live = 0;
+  return true;
+}
+
+/**
+ * 这一程的高度变化有几成算到滚动上（0 到 1）。`d`：这一程变多少（长高是正的）；`top`：它的上沿离顶栏底下多远；
+ * `gap`：页面离底还有多远。纯函数，测试用。
+ */
+export function shareOf(d: number, top: number, gap: number, room: number): number {
+  if (Math.abs(d) < 0.5 || top < 0) return 0;
+  const k = d > 0 ? (gap > 1 ? 0 : (top - room) / d) : 1 - gap / -d;
+  return Math.min(Math.max(k, 0), 1);
+}
+
+/** 在页面里排着（长高会撑长页面），不是挂在浮层、小条这种叠在上面的东西里。 */
+function inFlow(el: HTMLElement): boolean {
+  for (let e: HTMLElement | null = el; e && e !== document.body; e = e.parentElement) {
+    const p = getComputedStyle(e).position;
+    if (p === "fixed" || p === "absolute") return false;
+  }
+  return true;
+}
+
+/** 一程长高或变矮：开始时 new 一个，之后每帧把此刻的高报给 at，到了（或半路掉头、开始新的一程）调 done。 */
+export class Raise {
+  private k = 0;
+  private h: number;
+  private round = -1;
+
+  /** `el` 这一程从 `from` 高变到 `to` 高。在页面变之前调。 */
+  constructor(el: HTMLElement, from: number, to: number) {
+    this.h = from;
+    const d = to - from;
+    if (Math.abs(d) < 0.5 || !inFlow(el)) return;
+    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    this.k = shareOf(d, el.getBoundingClientRect().top - head, end() - scrollY, RAISE.room);
+    if (!this.k) return;
+    takenOver();
+    if (!live) {
+      want = scrollY;
+      set = scrollY;
+    }
+    live++;
+    this.round = round;
+  }
+
+  /** 此刻高 `h`（已经写进页面了）：滚动跟上这一程的那一份。 */
+  at(h: number): void {
+    if (!this.k || this.round !== round || takenOver()) return;
+    want += this.k * (h - this.h);
+    this.h = h;
+    want = Math.min(Math.max(want, 0), end());
+    window.scrollTo({ top: want, behavior: "instant" });
+    set = scrollY;
+  }
+
+  /** 这一程完了。 */
+  done(): void {
+    if (this.k && this.round === round) live--;
+    this.k = 0;
+  }
+}

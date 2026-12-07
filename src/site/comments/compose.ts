@@ -17,6 +17,7 @@
 import { boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
+import { Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
@@ -242,20 +243,29 @@ export function makeComposer(o: ComposeOptions): Composer {
         delete el.dataset.closing;
       }
       paintProgress(open ? 1 : 0);
+      raise?.at(box.getBoundingClientRect().height);
+      raise?.done();
+      raise = null;
       o.onResize?.();
       return false;
     }
     box.style.height = `${Math.max(H.x, 0).toFixed(2)}px`;
+    raise?.at(Math.max(H.x, 0));
     o.onResize?.();
     return true;
   };
 
+  /** 这一程滚动跟不跟、跟几成：读到底了，框往上长、页面的底还贴着屏幕的底（src/motion/raise.ts）。 */
+  let raise: Raise | null = null;
   const animate = () => {
     if (!animating) {
       // 从此刻的高度起步（开好以后高度是 auto，先量出来）。
       H.hold(box.getBoundingClientRect().height);
       animating = true;
     } else H.release(H.v);
+    // 半路掉头也按此刻重新定：原路回去的，正好是来时那几成。
+    raise?.done();
+    raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH);
     run(tick);
   };
 
