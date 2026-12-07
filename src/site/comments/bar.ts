@@ -73,7 +73,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   const paint = () => {
     const s = Math.min(Math.max(S.x, 0), 1.2);
-    bar.style.transform = `translate(${X.x.toFixed(2)}px, ${Y.x.toFixed(2)}px)`;
+    // 位置用 translate 属性，不用 transform：独立的 translate、scale 属性是先绕原点缩放、再平移，原点才是相对挪过去
+    // 以后的框（origin − X）。写成 transform: translate() 时 scale 套在它外面，原点不跟着挪，小条会从正文左上角
+    // 斜着飞过来，而不是从选区末端长出来。
+    bar.style.translate = `${X.x.toFixed(2)}px ${Y.x.toFixed(2)}px`;
     bar.style.width = `${Math.max(W.x, 0).toFixed(2)}px`;
     bar.style.height = `${Math.max(H.x, 0).toFixed(2)}px`;
     bar.style.transformOrigin = `${(origin.x - X.x).toFixed(2)}px ${(origin.y - Y.x).toFixed(2)}px`;
