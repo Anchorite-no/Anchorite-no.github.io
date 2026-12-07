@@ -29,9 +29,11 @@
 // 慢半拍：一起动的东西如果节奏一模一样，看着就是一组。要去的那一页给后到的那组标 data-lag，它的瞄准点跟得慢一点
 // （同一个频率，最外面那一级多 feel.ts 的 ROUTE.lag），起步晚、到得晚。打开文章时年份和月日一起先拼好、标题后到；回列表时倒过来。
 //
-// 半路被接手（掉头、又去了别处）：位置和速度原样接着，瞄准点从此刻的位置重新出发（和松手一样）。瞄准点是落后于
-// 目标、还在往原目标走的那个点；留着它，掉头以后弹簧还会把东西往原处拉一阵，看着刹不住、冲出去一大截再回来
+// 半路被接手（掉头、又去了别处）：位置和速度原样接着。掉头（新目标在背后）时瞄准点从此刻的位置重新出发（和松手一样）。
+// 瞄准点是落后于目标、还在往原目标走的那个点；留着它，掉头以后弹簧还会把东西往原处拉一阵，看着刹不住、冲出去一大截再回来
 // （用户指出过；打开第 5 帧就返回时，月日要多冲 100 多像素）。真实的东西被叫回来的那一刻就开始刹，只靠惯性滑出去一点。
+// 新目标还在前面（又去了别处、大体同向）就不刹：瞄准点的各级摆成照此刻速度匀速走着的样子，加速度也接上，再被新目标拉过去
+// （瞄准点有四级，全从此刻出发的话正在快飞的东西会被拉住、几乎停下再重新加速）。横、竖、字号三根弹簧各看各的。
 //
 // 看着同时出发、同时到：一个整体（data-whole，年份和月日）的各部分，路长不一样。同一个手感下，路长的一起步
 // 位移就大、先看得出在动；路短的先只剩下几像素、先看着到了。所以路短的那部分调两个旋钮：瞄准点跟得快一点，
@@ -733,11 +735,17 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
   const w = 2 * Math.PI * fr;
   const b: Pt = [m.lx, m.ly];
   const old = m.path;
+  const o = flyAim(m.lag, m.aimK);
+  // 此刻的加速度：沿路走的按路算（x、y 两根弹簧这时由进度摆着，算不出来）。下面接手、换路都要从它接着。
+  const acc = accelOf(m, w);
   if (!resting) {
-    // 半路被接手：位置和速度接着，瞄准点从此刻的位置重新出发（见文件开头「半路被接手」）。字号也一样。
-    m.x.release(m.x.v);
-    m.y.release(m.y.v);
-    m.s.release(m.s.v);
+    // 半路被接手（见文件开头「半路被接手」）：位置和速度接着。横、竖、字号各一根弹簧，各看新目标在哪：在背后（掉头）就
+    // 从此刻出发、立刻开始刹；还在前面（又去了别处、大体同向）就照此刻的速度、加速度接着走。瞄准点有四级，全从此刻出发的话
+    // 要穿过四级才转得过来，正在快飞的东西会被拉住、几乎停下再重新加速，看着是一次没有理由的急刹。
+    const sa = w * w * (m.s.aim - m.s.x) - 2 * w * m.s.v;
+    handOver(m.x, m.lx, acc[0], fr, o);
+    handOver(m.y, m.ly, acc[1], fr, o);
+    handOver(m.s, m.ls, sa, fr, o);
   }
   if (old && old.home === there) {
     const home = startOf(old);
@@ -771,12 +779,22 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
     return;
   }
   // 正在动、朝着新终点：路的开头顺着此刻的速度，进度的速度 = 此刻的速率 / 全长，位置的速度就接上；
-  // 瞄准点从此刻出发。
+  // 进度照此刻沿路的加速度接着走（和上面直线接手一样，不急刹）。
   const [c1, c2] = controls(a, b, c, v, w);
   m.path = pathOf([segOf(a, c1, c2, b)], p, null);
   const L = m.path.len;
-  p.v = L > 0 ? Math.hypot(v[0], v[1]) / L : 0;
-  p.aim = p.x;
+  const speed = Math.hypot(v[0], v[1]);
+  const along = speed > 0 ? (acc[0] * v[0] + acc[1] * v[1]) / speed : 0;
+  p.cruise(L > 0 ? speed / L : 0, L > 0 ? along / L : 0, fr, o);
+}
+
+/**
+ * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`，之后按频率 `fr`、瞄准点 `o` 走）：新目标在背后就掉头，瞄准点
+ * 从此刻出发、立刻开始刹，不往原处冲；还在前面就接着走，位置、速度、加速度都接得上。
+ */
+function handOver(sp: Spring, target: number, a: number, fr: number, o: StepOptions): void {
+  if (sp.v * (target - sp.x) < 0) sp.release(sp.v);
+  else sp.cruise(sp.v, a, fr, o);
 }
 
 /**

@@ -177,3 +177,32 @@ test("慢半拍加在最外面那一级上：起步晚、到得晚", () => {
   };
   assert.ok(half(0.07) > half(0) + 2, `一半路：${half(0)} 帧，慢半拍 ${half(0.07)} 帧`);
 });
+
+test("同向接手（cruise）：位置、速度、加速度都接得上，之后不急刹；掉头（release）才立刻刹", () => {
+  const o = { aim: 0.044, stages: 4 };
+  const fly = () => {
+    const s = new Spring(0);
+    for (let i = 0; i < 12; i++) s.step(400, 3.6, FRAME, o);
+    return s;
+  };
+  const w = 2 * Math.PI * 3.6;
+  const before = fly();
+  const a = w * w * (before.aim - before.x) - 2 * w * before.v;
+  // 接手后 8 帧（133 毫秒）里最慢的一帧：急刹的那一下在这里面；再往后是快到新目标时正常的减速，不算。
+  const lowest = (s: Spring) => {
+    let least = Infinity;
+    for (let i = 0; i < 8; i++) {
+      s.step(700, 3.6, FRAME, o);
+      least = Math.min(least, s.v);
+    }
+    return least;
+  };
+  const kept = fly();
+  kept.cruise(kept.v, a, 3.6, o);
+  assert.ok(Math.abs(w * w * (kept.aim - kept.x) - 2 * w * kept.v - a) < 1e-6, "接手那一刻加速度变了");
+  const braked = fly();
+  braked.release(braked.v);
+  const v0 = before.v;
+  assert.ok(lowest(kept) > 0.95 * v0, `同向接手后速度掉到 ${(lowest(kept) / v0).toFixed(2)} 倍`);
+  assert.ok(lowest(braked) < 0.2 * v0, "对照：从此刻出发会急刹、几乎停下");
+});

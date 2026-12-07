@@ -120,6 +120,26 @@ export class Spring {
     this.pre.fill(this.x);
   }
 
+  /**
+   * 接着走：正以速度 `v`、加速度 `a` 动着的东西换了目标、新目标大体还在前面（不是掉头）。瞄准点摆在让此刻加速度正好是
+   * `a` 的地方，前面几级摆成「按这个速度一直匀速走着」时的样子（每一级比后一级往前 时间常数 × v），之后才被新目标慢慢拉过去：
+   * 位置、速度、加速度都接得上，不急刹一下再重新加速。`freq`、`o` 是之后 step 要用的。
+   * 掉头（新目标在背后）用 release：瞄准点从此刻出发，立刻开始刹车，不往原处冲。
+   */
+  cruise(v: number, a: number, freq: number, o: StepOptions = {}): void {
+    const w = TAU * freq * Math.min(Math.max(o.pace ?? 1, 1), MAX_PACE);
+    const tau = o.aim ?? AIM;
+    const ahead = Math.max(Math.round(o.stages ?? 1), 1) - 1;
+    this.v = v;
+    this.aim = this.x + (a + 2 * (o.zeta ?? 1) * w * v) / (w * w);
+    this.pre.length = ahead;
+    let src = this.aim + (ahead ? tau : tau + (o.lead ?? 0)) * v;
+    for (let j = ahead - 1; j >= 0; j--) {
+      this.pre[j] = src;
+      src += (j === 0 ? tau + (o.lead ?? 0) : tau) * v;
+    }
+  }
+
   /** 整体平移（换坐标系时用：画出来的位置不变，速度不变）。 */
   shift(d: number): void {
     this.x += d;
