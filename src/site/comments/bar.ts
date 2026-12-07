@@ -17,7 +17,7 @@ import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
-import { makeComposer, type Composer } from "./compose.ts";
+import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
 import { heartQuote, post, toggleHeart, type Page } from "./page.ts";
@@ -237,6 +237,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     err.textContent = "";
     bar.dataset.state = "chip";
     paintLike();
+    // 读者可能要评论了：编辑器的代码先拿过来，点「评论」时不用等。
+    preloadEditor();
     const z = sizes();
     if (S.x < 0.02) origin = { x: hand.x, y: hand.y + hand.h };
     state = "chip";
@@ -310,8 +312,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
   // ---- 按钮 ----
 
   bar.addEventListener("mousedown", (e) => {
-    // 点小条上的按钮不要把选区点没了（输入框除外）。
-    if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+    // 点小条上的按钮不要把选区点没了；写评论的地方（编辑器、链接和公式的输入框）照常放光标、选字。
+    if (!(e.target instanceof Element && e.target.closest(".cm-editor, .cm-field"))) e.preventDefault();
   });
 
   likeBtn.addEventListener("click", async () => {

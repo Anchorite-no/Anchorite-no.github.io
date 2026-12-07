@@ -4,7 +4,7 @@
 // 只在写评论的框第一次展开时才加载（Tiptap、ProseMirror、KaTeX 不小），打开文章不变慢。
 
 import { Editor, Extension, InputRule, markInputRule } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin, Selection } from "@tiptap/pm/state";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -18,7 +18,11 @@ export interface MdEditor {
   /** 渲染好的 HTML（开发时的假数据用它显示，真的由 GitHub 渲染）。 */
   html(): string;
   empty(): boolean;
-  focus(): void;
+  /**
+   * 光标进去。atEnd：放到末尾（从替身交过来、点了框）；false：放回原来的地方（链接、公式那一行按 Esc 回来）。
+   * 同一帧就进去（Tiptap 的 focus 要等下一帧，这一帧里按的键会丢）。
+   */
+  focus(atEnd?: boolean): void;
   clear(): void;
   /** 工具栏上的按钮：点了做什么。链接、公式要一段字（网址、LaTeX），由调用的人问。 */
   run(tool: Tool, text?: string): void;
@@ -32,7 +36,8 @@ export interface MdEditor {
 export interface EditorOptions {
   text: string;
   placeholder: string;
-  onChange(): void;
+  /** content：内容变了；不然只是光标、选区挪了（工具按钮按下的样子要跟着变）。 */
+  onChange(content: boolean): void;
   onSubmit(): void;
   /** 点了已经插进去的公式：调用的人给出改它的地方。 */
   onEditMath(latex: string, replace: (latex: string) => void): void;
@@ -130,8 +135,8 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
         return false;
       },
     },
-    onUpdate: () => o.onChange(),
-    onSelectionUpdate: () => o.onChange(),
+    onUpdate: () => o.onChange(true),
+    onSelectionUpdate: () => o.onChange(false),
   });
 
   const chain = () => editor.chain().focus();
@@ -139,7 +144,10 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
     markdown: () => editor.getMarkdown().trim(),
     html: () => editor.getHTML(),
     empty: () => editor.isEmpty,
-    focus: () => editor.commands.focus("end", { scrollIntoView: false }),
+    focus(atEnd = true) {
+      if (atEnd) editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));
+      editor.view.focus();
+    },
     clear: () => editor.commands.clearContent(true),
     selected: () => {
       const { from, to } = editor.state.selection;

@@ -16,10 +16,11 @@
 
 import { boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
-import { pressable } from "../../motion/press.ts";
+import { pressable, shake } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
+import { grow } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
 export interface Composer {
@@ -58,12 +59,30 @@ const TOOLS: [Tool, string][] = [
 
 /** 编辑器的代码只加载一次，大家共用。 */
 let loading: Promise<typeof import("./editor.ts")> | null = null;
-const loadEditor = () => (loading ??= import("./editor.ts"));
+/** 加载失败（断网、部署后旧的分包没了）就忘掉这次，下次再点重新拿。 */
+const loadEditor = () =>
+  (loading ??= import("./editor.ts").catch((e) => {
+    loading = null;
+    throw e;
+  }));
+
+/** 读者可能要写了（选了字出小条、评论区快到屏幕里了）：先把编辑器的代码拿过来，展开时不用等。 */
+export function preloadEditor(): void {
+  loadEditor().catch(() => {});
+}
 
 export function makeComposer(o: ComposeOptions): Composer {
-  const stub = h("div", { class: "cm-md cm-editor cm-stub", tabindex: 0, role: "textbox", "aria-label": o.placeholder }, [h("p", { "data-placeholder": o.placeholder, class: "is-editor-empty" })]);
+  // 编辑器加载好之前的替身：那一段本身就能打字（纯文字），已经有的字（草稿）照样显示；加载好以后这些字交给编辑器，
+  // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
+  // 占位字照样出来。
+  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": o.placeholder }, [o.text ?? ""]);
+  const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
+  const stubText = () => draft.innerText.replaceAll(String.fromCharCode(160), " ");
+  const paintStub = () => draft.classList.toggle("is-editor-empty", !stubText().trim());
+  paintStub();
   const edit = h("div", { class: "cm-edit" }, [stub]);
   const err = h("p", { class: "cm-error", role: "status", "aria-live": "polite" });
+  err.hidden = true;
 
   const tools = TOOLS.map(([name, label]) => {
     const b = h("button", { type: "button", class: "cm-tool", "data-press": true, "aria-label": label, title: label, "aria-pressed": "false", "data-tool": name }, [toolIcon(name)]);
@@ -86,7 +105,27 @@ export function makeComposer(o: ComposeOptions): Composer {
   let animating = false;
   let closedH = 0;
 
-  const isEmpty = () => (ed ? ed.empty() : !(o.text ?? "").trim());
+  const isEmpty = () => (ed ? ed.empty() : !stubText().trim());
+
+  /**
+   * 框里那一行说为什么的话：出来时从 0 高长出来、去掉时收回去（框跟着它长、缩，不一下跳一行）；收到一半又要说，
+   * 从此刻掉头长回来。只在内容真的变了时才去掉（光标挪一下不算，话还没读完）。
+   */
+  let errShown = false;
+  const setErr = (msg: string) => {
+    if (msg) {
+      err.textContent = msg;
+      if (!errShown) {
+        errShown = true;
+        grow(err, 1);
+      }
+    } else if (errShown) {
+      errShown = false;
+      grow(err, 0, () => {
+        if (!errShown) err.textContent = "";
+      });
+    }
+  };
   const paintSend = () => {
     send.setAttribute("aria-disabled", String(isEmpty()));
     send.toggleAttribute("aria-busy", busy);
@@ -95,13 +134,16 @@ export function makeComposer(o: ComposeOptions): Composer {
     for (const b of tools) b.setAttribute("aria-pressed", String(!!ed && ed.active(b.dataset.tool as Tool)));
   };
 
-  /** 工具栏这一行展开到几成：按框开到了几成，一个接一个出来。 */
+  /**
+   * 工具栏这一行展开到几成：按框开到了几成，一个接一个出来。位移写在 transform 上：translate 留给空着点发送时的
+   * 轻摇（press.ts），两个不互相盖掉。透明度每帧由这里写，CSS 不另加过渡（不然「发送」会被抹慢半拍）。
+   */
   const paintProgress = (k: number) => {
     const n = tools.length + 1;
     [...tools, send].forEach((b, i) => {
       const t = Math.min(Math.max((k - 0.35 - (i / n) * 0.4) / 0.25, 0), 1);
       b.style.opacity = t.toFixed(3);
-      b.style.translate = `0 ${((1 - t) * 4).toFixed(2)}px`;
+      b.style.transform = `translateY(${((1 - t) * 4).toFixed(2)}px)`;
     });
   };
 
@@ -151,23 +193,34 @@ export function makeComposer(o: ComposeOptions): Composer {
     const { makeEditor } = await loadEditor();
     if (ed) return ed;
     const holder = h("div", {});
+    // 替身里的字（草稿、加载时打的）交给编辑器，按 Markdown 解析。
     ed = makeEditor(holder, {
-      text: o.text ?? "",
+      text: stubText(),
       placeholder: o.placeholder,
-      onChange: () => {
-        paintSend();
+      onChange: (content) => {
         paintTools();
-        if (err.textContent && !busy) {
-          err.textContent = "";
-          o.onResize?.();
-        }
+        if (!content) return;
+        paintSend();
+        if (!busy) setErr("");
       },
       onSubmit: () => go(),
       onEditMath: (latex, replace) => ask("math", latex, replace),
     });
+    const hadFocus = draft === document.activeElement;
     edit.replaceChildren(...holder.childNodes);
     paintSend();
+    if (hadFocus) ed.focus();
     return ed;
+  };
+
+  /** 拿编辑器；没加载出来就在框里说，读者再点一下输入的地方就重新加载（第 7 条）。 */
+  const tryMount = async (): Promise<MdEditor | null> => {
+    try {
+      return await mount();
+    } catch {
+      setErr("写评论的框没加载出来，网络好了再点一下。");
+      return null;
+    }
   };
 
   const setOpen = (v: boolean) => {
@@ -182,20 +235,55 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   const focus = async () => {
     setOpen(true);
-    const e = await mount();
-    e.focus();
+    // 编辑器还没好：光标先放进替身那一段的末尾，能打字；好了以后 mount 把焦点交过去。
+    if (!ed && draft !== document.activeElement) {
+      draft.focus({ preventScroll: true });
+      getSelection()?.selectAllChildren(draft);
+      getSelection()?.collapseToEnd();
+    }
+    const e = await tryMount();
+    if (e && !el.contains(document.activeElement)) e.focus();
   };
 
   // 收着时点哪儿都是展开、光标进去。
-  stub.addEventListener("focus", () => focus());
+  draft.addEventListener("focus", () => void focus());
+  draft.addEventListener("input", () => {
+    paintStub();
+    paintSend();
+    if (!busy) setErr("");
+  });
+  // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
+  // 点到段落下面的空白，光标也进去（和编辑器一样，框里哪儿都能点）。点在字上照常放光标。
+  stub.addEventListener("pointerdown", (e) => {
+    if (!open || ed) return;
+    if (e.target === stub) e.preventDefault();
+    void focus();
+  });
+  draft.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      void go();
+    }
+  });
   box.addEventListener("pointerdown", (e) => {
     if (!open && !(e.target instanceof Element && e.target.closest("button"))) {
       e.preventDefault();
-      focus();
+      void focus();
     }
   });
-  // 手靠近就先把编辑器的代码拿过来（第一次展开时不用等）。
-  el.addEventListener("pointerenter", () => void loadEditor(), { once: true });
+  // 手靠近、评论区快到屏幕里：先把编辑器的代码拿过来（第一次展开时不用等）。
+  el.addEventListener("pointerenter", preloadEditor, { once: true });
+  const near = new IntersectionObserver(
+    (es) => {
+      if (!es.some((x) => x.isIntersecting)) return;
+      preloadEditor();
+      near.disconnect();
+    },
+    { rootMargin: "600px 0px" },
+  );
+  near.observe(el);
+  // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。
+  new ResizeObserver(() => o.onResize?.()).observe(box);
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。
   el.addEventListener("focusout", (e) => {
@@ -220,33 +308,35 @@ export function makeComposer(o: ComposeOptions): Composer {
     field.focus();
     field.select();
   };
-  const unask = (apply: boolean) => {
+  /** 收回输入框。refocus：按 Esc 时把焦点还给编辑器；点到别处（失焦）时不抢，读者点哪儿就是哪儿（第 10 条）。 */
+  const unask = (apply: boolean, refocus: boolean) => {
     const done = asking;
     asking = null;
     fieldRow.classList.remove("on");
     toolRow.classList.remove("off");
     if (apply && done) done(field.value);
-    else ed?.focus();
+    else if (refocus) ed?.focus(false);
   };
   field.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      unask(true);
+      unask(true, false);
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      unask(false);
+      unask(false, true);
     }
   });
   field.addEventListener("blur", () => {
-    if (asking) unask(false);
+    if (asking) unask(false, false);
   });
 
   toolRow.addEventListener("mousedown", (e) => e.preventDefault());
   toolRow.addEventListener("click", async (e) => {
     const b = e.target instanceof Element ? e.target.closest<HTMLButtonElement>(".cm-tool") : null;
     if (!b) return;
-    const e2 = await mount();
+    const e2 = await tryMount();
+    if (!e2) return;
     const tool = b.dataset.tool as Tool;
     if (tool === "link") ask("link", "", (t) => e2.run("link", t));
     else if (tool === "math") ask("math", e2.selected(), (t) => e2.run("math", t));
@@ -258,17 +348,22 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   const go = async () => {
     if (busy) return;
-    const e = await mount();
-    if (e.empty()) return;
+    // 空着按 Ctrl+Enter：和空着点「发送」一样，按钮轻摇、焦点回去。
+    if (isEmpty()) {
+      shake(send);
+      void focus();
+      return;
+    }
+    const e = await tryMount();
+    if (!e || e.empty()) return;
     busy = true;
-    err.textContent = "";
+    setErr("");
     paintSend();
     try {
       await o.onSend(e.markdown(), e.html(), send);
     } catch (x) {
       if (!(x instanceof ApiError && x.kind === "cancel")) {
-        err.textContent = x instanceof ApiError ? `没发出去：${x.message}。` : "没发出去。";
-        o.onResize?.();
+        setErr(x instanceof ApiError ? `没发出去：${x.message}，再点一下发送。` : "没发出去：出了点问题，再点一下发送。");
       }
     } finally {
       busy = false;
@@ -294,7 +389,7 @@ export function makeComposer(o: ComposeOptions): Composer {
       open = true;
       el.setAttribute("data-open", "");
       paintProgress(1);
-      void mount();
+      void tryMount();
     } else {
       box.style.height = `${closedH}px`;
       H.hold(closedH);
@@ -308,10 +403,14 @@ export function makeComposer(o: ComposeOptions): Composer {
     send,
     focus: () => void focus(),
     clear() {
-      ed?.clear();
-      err.textContent = "";
+      if (ed) ed.clear();
+      else {
+        draft.textContent = "";
+        paintStub();
+      }
+      setErr("");
       paintSend();
     },
-    value: () => (ed ? ed.markdown() : (o.text ?? "")),
+    value: () => (ed ? ed.markdown() : stubText().trim()),
   };
 }

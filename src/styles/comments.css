@@ -250,8 +250,10 @@
   pointer-events: none;
 }
 
+/* 编辑器加载好之前的替身：那一段能打纯文字，回车换的行照样显示。 */
 .cm-stub p {
-  margin: 0;
+  outline: none;
+  white-space: pre-wrap;
 }
 
 /* 下面那一行：左边工具栏（链接、公式时换成一个输入框），右边发送。和输入的地方隔开一截。 */
@@ -359,9 +361,9 @@
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  /* 透明度、位移由 compose.ts 按框展开的进度每帧画，不加过渡（不然「发送」比工具们慢半拍）。 */
   transition:
     scale var(--ms-release) var(--ease-release),
-    opacity var(--ms-calm) var(--ease-calm),
     background-color var(--ms-calm) var(--ease-calm);
 }
 
@@ -381,9 +383,10 @@
 }
 
 /* 没发出去的那句话：框里输入的地方下面一行。 */
+/* 从 0 高长出来（compose.ts 用 grow.ts）：上下不留内边距，不然收起时还剩一条缝。 */
 .cm-box > .cm-error {
   margin: 0;
-  padding: 0 12px 2px;
+  padding: 0 12px;
 }
 
 .cm-error {
