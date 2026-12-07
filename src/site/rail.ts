@@ -98,25 +98,69 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   const reading = () => hereAt(scrollY >= max - 1 ? max : scrollY, stops, max);
   // 亮的那一个此刻在第几行（连续的）：窄屏展开时按它把读到的那一节留在原来那个点旁边。
   let at = 0;
+  const paint = (row: number) => {
+    at = row;
+    here.style.setProperty("--at", row.toFixed(4));
+  };
+  // 平常一比一跟着滚动。落点表变了、页面却没滚（停在底部时评论晚到，页面长了，此刻不再是读到最后一节）：读者没动，
+  // 不一帧跳过去，用一根弹簧从此刻的位置走到新的读数；下一次滚动时接回一比一（mark 直接写，画出来的位置就是读数）。
+  const glide = new Spring(0);
+  let gliding = false;
+  const glideTick = (dt: number): boolean => {
+    if (!gliding || jump) return (gliding = false);
+    const f = feel();
+    const to = reading();
+    glide.step(to, f.move * boost(), dt, { aim: f.aim / boost() });
+    const done = glide.settled(to, 0.0005);
+    paint(done ? to : glide.x);
+    if (done) gliding = false;
+    return !done;
+  };
   const mark = () => {
     if (jump) return;
-    at = reading();
-    here.style.setProperty("--at", at.toFixed(4));
+    gliding = false;
+    paint(reading());
   };
+  /** 第 row 行附近，每一行对应页面多少像素（按这一张落点表）。 */
+  const pxPerRow = (row: number, s: number[], m: number) => (scrollAt(row + 0.001, s, m) - scrollAt(row - 0.001, s, m)) / 0.002;
   const place = () => {
+    const was = { stops, max };
     max = Math.max(document.documentElement.scrollHeight - innerHeight, 0);
     stops = spreadStops(
       heads.map((h) => (h ? anchorTop(h) : 0)),
       max,
     );
+    const first = !rail.hasAttribute("data-placed");
     rail.setAttribute("data-placed", "");
-    // 跳到一半正文变高了（上面的图片、公式晚到，浏览器为了不让字跳会自己挪一下滚动）：按新的落点接着跳，
-    // 不当成用户接管了。
     if (jump) {
-      window.scrollTo({ top: scrollAt(jump.r.x, stops, max), behavior: "instant" });
-      jump.set = scrollY;
+      if (Math.abs(scrollY - jump.set) > 1) {
+        // 跳到一半正文变高了（上面的图片、公式晚到，浏览器为了不让字跳会自己挪一下滚动）：按新的落点接着跳，
+        // 不当成用户接管了。
+        window.scrollTo({ top: scrollAt(jump.r.x, stops, max), behavior: "instant" });
+        jump.set = scrollY;
+      } else {
+        // 下面变了（评论晚到），页面没挪：只换坐标系，页面不动，亮的那一横从此刻对应的那一行接着走，最后照样停在
+        // 那一行的新落点上。按新落点把页面放一次，页面这一帧会凭空跳一截。
+        // 速度也一起换：弹簧走的是行，末尾几行每一行对应的像素跟着页面长了（长 400 时多一倍多），行速度不变的话
+        // 页面一帧从 35 像素变成 85。按新旧两张表在此刻这一行每行多少像素的比，把行速度、瞄准点离此刻的那一截一起缩放，
+        // 页面的速度、加速度都接得上。
+        const r = jump.r;
+        const x = reading();
+        const k = pxPerRow(r.x, was.stops, was.max) / (pxPerRow(x, stops, max) || 1);
+        const lead = r.aim - r.x;
+        r.shift(x - r.x);
+        if (Number.isFinite(k) && k > 0) {
+          r.v *= k;
+          r.aim = r.x + lead * k;
+        }
+      }
+      return;
     }
-    mark();
+    const to = reading();
+    if (first || Math.abs(to - at) < 0.0005) return mark();
+    if (!gliding) glide.hold(at);
+    gliding = true;
+    run(glideTick);
   };
   place();
   const watch = new ResizeObserver(place);
