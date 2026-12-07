@@ -54,8 +54,8 @@ export interface ComposeOptions {
    */
   keep(text: string): void;
   /**
-   * 框变高时页面怎么跟（src/motion/raise.ts、grow.ts 的 Lift）：keep 是要留在屏幕里的那一块（默认是框自己）；fit 只挤放不下的。
-   * 回复框：「回复」那一行（看得见在回谁），只挤放不下的。文末的框不给：读到底了就贴着底往上挤。
+   * 框变高、长出屏幕时视角往上抬，要留在屏幕里的那一块（src/motion/raise.ts、grow.ts 的 Lift）：默认是框自己；
+   * 回复框是「回复」那一行（看得见在回谁）。
    */
   lift?: Lift;
 }
@@ -186,7 +186,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   const el = h("div", { class: "cm-compose" }, [box]);
   /** 出错的那一行长出来、收回去：和框一样跟（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
-  const lift: Lift = { keep: o.lift?.keep ?? box, fit: o.lift?.fit };
+  const lift: Lift = { keep: o.lift?.keep ?? box };
 
   let ed: MdEditor | null = null;
   let open = false;
@@ -297,7 +297,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     return true;
   };
 
-  /** 这一程滚动跟不跟、跟几成：读到底了，框往上长、页面的底还贴着屏幕的底（src/motion/raise.ts）。 */
+  /** 这一程滚动跟不跟、跟几成：长完会超出屏幕的那一截，视角往上抬那么多（src/motion/raise.ts）。 */
   let raise: Raise | null = null;
   const animate = () => {
     if (!animating) {
@@ -308,7 +308,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 半路掉头、滚动还在跟着：同一程，接着按原来那几成走（原路回去）。从静止起步、或者读者已经接手了，按此刻重新定。
     if (!raise?.following()) {
       raise?.done();
-      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep, o.lift?.fit);
+      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep);
     } else raise.retarget(open ? openHeight() : closedH);
     run(tick);
   };
@@ -491,8 +491,8 @@ export function makeComposer(o: ComposeOptions): Composer {
     { rootMargin: "600px 0px" },
   );
   near.observe(el);
-  // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，读到底了也和展开
-  // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
+  // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，和展开
+  // 同一条规矩：超出屏幕的那一截同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
   // 打字（按键、输入、粘贴）之前、或者上一次处理完框长高时，页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前
   // 到没到底、在不在界线外」要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚打过字的（RAISE.typed）。
   let typedY = NaN;
@@ -509,7 +509,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
     const shift = performance.now() - typedAt < RAISE.typed ? scrollY - typedY : 0;
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, o.lift?.fit, shift);
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, shift);
     // 基准挪到处理完的此刻：同一次输入后框要是又长一次（公式字体晚到、重排），shift 只算这两次之间编辑器滚的，
     // 不把这里刚滚的那一截也算成编辑器的。
     typedY = scrollY;

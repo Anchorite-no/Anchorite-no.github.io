@@ -1,8 +1,8 @@
 // 新出来的一条（刚发的评论、打开的回复框）从 0 高长到自己的高：框每一帧真的变高，下面的东西被它推着走、
 // 速度和它的下沿一样（和折叠块一个说法，src/site/fold.ts）。里面的字不动，动的是能看见的范围。
 // 半路又要收（回复框点了取消）：从此刻的高度和速度掉头。
-// 读者在这里直接引起的（点开的回复框、在这里发出去的那一条），读到底了再长：页面的底贴着屏幕的底，上面的东西被它
-// 往上挤（src/motion/raise.ts）。别处发的、这里补上的那一条不挤：读者的眼睛在别处（浮层、那一句话上），挤了就把他
+// 读者在这里直接引起的（点开的回复框、在这里发出去的那一条）：长完会超出屏幕的那一截，把视角往上抬那么多
+// （src/motion/raise.ts）。别处发的、这里补上的那一条不挤：读者的眼睛在别处（浮层、那一句话上），挤了就把他
 // 正看着的东西挪走了。
 //
 // 长的东西自己上下不能有内边距、边框：高设成 0 也还剩那一截，新的一条第一帧就冒出来（一条评论原来上下各 12、顶上一条线，
@@ -14,13 +14,9 @@ import { run } from "../../motion/loop.ts";
 import { Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 
-/**
- * 读到底了跟着往上挤；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）；fit：只挤放不下的那一截，不管到没到底
- * （回复框，src/motion/raise.ts）。
- */
+/** 长出屏幕的那一截把视角往上抬（src/motion/raise.ts）；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）。 */
 export interface Lift {
   keep?: HTMLElement;
-  fit?: boolean;
 }
 
 interface Growing {
@@ -34,7 +30,7 @@ interface Growing {
 
 const growing = new Map<HTMLElement, Growing>();
 
-const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep, lift.fit) : null);
+const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep) : null);
 
 const tick = (dt: number): boolean => {
   const f = feel();

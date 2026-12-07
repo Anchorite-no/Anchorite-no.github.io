@@ -123,7 +123,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   }
 
   // 回复框：点「回复」在这一条下面长出来，再点收回去（半路也能掉头）。
-  const lift = { keep: item.querySelector<HTMLElement>(".cm-actions") ?? undefined, fit: true };
+  const lift = { keep: item.querySelector<HTMLElement>(".cm-actions") ?? undefined };
   let box: HTMLElement | null = null;
   let composer: Composer | null = null;
   let open = false;
@@ -150,10 +150,10 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
           const { comment } = await post(p, thread.ref, text, parent.id, html);
           k.clear();
           setOpen(false);
-          // 新的那一条从回复列表的底下长出来（读者在这里发的：读到底了往上挤）。
+          // 新的那一条从回复列表的底下长出来（读者在这里发的：长出屏幕的那一截往上挤）。
           const el = renderComment(p, thread, comment, parent, list);
           list?.append(el);
-          grow(el, 1, undefined, { fit: true });
+          grow(el, 1, undefined, {});
         },
       });
       composer = k;

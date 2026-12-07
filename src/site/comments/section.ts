@@ -123,7 +123,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
         if (!list.querySelector(".cm-list")) list.replaceChildren(renderList(p, null));
         const el = renderComment(p, thread, comment);
         list.querySelector(".cm-list")!.append(el);
-        // 读者在这里发的：读到底了往上挤（src/motion/raise.ts）。别处发的补上来（take）不挤。
+        // 读者在这里发的：长出屏幕的那一截往上挤（src/motion/raise.ts）。别处发的补上来（take）不挤。
         grow(el, 1, undefined, {});
         paintCount();
       },
