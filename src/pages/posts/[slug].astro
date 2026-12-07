@@ -155,6 +155,21 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
         </div>
       )
     }
+    {/*
+      轴吸在哪（--rail-top，prose.css）要在第一次画出来之前定好：src/site/rail.ts 是模块脚本，页面画出来以后才跑，
+      刷新、后退回到文章中间时，头一帧轴会先画在顶栏下面 32，再跳到大标题那一行（量到 118 → 146）。
+      解析到这里时上面的东西都在了，量法和 rail.ts 的 settle 一样，之后上面变高变矮由它接着管。
+    */}
+    {
+      marks.length >= 2 && (
+        <script is:inline>
+          (function (rail) {
+            for (var y = 0, e = rail; e; e = e.offsetParent) y += e.offsetTop;
+            rail.style.setProperty("--rail-top", y + "px");
+          })(document.currentScript.previousElementSibling);
+        </script>
+      )
+    }
     </div>
   </article>
 </Site>

@@ -40,10 +40,22 @@ function init(): void {
   const on = { signal: ac.signal, passive: true };
   rail.style.setProperty("--rail-grow", `${RAIL.grow}px`);
 
+  // 这一列在页面最顶上时离页面顶多远：轴就吸在这个高度（prose.css 的 --rail-top），滚到哪都不动。
+  // 按排版一层层加 offsetTop，不按屏幕上的位置：换页时这一列和整页带着 translate 浮上来，屏幕上的位置差着那一截。
+  // 上面的东西变高变矮（一组的目录开收、字体晚到、窗口变了）页面也跟着变高变矮，下面的 ResizeObserver 会重量。
+  let top = NaN;
+  const settle = () => {
+    let y = 0;
+    for (let e: HTMLElement | null = rail; e; e = e.offsetParent instanceof HTMLElement ? e.offsetParent : null) y += e.offsetTop;
+    if (y === top) return;
+    top = y;
+    rail.style.setProperty("--rail-top", `${y}px`);
+  };
   // 字往左长，左边空白够不够：不够就往右长、盖在正文开头上（data-tight）。横的字从这一列长出来，按这一列量。
   // 窗口变了、滚动条出来或者没了（栏跟着挪半个滚动条），都重量；页面只是变高（折叠块开收）时量出来一样，不写。
   let room = NaN;
   const fit = () => {
+    settle();
     const now = Math.max(rail.getBoundingClientRect().left - RAIL.edge, 0);
     if (now === room) return;
     room = now;
