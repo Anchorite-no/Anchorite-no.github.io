@@ -177,9 +177,10 @@ export function scriptJson(value: unknown): string {
 
 /**
  * 登录完 GitHub 把读者送回来的那一页。
- * - 小窗口登录的（读者还在文章页上）：结果交给打开它的那一页，只交给认得的那个网址来源，然后关掉自己。没登录上
- *   也交回去（{ error }），由文章页在登录按钮旁边说为什么、给「再登录一次」：错在哪就在哪说（第 7 条）。
- *   只有知道文章页来源时（sure）才这样；不知道就留在小窗口里说。
+ * - 小窗口登录的（读者还在文章页上）：结果交给打开它的那一页，只交给认得的那个网址来源。没登录上也交回去
+ *   （{ error }），由文章页在登录按钮旁边说为什么、给「再登录一次」：错在哪就在哪说（第 7 条）。只有知道文章页
+ *   来源时（sure）才交。窗口不自己关：文章页收到了由它来关；消息丢了（文章页换了、没在听），窗口留着，
+ *   过一会儿还开着就在原地说清楚，登录好了的给一个带码回文章的链接，登录照样能接上。
  * - 整页跳过来的（手机上小窗口被拦了）：带着一次性的码回到文章，文章再拿码换令牌，令牌不进网址和浏览历史。
  *   没登录上就在这一页说清楚，给回文章的链接。
  * - 什么都没带（后退回到了已经用过的登录）：安静地回到文章，不报错（第 10 条）。
@@ -194,18 +195,20 @@ export function callbackPage(o: { origin: string; back: string; sure?: boolean; 
 <script>
 const o = ${data};
 const msg = document.getElementById("msg");
-if (o.error) {
-  if (window.opener && o.sure) {
-    window.opener.postMessage({ anchoriteLogin: { error: o.error } }, o.origin);
-    window.close();
-  }
-  msg.textContent = "没登录上：" + o.error + "。";
-  const a = document.createElement("a"); a.href = o.back; a.textContent = "回到文章";
+const back = (text, href) => {
+  const a = document.createElement("a"); a.href = href; a.textContent = text;
   msg.append(" ", a);
+};
+if (o.error) {
+  msg.textContent = "没登录上：" + o.error + "。";
+  back("回到文章", o.back);
+  if (window.opener && o.sure) window.opener.postMessage({ anchoriteLogin: { error: o.error } }, o.origin);
 } else if (window.opener && o.grant) {
   window.opener.postMessage({ anchoriteLogin: o.grant }, o.origin);
-  window.close();
-  msg.textContent = "登录好了，可以关掉这个窗口。";
+  setTimeout(() => {
+    msg.textContent = "登录好了，但文章页没接到。";
+    back("回到文章接着登录", o.back + "#comments-login=" + encodeURIComponent(o.code || ""));
+  }, 2000);
 } else if (o.code) {
   location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code));
 } else {
