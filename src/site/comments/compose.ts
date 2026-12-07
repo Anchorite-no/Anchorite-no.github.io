@@ -282,7 +282,9 @@ export function makeComposer(o: ComposeOptions): Composer {
         delete el.dataset.closing;
       }
       paintProgress(open ? 1 : 0);
+      // 框高和出错那一行的高同一时刻成对记下：框的 ResizeObserver 拿两者的差算打字多出来的那一份。
       restH = box.getBoundingClientRect().height;
+      errH = err.hidden ? 0 : err.getBoundingClientRect().height;
       raise?.at(restH);
       raise?.done();
       raise = null;
