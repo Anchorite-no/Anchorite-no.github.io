@@ -32,8 +32,9 @@
 // 半路被接手（掉头、又去了别处）：位置和速度原样接着。掉头（新目标在背后）时瞄准点从此刻的位置重新出发（和松手一样）。
 // 瞄准点是落后于目标、还在往原目标走的那个点；留着它，掉头以后弹簧还会把东西往原处拉一阵，看着刹不住、冲出去一大截再回来
 // （用户指出过；打开第 5 帧就返回时，月日要多冲 100 多像素）。真实的东西被叫回来的那一刻就开始刹，只靠惯性滑出去一点。
-// 新目标还在前面（又去了别处、大体同向）就不刹：瞄准点的各级摆成照此刻速度匀速走着的样子，加速度也接上，再被新目标拉过去
-// （瞄准点有四级，全从此刻出发的话正在快飞的东西会被拉住、几乎停下再重新加速）。横、竖、字号三根弹簧各看各的。
+// 新目标还在前面（又去了别处、大体同向）就不刹：瞄准点各级原样接着（它们就是「正往前去」的真实状态，连正在加速的劲都在），
+// 越过新目标的那几级截到新目标，不冲过头再回来（瞄准点有四级，全从此刻出发的话正在快飞的东西会被拉住、几乎停下再重新加速）。
+// 横、竖、字号三根弹簧各看各的。一个整体被接手后会重定频率倍数，定完再按最后的倍数摆瞄准点，接手那一刻的加速度接得上。
 //
 // 看着同时出发、同时到：一个整体（data-whole，年份和月日）的各部分，路长不一样。同一个手感下，路长的一起步
 // 位移就大、先看得出在动；路短的先只剩下几像素、先看着到了。所以路短的那部分调两个旋钮：瞄准点跟得快一点，
@@ -97,6 +98,11 @@ interface Mover {
   dy: number;
   /** 这一程从静止起步的那一刻（performance.now()），第一帧用过就拿掉；正在动的没有。 */
   born?: number;
+  /**
+   * 半路被接手、照原来的劲接着走的那几根弹簧，接手那一刻的加速度（掉头的那根没有）。这一程的频率倍数定下来以后，
+   * 按最终的倍数把瞄准点摆好，加速度才接得上（见 keep）。p 是沿路走的进度。
+   */
+  hand?: { x?: number; y?: number; s?: number; p?: number };
 }
 
 export type Pt = [number, number];
@@ -215,13 +221,16 @@ export function paceTo(d: number, stop: number, still: number, freq: number, o: 
 
 /**
  * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点连同前面几级，频率和瞄准点按它这一程的）往下走，多久以后只剩不到
- * `still` 像素（秒）。用弹簧的副本算，不动它本身。
+ * `still` 像素（秒）。用弹簧的副本算，不动它本身。半路被接手、接着走的那几根，副本先按这个频率摆好瞄准点（和 keep 一样），
+ * 推出来的才是真的会走的样子。
  */
 function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   const h = 1 / 240;
   const P = m.path;
+  const hand = m.hand;
   if (P) {
     const p = P.p.clone();
+    aimAt(p, hand?.p, 1, fr);
     for (let t = 0; t < 10; t += h) {
       if ((1 - p.x) * P.len < still) return t;
       p.step(1, fr, h, o);
@@ -230,6 +239,8 @@ function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   }
   const x = m.x.clone();
   const y = m.y.clone();
+  aimAt(x, hand?.x, m.lx, fr);
+  aimAt(y, hand?.y, m.ly, fr);
   for (let t = 0; t < 10; t += h) {
     if (Math.hypot(m.lx - x.x, m.ly - y.x) < still) return t;
     x.step(m.lx, fr, h, o);
@@ -738,14 +749,17 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
   const o = flyAim(m.lag, m.aimK);
   // 此刻的加速度：沿路走的按路算（x、y 两根弹簧这时由进度摆着，算不出来）。下面接手、换路都要从它接着。
   const acc = accelOf(m, w);
+  m.hand = undefined;
   if (!resting) {
     // 半路被接手（见文件开头「半路被接手」）：位置和速度接着。横、竖、字号各一根弹簧，各看新目标在哪：在背后（掉头）就
-    // 从此刻出发、立刻开始刹；还在前面（又去了别处、大体同向）就照此刻的速度、加速度接着走。瞄准点有四级，全从此刻出发的话
-    // 要穿过四级才转得过来，正在快飞的东西会被拉住、几乎停下再重新加速，看着是一次没有理由的急刹。
+    // 从此刻出发、立刻开始刹；还在前面（又去了别处、大体同向）就照原来的劲接着走，越过新目标的截掉。沿路走的那一程里
+    // 横、竖两根的瞄准点没人管，按此刻的速度、加速度摆（cruise）。
     const sa = w * w * (m.s.aim - m.s.x) - 2 * w * m.s.v;
-    handOver(m.x, m.lx, acc[0], fr, o);
-    handOver(m.y, m.ly, acc[1], fr, o);
-    handOver(m.s, m.ls, sa, fr, o);
+    m.hand = {
+      x: handOver(m.x, m.lx, acc[0], fr, o, !!old),
+      y: handOver(m.y, m.ly, acc[1], fr, o, !!old),
+      s: handOver(m.s, m.ls, sa, fr, o, false),
+    };
   }
   if (old && old.home === there) {
     const home = startOf(old);
@@ -784,17 +798,52 @@ function route(m: Mover, resting: boolean, fr: number, here: string, there: stri
   m.path = pathOf([segOf(a, c1, c2, b)], p, null);
   const L = m.path.len;
   const speed = Math.hypot(v[0], v[1]);
-  const along = speed > 0 ? (acc[0] * v[0] + acc[1] * v[1]) / speed : 0;
-  p.cruise(L > 0 ? speed / L : 0, L > 0 ? along / L : 0, fr, o);
+  const along = L > 0 && speed > 0 ? (acc[0] * v[0] + acc[1] * v[1]) / speed / L : 0;
+  p.cruise(L > 0 ? speed / L : 0, along, fr, o);
+  p.clip(1);
+  m.hand = { ...m.hand, p: along };
 }
 
 /**
- * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`，之后按频率 `fr`、瞄准点 `o` 走）：新目标在背后就掉头，瞄准点
- * 从此刻出发、立刻开始刹，不往原处冲；还在前面就接着走，位置、速度、加速度都接得上。
+ * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`，之后按频率 `fr`、瞄准点 `o` 走）。
+ * - 新目标在背后（掉头）：瞄准点从此刻出发、立刻开始刹，不往原处冲。返回 undefined。
+ * - 还在前面：瞄准点各级原样接着，它们就是「正往前去」的真实状态，连正在加速的那股劲都在（全从此刻出发的话，四级要穿过
+ *   四级才转得过来，正在飞的东西会被拉住、几乎停下再重新加速；按此刻速度重摆的话，刚起步时那股劲又丢了）。越过新目标的
+ *   那几级截到新目标，不照原来的劲冲过头再回来。`stale`：各级没人管（沿路走时横竖两根），按此刻速度、加速度摆。
+ *   返回接手那一刻的加速度，频率倍数定下来以后按它摆瞄准点（keep）。
  */
-function handOver(sp: Spring, target: number, a: number, fr: number, o: StepOptions): void {
-  if (sp.v * (target - sp.x) < 0) sp.release(sp.v);
-  else sp.cruise(sp.v, a, fr, o);
+function handOver(sp: Spring, target: number, a: number, fr: number, o: StepOptions, stale: boolean): number | undefined {
+  if (sp.v * (target - sp.x) < 0) {
+    sp.release(sp.v);
+    return undefined;
+  }
+  if (stale) sp.cruise(sp.v, a, fr, o);
+  sp.clip(target);
+  return a;
+}
+
+/** 按频率 `fr`（已经乘上这一程最后的倍数）把一根接着走的弹簧的瞄准点摆到让此刻加速度正好是 `a` 的地方，越过 `target` 的截掉。 */
+function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): void {
+  if (a === undefined) return;
+  const w = 2 * Math.PI * fr;
+  sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
+  sp.clip(target);
+}
+
+/**
+ * 这一程的频率倍数定下来了（一个整体被半路接手时会放慢去等最晚的那部分）：接着走的那几根按最后的倍数摆瞄准点，
+ * 接手那一刻的加速度才接得上。倍数没变就是原样（摆出来就是原来的瞄准点）。
+ */
+function keep(m: Mover, fr: number): void {
+  const h = m.hand;
+  m.hand = undefined;
+  if (!h) return;
+  if (m.path) aimAt(m.path.p, h.p, 1, fr);
+  else {
+    aimAt(m.x, h.x, m.lx, fr);
+    aimAt(m.y, h.y, m.ly, fr);
+  }
+  aimAt(m.s, h.s, m.ls, fr);
 }
 
 /**
@@ -1435,6 +1484,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       [m.pace, m.aimK] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
     });
   }
+  // 频率倍数都定下来了：半路被接手、接着走的那几根按最后的倍数摆瞄准点，接手那一刻的加速度接得上。
+  for (const { mover } of moving) keep(mover, fr * mover.pace);
   // 标题换行的走法（见文件开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
   for (const p of pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
   paint(list);

@@ -178,7 +178,7 @@ test("慢半拍加在最外面那一级上：起步晚、到得晚", () => {
   assert.ok(half(0.07) > half(0) + 2, `一半路：${half(0)} 帧，慢半拍 ${half(0.07)} 帧`);
 });
 
-test("同向接手（cruise）：位置、速度、加速度都接得上，之后不急刹；掉头（release）才立刻刹", () => {
+test("按此刻速度重摆（cruise）：位置、速度、加速度都接得上，之后不急刹；全从此刻出发（release）会急刹", () => {
   const o = { aim: 0.044, stages: 4 };
   const fly = () => {
     const s = new Spring(0);
@@ -205,4 +205,39 @@ test("同向接手（cruise）：位置、速度、加速度都接得上，之�
   const v0 = before.v;
   assert.ok(lowest(kept) > 0.95 * v0, `同向接手后速度掉到 ${(lowest(kept) / v0).toFixed(2)} 倍`);
   assert.ok(lowest(braked) < 0.2 * v0, "对照：从此刻出发会急刹、几乎停下");
+});
+
+test("同向接手、各级原样接着：刚起步就接手也接着加速；新目标就在眼前时截到新目标，冲过头不比立刻刹多", () => {
+  const o = { aim: 1 / (2 * Math.PI * 3.6), stages: 4 };
+  const fly = (n: number) => {
+    const s = new Spring(0);
+    for (let i = 0; i < n; i++) s.step(400, 3.6, FRAME, o);
+    return s;
+  };
+  // 第 5 帧接手、新目标更远：每帧走的照样一帧比一帧多（按此刻速度重摆的话，刚起步那股劲就丢了）。
+  const early = fly(5);
+  early.clip(700);
+  let last = early.v;
+  for (let i = 0; i < 6; i++) {
+    early.step(700, 3.6, FRAME, o);
+    assert.ok(early.v > last, `第 ${i + 1} 帧速度没涨：${last.toFixed(0)} → ${early.v.toFixed(0)}`);
+    last = early.v;
+  }
+  // 第 12 帧（快到最快）接手、新目标只在前面 5 像素：截了以后冲过头和立刻刹差不多；不截（或者按此刻速度一直匀速走着摆）要冲过去一大截。
+  const over = (s: Spring, t: number) => {
+    let most = 0;
+    for (let i = 0; i < 60; i++) {
+      s.step(t, 3.6, FRAME, o);
+      most = Math.max(most, s.x - t);
+    }
+    return most;
+  };
+  const near = fly(12).x + 5;
+  const cut = fly(12);
+  cut.clip(near);
+  const braked = fly(12);
+  braked.release(braked.v);
+  const [oc, ob, ok] = [over(cut, near), over(braked, near), over(fly(12), near)];
+  assert.ok(oc < ob * 1.3, `截了冲过 ${oc.toFixed(1)}，立刻刹 ${ob.toFixed(1)}`);
+  assert.ok(ok > 50, `对照：不截冲过 ${ok.toFixed(1)}`);
 });

@@ -121,9 +121,10 @@ export class Spring {
   }
 
   /**
-   * 接着走：正以速度 `v`、加速度 `a` 动着的东西换了目标、新目标大体还在前面（不是掉头）。瞄准点摆在让此刻加速度正好是
-   * `a` 的地方，前面几级摆成「按这个速度一直匀速走着」时的样子（每一级比后一级往前 时间常数 × v），之后才被新目标慢慢拉过去：
-   * 位置、速度、加速度都接得上，不急刹一下再重新加速。`freq`、`o` 是之后 step 要用的。
+   * 接着走：正以速度 `v`、加速度 `a` 动着、瞄准点前面几级却没人管（比如一直由别处摆着位置）的东西换了目标、新目标大体
+   * 还在前面。瞄准点摆在让此刻加速度正好是 `a` 的地方，前面几级摆成「按这个速度一直匀速走着」时的样子（每一级比后一级
+   * 往前 时间常数 × v）：位置、速度、加速度都接得上。各级本来就在跟着走的，原样接着更好（连「正在加速」的那股劲也在），
+   * 不用它。摆出来的可能越过新目标，接着要 clip。`freq`、`o` 是之后 step 要用的。
    * 掉头（新目标在背后）用 release：瞄准点从此刻出发，立刻开始刹车，不往原处冲。
    */
   cruise(v: number, a: number, freq: number, o: StepOptions = {}): void {
@@ -138,6 +139,18 @@ export class Spring {
       this.pre[j] = src;
       src += (j === 0 ? tau + (o.lead ?? 0) : tau) * v;
     }
+  }
+
+  /**
+   * 瞄准点（连同前面几级）越过 `target` 的截到 `target`（从此刻的位置朝 target 看）。正往前飞的东西改去近一点的地方：
+   * 各级原样接着是「正往前去」的真实状态，但越过新目标的那几级会照原来的劲把它往前带、冲过头再回来，截掉那一截。
+   */
+  clip(target: number): void {
+    const d = Math.sign(target - this.x);
+    if (!d) return;
+    const cut = (q: number) => ((q - target) * d > 0 ? target : q);
+    this.aim = cut(this.aim);
+    for (let j = 0; j < this.pre.length; j++) this.pre[j] = cut(this.pre[j]);
   }
 
   /** 整体平移（换坐标系时用：画出来的位置不变，速度不变）。 */
