@@ -195,8 +195,9 @@ export function makeComposer(o: ComposeOptions): Composer {
   const H = new Spring(0);
   let animating = false;
   let closedH = 0;
-  /** 上一次量到的框高（开收以外一下子变高变矮时，看变了多少）。 */
+  /** 上一次量到的框高（开收以外一下子变高变矮时，看变了多少）、出错那一行的高。 */
   let restH = NaN;
+  let errH = 0;
 
   const isEmpty = () => (ed ? ed.empty() : !stubText().trim());
 
@@ -492,9 +493,13 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 同一条规矩：页面的底贴着屏幕的底，同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
   new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
-    // 出错的那一行正在长、收：那是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里不每帧重算。
-    if (open && !animating && !isGrowing(err) && !Number.isNaN(restH)) nudge(box, now - restH, o.stay);
+    const e = err.hidden ? 0 : err.getBoundingClientRect().height;
+    // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
+    // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
+    const d = now - restH - (isGrowing(err) ? e - errH : 0);
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.stay);
     restH = now;
+    errH = e;
     o.onResize?.();
   }).observe(box);
 
