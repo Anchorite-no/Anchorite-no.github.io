@@ -8,8 +8,11 @@
 import type { Comment, PostThreads, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 
-/** 登录服务的地址。部署好以后写在这里（或者构建时给 PUBLIC_COMMENTS_URL）。 */
-const SERVICE: string = (import.meta.env.PUBLIC_COMMENTS_URL as string | undefined) ?? "";
+/**
+ * 登录服务的地址（server/comments，部署在 comments.zjurun.xyz）。构建时给 PUBLIC_COMMENTS_URL 可以换；
+ * 给空字符串就关掉：开发时用存在浏览器里的假数据，正式站上不开评论。
+ */
+const SERVICE: string = (import.meta.env.PUBLIC_COMMENTS_URL as string | undefined) ?? "https://comments.zjurun.xyz";
 export const REPO = "Anchorite-no/Anchorite-no.github.io";
 /** 开不开评论：配了登录服务，或者在本地开发（用假的）。构建时文章页按它决定放不放文末那一块。 */
 export const COMMENTS_ON = !!SERVICE || import.meta.env.DEV;

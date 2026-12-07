@@ -88,7 +88,7 @@ createServer(async (req, res) => {
         envLine("REPO", repo),
         envLine("CATEGORY", category),
         envLine("PUBLIC_URL", publicUrl),
-        envLine("DEV_ORIGINS", "http://localhost:4321,http://localhost:4333"),
+        envLine("DEV_ORIGINS", Array.from({ length: 15 }, (_, i) => `http://localhost:${4321 + i}`).join(",")),
         envLine("GITHUB_APP_ID", String(app.id)),
         envLine("GITHUB_CLIENT_ID", app.client_id),
         envLine("GITHUB_CLIENT_SECRET", app.client_secret),
