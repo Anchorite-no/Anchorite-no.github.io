@@ -49,7 +49,11 @@ function init(): void {
     orphans: [],
     likes: new Map(),
     mine: new Set(),
-    liking: new Set(),
+    wants: new Map(),
+    syncs: new Map(),
+    touched: new Set(),
+    likeMissed: new Map(),
+    likesMissing: null,
     me: api.me(),
     signal: ac.signal,
     listeners: new Set(),
@@ -76,14 +80,44 @@ function init(): void {
   // 按下鼠标也算（拖滚动条、中键滚动不发 wheel）；不听 scroll：浏览器刷新时恢复滚动位置也会发。
   for (const type of ["wheel", "touchstart", "keydown", "pointerdown"] as const) addEventListener(type, () => (moved = true), { once: true, passive: true, signal: ac.signal });
 
-  const load = async () => {
-    section.loading();
-    // 评论和喜欢一起去读，各自回来各自放：喜欢慢、没读到，都不拦着评论（第 12 条）。
-    // 先接住结果（成或败）：评论还没回来时它要是先失败了，不算没人管的失败。
-    const likes = api.likes(p.post).then(
+  /**
+   * 去读喜欢。先接住结果（成或败）：评论还没回来时它要是先失败了，不算没人管的失败。从这一刻起读者动过的心记在 touched
+   * 里，读回来的那份不盖掉它们（page.ts 的 takeLikes）。
+   */
+  const readLikes = () => {
+    p.touched.clear();
+    return api.likes(p.post).then(
       (got) => got,
       () => null,
     );
+  };
+
+  /**
+   * 喜欢读回来了：摆上去（读进来的，线和气泡直接摆好，不从无到有长出来）。没读到：数空着看起来像是没人喜欢，文末说一句、
+   * 旁边是「再读一次」（第 7 条），这一块重画时也还在（likesMissing）。
+   */
+  const placeLikes = (got: Awaited<ReturnType<typeof readLikes>>) => {
+    if (ac.signal.aborted) return;
+    if (!got) {
+      p.likesMissing = () => {
+        p.likesMissing = null;
+        section.likesNote();
+        void readLikes().then(placeLikes);
+      };
+      section.likesNote();
+      return;
+    }
+    p.likesMissing = null;
+    section.likesNote();
+    takeLikes(p, got);
+    anchorAll(p);
+    changed(p, { kind: "load" });
+  };
+
+  const load = async () => {
+    section.loading();
+    // 评论和喜欢一起去读，各自回来各自放：喜欢慢、没读到，都不拦着评论（第 12 条）。
+    const likes = readLikes();
     try {
       p.data = await api.load(p.post);
     } catch (e) {
@@ -92,15 +126,7 @@ function init(): void {
       return;
     }
     if (ac.signal.aborted) return;
-    void likes.then((got) => {
-      if (ac.signal.aborted) return;
-      // 没读到：数空着看起来像是没人喜欢，在「喜欢这一篇」旁边说一句；读者再点心时这句话收掉，照常去点。
-      if (!got) return section.likesFailed();
-      takeLikes(p, got);
-      anchorAll(p);
-      // 读进来的，线和气泡直接摆好，不从无到有长出来（只有读者自己做的才长）。
-      changed(p, { kind: "load" });
-    });
+    void likes.then(placeLikes);
     anchorAll(p);
     section.render();
     changed(p, { kind: "load" });

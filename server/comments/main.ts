@@ -20,7 +20,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { checkLike, checkRef, isReader } from "../../src/lib/thread.ts";
 import { GitHub, GitHubError, type Config } from "./github.ts";
 import { Likes } from "./likes.ts";
-import { allowOrigin, callbackPage, pageText, parseCookies, RateLimit, safeReturn, TtlMap, type Grant } from "./logic.ts";
+import { allowOrigin, callbackPage, ipKey, pageText, parseCookies, RateLimit, safeReturn, TtlMap, type Grant } from "./logic.ts";
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -261,15 +261,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!origin) return oops(res, 403, "这个网页不能来点喜欢", cors);
     const ask = checkLike(await readJson(req));
     if (typeof ask === "string") return oops(res, 400, ask, cors);
-    if (!limits.like.hit(ip, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
-    if (ask.on && !limits.likeKey.hit(`${ip}\u0000${ask.key}`, now)) return oops(res, 429, "今天从你这个网络点这里的喜欢太多了，明天再试", cors);
+    // 按地址限频时 IPv6 按 /64 算（换着末尾的地址绕不过去）。
+    const where = ipKey(ip);
+    if (!limits.like.hit(where, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
+    // 只有真要多一个喜欢时才扣（同一个人来回点不占这个网络里别人的额度）。
+    const fresh = ask.on && !likes.has(ask.key, ask.reader);
+    if (fresh && !limits.likeKey.hit(`${where} ${ask.key}`, now)) return oops(res, 429, "今天从你这个网络点这里的喜欢太多了，明天再试", cors);
     // 喜欢的那篇文章、那一句在不在博客上（和开帖子一样）；取消不用查：没有的东西取消了也什么都不变。
+    // 前后文也核对：核对上的才能更新存着的那一份（likes.ts）。不查博客时（本地）当核对过。
+    let sure = !checkPosts;
     if (ask.on && checkPosts) {
       const text = await postText(ask.post);
       if (text === null) return oops(res, 404, "博客上没有这篇文章", cors);
       if (ask.ref && !text.includes(ask.ref.quote.replace(/\s+/g, ""))) return oops(res, 409, "文章里找不到这句话，可能刚改过，刷新一下再试", cors);
+      sure = !!ask.ref && text.includes(`${ask.ref.prefix}${ask.ref.quote}${ask.ref.suffix}`.replace(/\s+/g, ""));
     }
-    const n = likes.set(ask.post, ask.key, ask.reader, ask.on, now, ask.ref);
+    const n = likes.set(ask.post, ask.key, ask.reader, ask.on, now, ask.ref, sure);
     return send(res, 200, { n }, { ...cors, "cache-control": "no-store" });
   }
 

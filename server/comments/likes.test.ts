@@ -32,3 +32,21 @@ test("一句话：原文记下来；没人喜欢了就不再给；别的文章�
   db.set("p1", key, a, false, 3);
   assert.deepEqual(db.forPost("p1").quotes, []);
 });
+
+test("一句话的前后文：核对过的能盖掉，没核对上的只在还没有时记；没人喜欢了那一行删掉", () => {
+  const db = new Likes(":memory:");
+  const ref: QuoteThread = { kind: "quote", post: "p1", quote: "同一句。", prefix: "第一处前", suffix: "第一处后" };
+  const key = threadKey(ref);
+  db.set("p1", key, a, true, 1, { ...ref, prefix: "瞎编的" });
+  assert.equal(db.forPost("p1").quotes[0].prefix, "瞎编的");
+  db.set("p1", key, b, true, 2, ref, true);
+  assert.equal(db.forPost("p1").quotes[0].prefix, "第一处前");
+  db.set("p1", key, a, true, 3, { ...ref, prefix: "又瞎编" });
+  assert.equal(db.forPost("p1").quotes[0].prefix, "第一处前");
+  assert.ok(db.has(key, a) && !db.has(key, "CCCCCCCCCCCCCCCCCCCCCC"));
+  db.set("p1", key, a, false, 4);
+  db.set("p1", key, b, false, 5);
+  // 删掉以后，下一个没核对上的又能先记下（不会永远钉着旧的那份）。
+  db.set("p1", key, a, true, 6, { ...ref, prefix: "新的" });
+  assert.equal(db.forPost("p1").quotes[0].prefix, "新的");
+});

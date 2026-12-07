@@ -54,20 +54,29 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
-/** 固定窗口限频：同一个人（或同一个地址）在 windowMs 里最多 limit 次。时间从外面传进来，好测。 */
+/**
+ * 固定窗口限频：同一个人（或同一个地址）在 windowMs 里最多 limit 次。时间从外面传进来，好测。
+ * 最多记 maxKeys 个：窗口长（一天）时有人换着地址来，过期的清不掉，表会一直长；满了就不收新的（新来的那一次不算数）。
+ */
 export class RateLimit {
   private hits = new Map<string, { start: number; n: number }>();
   private readonly limit: number;
   private readonly windowMs: number;
-  constructor(limit: number, windowMs: number) {
+  private readonly maxKeys: number;
+  constructor(limit: number, windowMs: number, maxKeys = 100_000) {
     this.limit = limit;
     this.windowMs = windowMs;
+    this.maxKeys = maxKeys;
   }
 
   /** 这一次算不算数：没超就记上返回 true，超了返回 false。 */
   hit(key: string, now: number): boolean {
     const h = this.hits.get(key);
     if (!h || now - h.start >= this.windowMs) {
+      if (!h && this.hits.size >= this.maxKeys) {
+        this.sweep(now);
+        if (this.hits.size >= this.maxKeys) return false;
+      }
       this.hits.set(key, { start: now, n: 1 });
       if (this.hits.size > 10000) this.sweep(now);
       return true;
@@ -80,6 +89,24 @@ export class RateLimit {
   private sweep(now: number): void {
     for (const [k, h] of this.hits) if (now - h.start >= this.windowMs) this.hits.delete(k);
   }
+}
+
+/**
+ * 限频认的「同一个地址」：IPv4 是整个地址；IPv6 取前 64 位（一户人家一般拿到一整个 /64，脚本换着末尾的地址就能绕过）。
+ * IPv4 映射成的 IPv6（::ffff:1.2.3.4）当 IPv4 算。
+ */
+export function ipKey(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (v4) return v4[1];
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const a = head ? head.split(":") : [];
+  const b = tail ? tail.split(":") : [];
+  const full = ip.includes("::") ? [...a, ...Array(Math.max(8 - a.length - b.length, 0)).fill("0"), ...b] : a;
+  return `${full
+    .slice(0, 4)
+    .map((g) => (parseInt(g, 16) || 0).toString(16))
+    .join(":")}::/64`;
 }
 
 /** 到时间就忘的小表：一次性的码、读者令牌认出的是谁、文章在不在，都用它记一会儿。 */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { test } from "node:test";
-import { allowOrigin, appJwt, callbackPage, pageText, parseCookies, RateLimit, safeReturn, scriptJson, toGrant, TtlMap } from "./logic.ts";
+import { allowOrigin, appJwt, callbackPage, ipKey, pageText, parseCookies, RateLimit, safeReturn, scriptJson, toGrant, TtlMap } from "./logic.ts";
 
 const site = "https://example.github.io";
 const allowed = [site, "http://localhost:4321"];
@@ -95,4 +95,23 @@ test("文章页的字：去掉标签、脚本、样式，解开实体，空白�
 <script>var s = "不算";</script><template>也不算</template><span class="katex"><math><annotation>x^2</annotation></math><span aria-hidden="true">x2</span></span>`;
   assert.equal(pageText(html), "弹簧的状态就是<动画>的进度！一x^2x2");
   assert.equal(pageText("&bogus; &#0; &amp;"), "&bogus;&#0;&");
+});
+
+test("限频认的地址：IPv4 整个，IPv6 前 64 位（同一个 /64 换着末尾也是同一个），映射的 IPv4 当 IPv4", () => {
+  assert.equal(ipKey("1.2.3.4"), "1.2.3.4");
+  assert.equal(ipKey("::ffff:1.2.3.4"), "1.2.3.4");
+  assert.equal(ipKey("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+  assert.equal(ipKey("2001:db8:1:2:bbbb:cccc:dddd:eeee"), "2001:db8:1:2::/64");
+  assert.equal(ipKey("2001:db8::5"), "2001:db8:0:0::/64");
+  assert.notEqual(ipKey("2001:db8:1:3::1"), ipKey("2001:db8:1:2::1"));
+});
+
+test("限频的表满了不收新的：换着地址来，表不会一直长", () => {
+  const r = new RateLimit(5, 1000, 2);
+  assert.ok(r.hit("a", 0));
+  assert.ok(r.hit("b", 0));
+  assert.ok(!r.hit("c", 10));
+  assert.ok(r.hit("a", 20));
+  // 过期的清掉以后又能收。
+  assert.ok(r.hit("c", 2000));
 });

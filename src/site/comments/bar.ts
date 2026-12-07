@@ -20,7 +20,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import type { Marks } from "./marks.ts";
-import { changed, keepFailed, post, putDraft, saveKept, sentence, setHeart, takeDraft, type Page } from "./page.ts";
+import { changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, takeDraft, wantedOn, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -142,7 +142,9 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   const sizes = () => {
     const row = inner.firstElementChild as HTMLElement;
-    return { chip: talkBtn.offsetLeft + talkBtn.offsetWidth + 4, menu: row.offsetWidth, h: inner.offsetHeight };
+    // 两头各留一样的内边距（row.offsetLeft 就是左边那一截）：只量这一排按钮的宽，右边会被裁掉一截，
+    // 「搜索」离右边比「喜欢」离左边近（用户指出过）。
+    return { chip: talkBtn.offsetLeft + talkBtn.offsetWidth + row.offsetLeft, menu: row.offsetLeft * 2 + row.offsetWidth, h: inner.offsetHeight };
   };
 
   /** 出错的话：在小条现在的宽里折行（只露出两个按钮时也不被裁掉一半），小条长高。 */
@@ -179,36 +181,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     run(tick);
   };
 
-  /** 小条上的喜欢，读者要的那一头：还没和服务对上时有值（见按钮的点击）。 */
-  let likeWant: { key: string; on: boolean; ref: QuoteThread } | null = null;
-  let likeSyncing = false;
-  const likeSync = async () => {
-    likeSyncing = true;
-    let last = "";
-    try {
-      while (likeWant) {
-        const w = likeWant;
-        last = w.key;
-        // 这一句先加进数据里：有了线和气泡的位置（不用开帖子）。
-        changed(p, { kind: "thread", thread: sentence(p, w.ref) });
-        if (p.mine.has(w.key) !== w.on) await setHeart(p, w.key, w.on, w.ref);
-        if (likeWant === w) likeWant = null;
-      }
-      if (target?.key === last && (state === "chip" || state === "menu")) {
-        hide();
-        getSelection()?.removeAllRanges();
-      }
-    } catch (e) {
-      likeWant = null;
-      if (target?.key === last) showErr(e instanceof ApiError ? `没点上：${e.message}。` : "没点上，再点一次。");
-    } finally {
-      likeSyncing = false;
-      paintLike();
-    }
-  };
-
   const paintLike = () => {
-    const on = !!target && (likeWant?.key === target.key ? likeWant.on : p.mine.has(target.key));
+    const on = !!target && wantedOn(p, target.key);
     likeBtn.textContent = on ? "已喜欢" : "喜欢";
     likeBtn.setAttribute("aria-pressed", String(on));
   };
@@ -279,6 +253,15 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (S.x < 0.02) origin = { x: hand.x, y: hand.y + hand.h };
     state = "chip";
     go(hand.x - z.chip / 2, below(hand, z.h), z.chip, z.h);
+    sayMissed(t.key);
+  };
+
+  /** 这一句早先点的喜欢没点上、那时小条已经换到了别的句子：现在选回这一句，在小条里说（第 7 条）。 */
+  const sayMissed = (key: string) => {
+    const msg = p.likeMissed.get(key);
+    if (!msg) return;
+    p.likeMissed.delete(key);
+    showErr(msg);
   };
 
   const showMenu = (x: number, y: number) => {
@@ -296,6 +279,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (S.x < 0.02) origin = { x, y };
     state = "menu";
     go(x + 2, below({ y: y - 4, h: 4 }, z.h), z.menu, z.h);
+    sayMissed(t.key);
     return true;
   };
 
@@ -372,18 +356,29 @@ export function makeBar(p: Page, marks: Marks): Bar {
   });
 
   /**
-   * 喜欢：和别处的心一样（list.ts 的 heartButton），点一下读者要的那一头翻过来、同一帧照它画，后面一个同步过程把服务
-   * 对到读者最后要的那一头。等网络时反悔再点就是不要了，不被吞掉（第 4 条）；这期间又去喜欢了别的句子，接着对那一句。
-   * 全对上了、小条还是这一句的才收起；没点上在小条里说。
+   * 喜欢：和别处的心是同一份（page.ts 的 flipHeart），点一下读者要的那一头翻过来、同一帧照它画，等网络时反悔再点就是
+   * 不要了（第 4 条）；每一句各对各的，连着喜欢几句哪一句都不丢。对上了、小条还是这一句才收起。没点上：小条还在这一句
+   * 就在小条里说；已经换到别的句子了，记下来，再选中这一句时说（第 7 条）。
    */
   likeBtn.addEventListener("click", () => {
     if (!target) return;
     const t = target;
     err.textContent = "";
-    const now = likeWant?.key === t.key ? likeWant.on : p.mine.has(t.key);
-    likeWant = { key: t.key, on: !now, ref: t.ref };
-    paintLike();
-    if (!likeSyncing) void likeSync();
+    // 这一句先加进数据里：有了线和气泡的位置（不用开帖子）。
+    changed(p, { kind: "thread", thread: sentence(p, t.ref) });
+    flipHeart(p, t.key, t.ref).then(
+      () => {
+        if (target?.key === t.key && !p.wants.has(t.key) && (state === "chip" || state === "menu")) {
+          hide();
+          getSelection()?.removeAllRanges();
+        }
+      },
+      (e) => {
+        const msg = e instanceof ApiError ? `刚才没点上：${e.message}。` : "刚才没点上，再点一次。";
+        if (target?.key === t.key && state !== "off" && state !== "leave") showErr(msg);
+        else p.likeMissed.set(t.key, msg);
+      },
+    );
   });
 
   talkBtn.addEventListener("click", () => openCompose());

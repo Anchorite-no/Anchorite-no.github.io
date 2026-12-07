@@ -34,17 +34,27 @@ export class Likes {
     `);
   }
 
-  /** 喜欢或取消；返回这样东西现在几个人喜欢。重复喜欢、取消没喜欢过的都不算错，照样返回此刻的数。 */
-  set(post: string, key: string, reader: string, on: boolean, now: number, ref?: QuoteThread): number {
+  /**
+   * 喜欢或取消；返回这样东西现在几个人喜欢。重复喜欢、取消没喜欢过的都不算错，照样返回此刻的数。
+   * 一句话的原文和前后文（前后文是用来分辨同一句话在文章里出现好几次的）：`sure` 是服务核对过前后文也在文章里，这样的
+   * 可以盖掉原来那份（文章改过以后跟上）；没核对上的只在还没有时记下，不能拿它盖掉核对过的。没人喜欢了这一行就删掉，
+   * 不留着一份谁都改不了的。
+   */
+  set(post: string, key: string, reader: string, on: boolean, now: number, ref?: QuoteThread, sure = false): number {
     if (on) {
       this.db.prepare("INSERT OR IGNORE INTO likes (post, key, reader, at) VALUES (?, ?, ?, ?)").run(post, key, reader, now);
-      // 一句话的原文和前后文：记第一次的那一份，后来的不覆盖。前后文是用来分辨同一句话在文章里出现好几次的，服务只核对
-      // 原文在不在文章里、不核对前后文；能覆盖的话，谁都能把别人喜欢的那一句的线挪到另一处。
-      if (ref) this.db.prepare("INSERT OR IGNORE INTO quotes (key, post, ref) VALUES (?, ?, ?)").run(key, post, JSON.stringify(ref));
+      if (ref) this.db.prepare(`INSERT OR ${sure ? "REPLACE" : "IGNORE"} INTO quotes (key, post, ref) VALUES (?, ?, ?)`).run(key, post, JSON.stringify(ref));
     } else {
       this.db.prepare("DELETE FROM likes WHERE key = ? AND reader = ?").run(key, reader);
     }
-    return this.count(key);
+    const n = this.count(key);
+    if (!n) this.db.prepare("DELETE FROM quotes WHERE key = ?").run(key);
+    return n;
+  }
+
+  /** 这个记号喜欢过这样东西没有。 */
+  has(key: string, reader: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM likes WHERE key = ? AND reader = ?").get(key, reader);
   }
 
   count(key: string): number {

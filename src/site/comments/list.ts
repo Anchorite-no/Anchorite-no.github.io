@@ -9,7 +9,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { likeCount, post, saveKept, setHeart, type Page } from "./page.ts";
+import { flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
 
 /**
  * 心形按钮：key() 是喜欢的那样东西（src/lib/thread.ts：整篇、一句话和帖子同名，评论是 c: 加 id），数和填没填按此刻的
@@ -24,36 +24,19 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [heart(), words ? h("span", {}, [words]) : null, n]);
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
   const wrap = h("span", { class: "cm-heart-wrap" }, [btn, err]);
-  /** 读者要的那一头：还没和服务对上时有值，照它画；对上了是 null，照数据画。 */
-  let want: boolean | null = null;
-  let syncing = false;
+  // 读者要的那一头各处共用一份（page.ts 的 flipHeart）：小条上点了，这里同一帧也变。
   const paint = () => {
-    const mine = p.mine.has(key());
-    const on = want ?? mine;
-    const c = likeCount(p, key()) + (on === mine ? 0 : on ? 1 : -1);
+    const c = shownCount(p, key());
     n.textContent = c > 0 ? String(c) : "";
-    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-pressed", String(wantedOn(p, key())));
   };
   paint();
   pressable(btn);
-  const sync = async () => {
-    syncing = true;
-    try {
-      // 对到读者最后要的那一头；对的时候又点了（want 变了），接着对。
-      while (want !== null && p.mine.has(key()) !== want) await setHeart(p, key(), want, ref?.());
-    } catch (e) {
-      err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
-    } finally {
-      syncing = false;
-      want = null;
-      paint();
-    }
-  };
   btn.addEventListener("click", () => {
     err.textContent = "";
-    want = !(want ?? p.mine.has(key()));
-    paint();
-    if (!syncing) sync();
+    flipHeart(p, key(), ref?.()).catch((e) => {
+      if (wrap.isConnected) err.textContent = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
+    });
   });
   const off = (c: { kind: string; id?: string }) => {
     if (!wrap.isConnected) return p.listeners.delete(off);

@@ -35,8 +35,19 @@ export interface Page {
   likes: Map<string, number>;
   /** 这个浏览器喜欢过的（同样的键）。 */
   mine: Set<string>;
-  /** 正在往服务送的喜欢（键）：这时候读进来的喜欢还不知道这一下，不拿它盖掉本地已经改好的。 */
-  liking: Set<string>;
+  /**
+   * 读者要的那一头（每样东西一份）：点了、还没和服务对上时有值，各处的心（文末、浮层、小条、评论）都照它画；对上了拿掉。
+   * 各样东西各对各的：连着喜欢几句，哪一句都不丢（第 4 条）。
+   */
+  wants: Map<string, { on: boolean; ref?: QuoteThread }>;
+  /** 正在对的那个过程（每样东西一个）。 */
+  syncs: Map<string, Promise<void>>;
+  /** 这一次读喜欢开始以后读者动过的：读回来的那一份不知道这几下，这几样照本地的。 */
+  touched: Set<string>;
+  /** 没点上、当时读者没看着那一处（小条已经换到别的句子了）：再选中这一句时在小条里说。 */
+  likeMissed: Map<string, string>;
+  /** 喜欢的数没读到：再读一次的入口（读到了是 null）。文末那一块照它说、给入口，重画时也在。 */
+  likesMissing: (() => void) | null;
   me: Me | null;
   signal: AbortSignal;
   listeners: Set<(c: Change) => void>;
@@ -104,9 +115,45 @@ export function anchorAll(p: Page): void {
   }
 }
 
-/** 几个人喜欢这样东西。 */
+/** 几个人喜欢这样东西（服务给的，加上本地已经改好的）。 */
 export function likeCount(p: Page, key: string): number {
   return p.likes.get(key) ?? 0;
+}
+
+/** 读者要的那一头：点了还没对上照点的，不然照数据。 */
+export function wantedOn(p: Page, key: string): boolean {
+  return p.wants.get(key)?.on ?? p.mine.has(key);
+}
+
+/** 画出来的数：读者要的那一头和数据不一样时（点了、还没对上），先照点的加减一。 */
+export function shownCount(p: Page, key: string): number {
+  const mine = p.mine.has(key);
+  const on = wantedOn(p, key);
+  return likeCount(p, key) + (on === mine ? 0 : on ? 1 : -1);
+}
+
+/**
+ * 点一下心：读者要的那一头翻过来，同一帧各处照它画；这样东西还没有在对的过程就起一个，把服务对到读者最后要的那一头
+ * （对的时候又点了就接着对：等网络时再点就是改主意，不被忽略、不排队一下一下去切，第 4、6 条）。返回对完的那一刻；
+ * 没点上抛出去，点的那一处在原地说（第 7 条）。
+ */
+export function flipHeart(p: Page, key: string, ref?: QuoteThread): Promise<void> {
+  p.wants.set(key, { on: !wantedOn(p, key), ref: ref ?? p.wants.get(key)?.ref });
+  changed(p, { kind: "heart", id: key });
+  let run = p.syncs.get(key);
+  if (!run) {
+    run = (async () => {
+      try {
+        for (let w = p.wants.get(key); w && p.mine.has(key) !== w.on; w = p.wants.get(key)) await setHeart(p, key, w.on, w.ref);
+      } finally {
+        p.wants.delete(key);
+        p.syncs.delete(key);
+        changed(p, { kind: "heart", id: key });
+      }
+    })();
+    p.syncs.set(key, run);
+  }
+  return run;
 }
 
 /**
@@ -126,12 +173,12 @@ export function sentence(p: Page, ref: QuoteThread): Thread {
 
 /**
  * 读进来的喜欢放进这一篇的数据：数、我喜欢过哪些；被喜欢过、还没有帖子的句子加进来（找回位置要在这之后）。
- * 读的途中读者已经点了的（正在送）照本地的：读进来的那份还不知道这一下。
+ * 这一次读开始以后读者动过的（touched，包括还在送的、已经送完的）照本地的：读进来的那份是动之前的。
  */
 export function takeLikes(p: Page, set: LikeSet): void {
   const likes = new Map(Object.entries(set.counts));
   const mine = new Set(set.mine);
-  for (const key of p.liking) {
+  for (const key of new Set([...p.touched, ...p.wants.keys()])) {
     likes.set(key, likeCount(p, key));
     if (p.mine.has(key)) mine.add(key);
     else mine.delete(key);
@@ -266,7 +313,7 @@ export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThr
     changed(p, { kind: "heart", id: key });
   };
   flip(on);
-  p.liking.add(key);
+  p.touched.add(key);
   try {
     const n = await p.api.like(p.post, key, on, ref);
     if (p.mine.has(key) === on && n !== likeCount(p, key)) {
@@ -276,7 +323,5 @@ export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThr
   } catch (e) {
     flip(!on);
     throw e;
-  } finally {
-    p.liking.delete(key);
   }
 }
