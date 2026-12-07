@@ -141,10 +141,8 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     open = v;
     reply.setAttribute("aria-expanded", String(v));
     if (box) grow(box, v ? 1 : 0);
-    if (v) {
-      if (focus) composer?.focus();
-    }
-    else reply.focus({ preventScroll: true });
+    if (v && focus) composer?.focus();
+    else if (!v) reply.focus({ preventScroll: true });
   };
   const ensureBox = (text?: string) => {
     if (!box) {

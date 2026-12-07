@@ -51,6 +51,7 @@ function init(): void {
     me: api.me(),
     signal: ac.signal,
     listeners: new Set(),
+    drafts: new Map(),
   };
   let pop: ReturnType<typeof makePop> | null = null;
   const marks = makeMarks(p, (key) => pop?.toggle(key, false));
@@ -123,7 +124,8 @@ function init(): void {
   };
 
   /** 整页登录回来：换令牌，接着写刚才那一条。 */
-  const resume = async () => {
+  /** viaHash：小窗口登录、页面没重新加载（hashchange）：读者刚点了发送、就在这儿，照常滚过去、放光标。 */
+  const resume = async (viaHash = false) => {
     try {
       const me = await api.resume();
       if (!me || ac.signal.aborted) return;
@@ -132,13 +134,14 @@ function init(): void {
       changed(p, { kind: "me" });
       const d = takePending(p.post);
       if (!d) return;
-      if (d.ref.kind === "post") section.resume(d.text, undefined, !moved);
-      else bar.resume(d.ref, d.text, !moved);
+      const bring = viaHash || !moved;
+      if (d.ref.kind === "post") section.resume(d.text, undefined, bring);
+      else bar.resume(d.ref, d.text, bring);
     } catch {
       // 码过期了、用过了：当没登录，读者再点一次登录就是。
     }
   };
-  addEventListener("hashchange", () => resume(), { signal: ac.signal });
+  addEventListener("hashchange", () => resume(true), { signal: ac.signal });
 
   load();
 

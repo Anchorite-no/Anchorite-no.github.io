@@ -88,7 +88,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
-      text,
+      // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的）。
+      text: text ?? p.drafts.get(key),
       keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
       onSend: async (text, html) => {
         const { comment } = await post(p, t.ref, text, undefined, html);
@@ -154,6 +155,10 @@ export function makePop(p: Page, marks: Marks): Pop {
   };
 
   const shut = (o: Open) => {
+    // 写着的字记下来：点到外面、点气泡收起，字不丢，再打开这一句（浮层、小条）时放回去。
+    const v = composers.get(o.key)?.value() ?? "";
+    if (v) p.drafts.set(o.key, v);
+    else p.drafts.delete(o.key);
     o.s.release(o.s.v);
     o.goal = 0;
     marks.pin(o.key)?.setAttribute("aria-expanded", "false");

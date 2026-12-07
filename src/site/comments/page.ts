@@ -34,6 +34,11 @@ export interface Page {
   me: Me | null;
   signal: AbortSignal;
   listeners: Set<(c: Change) => void>;
+  /**
+   * 对一句话写了、没发出去就关掉的字，按句子的键记着：小条和浮层是同一句的同一个框，共用一份；再打开（选字点
+   * 「评论」、点气泡）时放回去。
+   */
+  drafts: Map<string, string>;
 }
 
 export function changed(p: Page, c: Change): void {

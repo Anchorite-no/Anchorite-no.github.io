@@ -69,8 +69,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
   let settle = 0;
   /** 「已复制」停一会儿再收起的计时。 */
   let copyTimer = 0;
-  /** 没发出去就关掉的，按句子记着，再点「评论」接着写。 */
-  const drafts = new Map<string, string>();
+  /** 没发出去就关掉的，按句子记着，再点「评论」接着写（和浮层共用）。 */
+  const drafts = p.drafts;
 
   const paint = () => {
     const s = Math.min(Math.max(S.x, 0), 1.2);
