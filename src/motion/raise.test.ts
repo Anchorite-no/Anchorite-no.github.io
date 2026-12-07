@@ -46,10 +46,18 @@ test("在屏幕下面看不见：只有刚压在屏幕底下 room 以内的才�
     assert.ok(k <= last + 1e-12 && last - k <= 1 / ROOM + 1e-9, `${h}: ${k}`);
     last = k;
   }
-  // 白抬（抬了还露不出）的最多不到 room：抬的量 s 比离屏幕底的距离还小的那一段里，s 不超过 room。
-  for (let h = 0; h <= ROOM; h++) {
-    const s = shareOf(d, 900, 300, 0, Y, ROOM, h) * d;
-    if (s <= h) assert.ok(s < ROOM, `${h}: 白抬 ${s}`);
+});
+
+test("白抬（抬了还露不出它）最多不到 room·d / (room + d)，比 room 小，和长多高几乎无关", () => {
+  for (const d of [40, 120, 600]) {
+    let worst = 0;
+    for (let h = 0; h <= ROOM; h += 0.25) {
+      const s = shareOf(d, 900, 10 * d, 0, Y, ROOM, h) * d;
+      if (s <= h) worst = Math.max(worst, s);
+    }
+    const bound = (ROOM * d) / (ROOM + d);
+    assert.ok(worst <= bound + 1e-9 && bound < ROOM, `长 ${d}：白抬最多 ${worst.toFixed(2)}，上界 ${bound.toFixed(2)}`);
+    assert.ok(worst > bound - 1, `长 ${d}：上界该是贴着的（${worst.toFixed(2)} 对 ${bound.toFixed(2)}）`);
   }
 });
 
