@@ -15,7 +15,8 @@
 // - 半路掉头（展开一半点到别处、收到一半又点回来）还是同一程：沿用一开始定的 k，来回几次都是同一个比例、原路走，
 //   速度不突变。不按此刻重算：此刻离底多远已经被这一程自己挪过，第二次掉头会算成 0，上面的东西一帧里刹住。
 // - 只管在页面里排着的东西：挂在浮层、小条里的（fixed、absolute）长高不撑长页面，不动滚动。
-//   要看得见的那一块已经在顶栏底下（看不见）的不管：浏览器自己的滚动锚定会让看着的那一段不动。
+//   要看得见的那一块已经在顶栏底下（看不见）的不管：浏览器自己的滚动锚定会让看着的那一段不动。在屏幕下面看不见的，
+//   离得越远抬得越少，远到抬了也露不出它就不抬（不平白挪走读者手底下的东西），连续地减到 0。
 //   长着的东西不在页面上了（换页了）：这一程完了，不再滚新的这一页。
 // - 页面同一时刻只有一个主人。这里每帧 scrollTo 一下，会把刚开始、头一帧还没挪的平滑滚动吞掉（点了、按了像没反应），
 //   所以别人要滚页面的那一下本身就让路，不等位置变：
@@ -145,18 +146,22 @@ function hook(): void {
 /**
  * 这一程的高度变化有几成算到滚动上（0 到 1）。纯函数，测试用。
  * `d`：这一程变多少（长高是正的）；`top`：要看得见的那一块的上沿离顶栏底下多远；`over`：照原样长完以后，它的下沿超出
- * 界线（屏幕底往上 room）多少；`gap`：页面离底还有多远；`y`：页面滚到了哪。
+ * 界线（屏幕底往上 room）多少；`gap`：页面离底还有多远；`y`：页面滚到了哪；`hidden`：要看得见的那一块的上沿在屏幕底
+ * 下面多远（看得见就是 0 或负的）。
  * - 长高：超出界线的那一截摊成这一程的比例，最多挤到要看得见的那一块碰到顶栏下 room；放得下就是 0。
+ *   要看得见的那一块在屏幕下面看不见（发出去的那一条加在列表最后，列表很长）：离屏幕底越远抬得越少，按 1 − hidden / d
+ *   打折，远到抬满 d 也露不出它（hidden ≥ d）就不抬——抬了只是把读者手底下的东西平白挪走。连续地减到 0，不在哪条线上
+ *   一刀切（屏幕底以内 1 像素抬一整条、以外 1 像素一动不动，人眼分不出这两个位置）。
  *   页面还没比屏幕高（滚不动）也是 0：滚动的上限要等页面撑满屏幕才开始涨，按比例跟会先被夹住、半路换方向。
  * - 变矮：只落回不得不落的——离底的距离不够它缩的，浏览器就要在半路把页面夹回底上（上面的东西突然开始往下掉），
  *   k 就是差的那几成，最多滚回顶上。原来挤上去的，收起时正好原路落回；离底够远就是 0，你点的东西留在原处。
  */
-export function shareOf(d: number, top: number, over: number, gap: number, y: number, room: number): number {
+export function shareOf(d: number, top: number, over: number, gap: number, y: number, room: number, hidden = 0): number {
   if (Math.abs(d) < 0.5 || top < 0) return 0;
   let k: number;
   if (d > 0) {
     if (y + gap < 1) return 0;
-    k = Math.min(over, top - room) / d;
+    k = Math.min(Math.max(Math.min(over, top - room) / d, 0), 1) * Math.max(1 - Math.max(hidden, 0) / d, 0);
   } else k = Math.min(1 - gap / -d, y / -d);
   return Math.min(Math.max(k, 0), 1);
 }
@@ -169,16 +174,15 @@ export function shareOf(d: number, top: number, over: number, gap: number, y: nu
  */
 function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, grown = 0, shift = 0): number {
   const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
-  // 要看得见的那一块在屏幕下面、看不见（评论列表很长，发出去的那一条加在两屏以外）：不管，和在顶栏上面看不见的一样，
-  // 交给浏览器的锚定。不然它长一下，读者手底下刚发完的框平白往上走一截，抬完了那一条也还是看不见。
+  // 要看得见的那一块的上沿在屏幕底下面多远（看得见是负的）：远了就少抬、更远就不抬（shareOf 的 hidden）。
   // 按屏幕底算，不按界线：压在屏幕底边、还看得见的「回复」，点开以后照样挤。
-  if (top + headOf() >= root().clientHeight) return 0;
+  const hidden = top + headOf() - root().clientHeight;
   const line = root().clientHeight - RAISE.room;
   const bottom = el.getBoundingClientRect().bottom + ahead(el);
   // 变之前的下沿：此刻的减去长出来的，再加回编辑器刚把光标滚进屏幕的那一截（shift）。
   // 差不到一像素算正好在界线上（上一下刚挤到这儿，下沿按屏幕像素取整，量到 670.2 对 670）：接着挤。
   if (grown > 0 && bottom + shift - grown > line + slack()) return 0;
-  return shareOf(d, top, bottom + d - grown - line, gap, y, RAISE.room);
+  return shareOf(d, top, bottom + d - grown - line, gap, y, RAISE.room, hidden);
 }
 
 /** 在页面里排着（长高会撑长页面），不是挂在浮层、小条这种叠在上面的东西里。 */
@@ -240,6 +244,8 @@ export class Raise {
     const d = to - from;
     if (Math.abs(d) < 0.5 || !inFlow(el)) return;
     const r = el.getBoundingClientRect();
+    // 关锚定只看长高的东西自己此刻在不在屏幕里（不像 kOf 那样按 keep、算上别的程）：在屏幕下面的，浏览器挑的锚点在
+    // 屏幕里、在它上面，它长高时锚定不会挪页面，用不着关；在屏幕里的才可能有锚点落在它下面。
     if (keep.getBoundingClientRect().top >= headOf() && r.top < root().clientHeight) this.unpin = pin();
     if (!quiet) this.k = kOf(el, keep, d, end() - scrollY, scrollY);
     runs.add(this);

@@ -27,6 +27,27 @@ test("护栏：要看得见的那一块不挤到顶栏下 room 以内，剩下�
   assert.equal(shareOf(150, -10, 120, 0, Y, ROOM), 0);
 });
 
+test("在屏幕下面看不见：离屏幕底越远抬得越少，连续地减到 0，远到抬满也露不出就不抬", () => {
+  const d = 120;
+  // 看得见（hidden ≤ 0）：照旧，整个放不下就抬满。
+  assert.equal(shareOf(d, 900, 300, 0, Y, ROOM, -10), 1);
+  assert.equal(shareOf(d, 900, 300, 0, Y, ROOM, 0), 1);
+  // 屏幕底以外 1 像素：和以内几乎一样，不一刀切。
+  assert.ok(Math.abs(shareOf(d, 900, 300, 0, Y, ROOM, 1) - (1 - 1 / d)) < 1e-9);
+  // 下面半条：抬一半。
+  assert.ok(Math.abs(shareOf(d, 900, 300, 0, Y, ROOM, d / 2) - 0.5) < 1e-9);
+  // 下面一条、两屏以外：不抬。
+  assert.equal(shareOf(d, 900, 300, 0, Y, ROOM, d), 0);
+  assert.equal(shareOf(d, 900, 300, 0, Y, ROOM, 1400), 0);
+  // 一路往下，抬的量单调减小、每一像素变得很少。
+  let last = 1;
+  for (let h = 0; h <= d; h++) {
+    const k = shareOf(d, 900, 300, 0, Y, ROOM, h);
+    assert.ok(k <= last + 1e-12 && last - k <= 1 / d + 1e-9, `${h}: ${k}`);
+    last = k;
+  }
+});
+
 test("页面还没比屏幕高：不动滚动（滚动的上限要等页面撑满屏幕才涨，按比例跟会半路换方向）", () => {
   assert.equal(shareOf(150, 400, 60, 0, 0, ROOM), 0);
 });
