@@ -983,6 +983,9 @@ function besideKey(id: string, i: number, mate: Mover): string {
   return `${id}\u0000${i}\u0000${mate.el.dataset.morph ?? ""}`;
 }
 
+/** 换页时临时打上的属性：记「原来的属性」时不算，拆开放回去时不带回去。 */
+const TRANSIENT = new Set(["style", "data-tinting", "data-arriving", "data-flying"]);
+
 /** 正在从换页那一刻的样子渐变过去的：这一程的记号。又换了一程，旧的那一程的过渡结束时不去拿掉新这一程的 data-tinting。 */
 const tinting = new WeakMap<HTMLElement, object>();
 
@@ -1082,7 +1085,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   // 新页面里没配上对的（旧页面没有这个东西，比如去同一年的另一篇，年份配上了，标题和月日是新的）：到第 5 步升上来。
   const lone: HTMLElement[] = [];
   const pairs: Pair[] = [];
-  // 挪进新页面的那些：第一帧还照原来的颜色画、带着原来的 class（data-arriving），下一帧交给新页面的样式（见下面）。
+  // 挪进新页面的那些：第一帧照此刻的颜色、箭头的样子画（data-arriving 加上 --arrive-o、--arrive-r），下一帧交给新页面的样式（见下面）。
   const arriving: { el: HTMLElement; parts: HTMLElement[] }[] = [];
   // 新页面上同一个东西的另外几处（见上面）：4½ 里第一处不在画面上时换过去。
   const spare = new Map<string, HTMLElement[]>();
@@ -1148,7 +1151,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     ghost.dataset.ghost = "";
     el.replaceWith(ghost);
     // 样式归属（class、Astro 的作用域属性）照新页面的来。原来的先记下，第 4 步拆开时放回去。
-    const attrs = [...el.attributes].filter((a) => a.name !== "style").map((a): [string, string] => [a.name, a.value]);
+    // 这一程临时打上的记号（正在渐变、出发那一帧、飞的路上）不算它原来的属性：拆开放回去时带回去，就没人再拿掉了
+    // （data-tinting 留着，组名平时也挂着颜色过渡，切深浅色时慢半拍）。
+    const attrs = [...el.attributes]
+      .filter((a) => !TRANSIENT.has(a.name))
+      .map((a): [string, string] => [a.name, a.value]);
     for (const [name] of attrs) el.removeAttribute(name);
     for (const a of [...slot.attributes]) {
       if (a.name !== "style" && a.name !== "aria-hidden" && a.name !== "data-ghost") el.setAttribute(a.name, a.value);

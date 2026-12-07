@@ -125,8 +125,9 @@ const misc = [...tree.posts].sort((a, b) => b.data.date.valueOf() - a.data.date.
   }
 
   .shelf-name[data-arriving]::after {
-    opacity: var(--arrive-o, 0);
-    rotate: var(--arrive-r, 0deg);
+    opacity: var(--arrive-o, 0) !important;
+    rotate: var(--arrive-r, 0deg) !important;
+    transition: none !important;
   }
 
   .shelf-name[data-tinting]::after {
