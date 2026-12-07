@@ -9,6 +9,7 @@
 // 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
 import { morphSwap, relayout } from "./morph.ts";
+import { release } from "./raise.ts";
 
 export interface ClickInfo {
   button: number;
@@ -374,7 +375,10 @@ export function initRouter(): void {
       // 点的就是这一页：作废还在等的导航，回到顶上（浏览器自己的平滑滚动，用户随时能接管）。
       // 双击的第二下不算：双击顶栏的「文章」，第一下已经退回列表、回到刚才的位置，第二下落在同一个地方，不是又想回顶上。
       cancelWaiting();
-      if (e.detail <= 1) window.scrollTo({ top: 0, behavior: "smooth" });
+      if (e.detail <= 1) {
+        release();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
       return;
     }
     // 去的是身后的那一条列表：退回去，和浏览器后退同一条路。
@@ -430,6 +434,7 @@ export function initRouter(): void {
       // 同一页里的锚点前进后退：作废还在等的导航，不换页，只滚动。怎么滚过去的就怎么滚回来（来去同路）：
       // 这一页有自己的滚法（setScroller）就交给它，没有就用浏览器的平滑滚动。
       cancelWaiting();
+      release();
       if (typeof target === "number") {
         if (!scroller?.(target)) window.scrollTo({ top: target, behavior: "smooth" });
       } else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
@@ -485,6 +490,8 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
   updateMeta(doc);
   // 换栏目时整页按顶栏上的方向挪：顶栏上栏目的顺序就是一张地图。
   const order = [...document.querySelectorAll<HTMLElement>("[data-nav] [data-section]")].map((a) => a.dataset.section ?? "");
+  // 评论区还在长、页面还跟着挤（src/motion/raise.ts）：换页了，滚动归新的这一页。
+  release();
   const moved = morphSwap(main, () => document.importNode(next, true), {
     leaving,
     coming: shown,

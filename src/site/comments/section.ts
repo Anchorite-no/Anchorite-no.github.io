@@ -5,6 +5,7 @@
 // 读评论时一句「正在读评论……」；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
 
 import { pressable } from "../../motion/press.ts";
+import { release } from "../../motion/raise.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
@@ -49,6 +50,8 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     if (!a) return;
     const r = rangeOf(p.map, a.start, a.end).getBoundingClientRect();
     const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    // 评论框正在收、页面正跟着落下来（src/motion/raise.ts）：页面归这一下，那边撒手，不然平滑滚动头一帧就被它拽回去。
+    release();
     scrollTo({ top: scrollY + r.top - head - 48, behavior: "smooth" });
     marks.hot(key);
     setTimeout(() => marks.hot(null), 1600);

@@ -14,9 +14,11 @@
 // - 半路掉头（展开一半点到别处、收到一半又点回来）还是同一程：沿用一开始定的 k，来回几次都是同一个比例、原路走，
 //   速度不突变。不按此刻重算：此刻离底多远已经被这一程自己挪过，第二次掉头会算成 0，上面的东西一帧里刹住。
 // - 半路读者自己滚了（滚轮、手指、键盘、拖滚动条、点了跳到哪一句）：撒手，页面归读者，正在跟的这几程都不再动滚动。
-//   滚轮一转就撒手，不等位置变：平滑滚动头一帧可能还没挪，这里再 scrollTo 一下就把它吞了。
-//   别的地方要用脚本一帧一帧滚页面（点轴跳到哪一节）：先 release，不然两边都把对方当成读者。
-//   变矮时浏览器自己把页面夹回新的底，那不算读者滚了。
+//   平滑滚动头一帧可能还没挪，这里再 scrollTo 一下就把它吞了，所以要滚页面的那一下本身就撒手，不等位置变：
+//   滚轮（滚的是页面，不是代码块这类自己能滚的东西）、键盘的翻页键（焦点不在能打字的地方）、按在页面的滚动条上。
+//   脚本要滚页面（点轴跳到哪一节、点引文回到正文那一句、点顶栏回到顶上、同一页的锚点前进后退、换页）：先 release，
+//   不然两边都把对方当成读者，点了像没点。变矮时浏览器自己把页面夹回新的底，那不算读者滚了。
+//   长着的东西不在页面上了（换页了）：这一程完了，不再滚新的这一页。
 // - 几个东西同时变（回复框收起、新的一条同时长出来）：各自那份加在一起。
 
 import { RAISE } from "./feel.ts";
@@ -40,8 +42,44 @@ export function release(): void {
   live = 0;
 }
 
-/** 滚轮转了就撒手：挂一次就够，第一次有程要跟的时候挂。 */
+/** 这一下滚轮滚的是页面：往这个方向，手底下没有自己还能滚的东西（代码块、表格、宽的图、目录）。 */
+function wheelsPage(e: WheelEvent): boolean {
+  const dy = e.deltaY;
+  if (!dy || e.ctrlKey) return false;
+  for (let n = e.target instanceof Element ? e.target : null; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const cs = getComputedStyle(n);
+    if (cs.overflowY !== "auto" && cs.overflowY !== "scroll") continue;
+    if (n.scrollHeight - n.clientHeight < 1) continue;
+    if ((dy < 0 ? n.scrollTop : n.scrollHeight - n.clientHeight - n.scrollTop) > 1) return false;
+    // 滚到头了还接着转：不带着页面滚的（overscroll-behavior）也不是在滚页面。
+    if (cs.overscrollBehaviorY !== "auto") return false;
+  }
+  return true;
+}
+
+/** 键盘上滚页面的键。 */
+const KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+
+/** 这一下按键滚的是页面：焦点不在能打字的地方；空格按在按钮、链接、折叠块标题上是按它，不是翻页。 */
+function keysPage(e: KeyboardEvent): boolean {
+  if (!KEYS.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const t = e.target instanceof HTMLElement ? e.target : null;
+  if (t && (t.isContentEditable || t.closest("input, textarea, select"))) return false;
+  if (e.key === " " && t?.closest("button, a[href], summary")) return false;
+  return true;
+}
+
+/** 读者要滚页面的那几下：挂一次就够，第一次有程要跟的时候挂。 */
 let hooked = false;
+function hook(): void {
+  if (hooked) return;
+  hooked = true;
+  const on = { passive: true, capture: true };
+  addEventListener("wheel", (e) => wheelsPage(e) && release(), on);
+  addEventListener("keydown", (e) => keysPage(e) && release(), on);
+  // 按在页面的滚动条上（点轨道、箭头也是平滑滚动）。
+  addEventListener("pointerdown", (e) => e.target === document.documentElement && release(), on);
+}
 
 /** 读者自己滚了没有：页面不在上一次放的地方（浏览器夹回新的底不算），就是滚了，撒手。 */
 function takenOver(): boolean {
@@ -77,10 +115,12 @@ export class Raise {
   private k = 0;
   private h: number;
   private round = -1;
+  private el: HTMLElement;
 
   /** `el` 这一程从 `from` 高变到 `to` 高。在页面变之前调。 */
   constructor(el: HTMLElement, from: number, to: number) {
     this.h = from;
+    this.el = el;
     const d = to - from;
     if (Math.abs(d) < 0.5 || !inFlow(el)) return;
     const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
@@ -93,10 +133,7 @@ export class Raise {
     }
     live++;
     this.round = round;
-    if (!hooked) {
-      hooked = true;
-      addEventListener("wheel", release, { passive: true, capture: true });
-    }
+    hook();
   }
 
   /** 还在跟着（这一程算到了滚动上，读者也没接手）：半路掉头时接着用它，不重新定。 */
@@ -106,7 +143,9 @@ export class Raise {
 
   /** 此刻高 `h`（已经写进页面了）：滚动跟上这一程的那一份。 */
   at(h: number): void {
-    if (!this.k || this.round !== round || takenOver()) return;
+    if (!this.k || this.round !== round) return;
+    if (!this.el.isConnected) return this.done();
+    if (takenOver()) return;
     want += this.k * (h - this.h);
     this.h = h;
     want = Math.min(Math.max(want, 0), end());
