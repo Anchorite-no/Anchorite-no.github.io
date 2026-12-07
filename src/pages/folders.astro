@@ -1,14 +1,19 @@
 ---
-// 按文件夹的列表：文章按放在哪个文件夹摆，像资源管理器那样，文件夹在前、文章在后，各按名字排，文件夹可以套文件夹。
-// 和按时间的列表（/）是同一组东西换了一种摆法，切换时同一篇文章、同一个文件夹滑到新位置（ListSwitch.astro）。
+// 按文件夹的列表：和按时间的列表（/）同一个样子，一块一块，每块一个灰色的小标题、下面一行一行。
+// - 第一层文件夹是一块：小标题就是文件夹名（和按时间那边的「2026 年」同一种），下面先是子文件夹（收着的一行，点开卷出来，
+//   可以再套一层）、再是直接放在里面的文章，各按名字排（笔记不一定按时间写）。
+// - 不在任何文件夹里的文章归进最后一块「杂项」，按时间从新到旧排。
+// 和按时间的列表是同一组东西换了一种摆法，切换时同一篇文章、同一个文件夹滑到新位置（ListSwitch.astro）。
+// 第一层文件夹的名字和按时间那边那一组的那一行、文章页标题上面的组名是同一个（groupMorph），换页时飞过去。
 import FolderTree from "../components/FolderTree.astro";
 import ListSwitch from "../components/ListSwitch.astro";
 import PostRow from "../components/PostRow.astro";
 import Site from "../layouts/Site.astro";
-import { getCatalog, yearMorphOf } from "../lib/posts.ts";
+import { getCatalog, groupMorph, yearMorphOf } from "../lib/posts.ts";
 
 const { tree, folderTitle, groupOf } = await getCatalog();
 const empty = !tree.folders.length && !tree.posts.length;
+const misc = [...tree.posts].sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 ---
 
 <Site title="按文件夹 - Anchorite" description="关于界面、动效和计算机的笔记，按文件夹排。" list>
@@ -18,22 +23,48 @@ const empty = !tree.folders.length && !tree.posts.length;
     <ListSwitch current="folders" />
   </div>
   {empty && <p class="empty" data-enter>还没有文章。</p>}
-  <ol class="tree">
-    {
-      tree.folders.map((f) => (
-        <li>
-          <FolderTree folder={f} titleOf={folderTitle} groupOf={groupOf} />
-        </li>
-      ))
-    }
-    {
-      tree.posts.map((p) => (
-        <li>
-          <PostRow post={p} year={yearMorphOf(p, undefined)} />
-        </li>
-      ))
-    }
-  </ol>
+  {
+    tree.folders.map((top) => (
+      // data-shelf：这一块一直开着，切到按时间时，那边同一组跟着打开（src/site/groups.ts）。
+      <section class="shelf" aria-label={folderTitle(top.path)} data-shelf={top.path}>
+        <h2 data-enter>
+          {/*
+            data-lag：回到列表时和年份、月日一样慢半拍（标题先回到那一行）。
+            data-whole：和按时间那边那一行的「几篇」、文章页上组名旁边的「几篇」是一串，一起出发、一起到。
+          */}
+          <span class="shelf-name" data-morph={groupMorph(top.path)} data-lag data-whole="group">
+            {folderTitle(top.path)}
+          </span>
+        </h2>
+        <ol>
+          {top.folders.map((f) => (
+            <li>
+              <FolderTree folder={f} titleOf={folderTitle} groupOf={groupOf} />
+            </li>
+          ))}
+          {top.posts.map((p) => (
+            <li>
+              <PostRow post={p} year={yearMorphOf(p, groupOf(p))} />
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))
+  }
+  {
+    misc.length > 0 && (
+      <section class="shelf" aria-label="杂项">
+        <h2 data-enter>杂项</h2>
+        <ol>
+          {misc.map((p) => (
+            <li>
+              <PostRow post={p} year={yearMorphOf(p, undefined)} />
+            </li>
+          ))}
+        </ol>
+      </section>
+    )
+  }
 </Site>
 
 <style>
@@ -54,7 +85,48 @@ const empty = !tree.folders.length && !tree.posts.length;
     color: var(--muted);
   }
 
-  .tree {
+  /* 和按时间的列表（index.astro）的年份那一块一样：两种排法切换时，小标题、行距都在同样的地方。 */
+  .shelf + .shelf {
+    margin-top: 40px;
+  }
+
+  .shelf h2 {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  /*
+   * 文件夹名：和组那一行、文章页上的组名同样的字重（换页时是同一个东西飞过来，只变大小、位置、颜色，字重不跳），颜色是灰的。
+   * 从组那一行（墨色，后面带箭头）飞过来：出发那一帧还是原来的样子（data-arriving，src/motion/morph.ts），颜色渐变成灰，
+   * 箭头淡掉。箭头一直留着一个看不见的位置：它淡掉时字不挪。
+   */
+  .shelf-name {
+    font-weight: 600;
+    transition: color var(--ms-calm) var(--ease-calm);
+  }
+
+  .shelf-name::after {
+    content: "";
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-left: 0.45em;
+    vertical-align: -0.04em;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
+      center / contain no-repeat;
+    opacity: 0;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+  }
+
+  .shelf-name[data-arriving~="name"]::after {
+    opacity: 1;
+    transition: none;
+  }
+
+  ol {
     margin: 0 -12px;
     padding: 0;
     list-style: none;

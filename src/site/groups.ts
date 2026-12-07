@@ -6,7 +6,7 @@
 // - 在文章页的目录里点了同一组的另一篇（目录开着、在画面上）：新的一页目录也开着。目录里的各行是同一个东西，原地不动，
 //   只有点的那一行飞到大标题那里，原来的大标题落回它的空位。
 // - 首页两种排法（按时间、按文件夹）之间切换：旧页上开着、看得见的组，新页上也开着；按文件夹时它外面那几层文件夹
-//   跟着打开。组里那几行是同一些东西，要滑到新位置，得先露出来。
+//   跟着打开（第一层文件夹是一块，一直开着，看得见就算开着的）。组里那几行是同一些东西，要滑到新位置，得先露出来。
 // 从列表打开一篇时，文章页的目录收着：来读文章的，目录不压在正文上面。列表上展开的那几行随列表淡掉，没有在新页面上
 // 重新出现，不算换人。
 
@@ -56,6 +56,11 @@ export function initGroups(): void {
         .filter((d) => (list && fromList ? true : d.dataset.where === "post") && goalOf(d) && shown(d))
         .map((d) => d.dataset.group ?? ""),
     );
+    // 按文件夹的列表上第一层文件夹是一块，一直开着（src/pages/folders.astro）：看得见的那一块，切到按时间时那边同一组也开着，
+    // 里面直接放着的那几篇才有地方滑过去。
+    if (list && fromList) {
+      for (const s of old.querySelectorAll<HTMLElement>("[data-shelf]")) if (shown(s)) carried.add(s.dataset.shelf ?? "");
+    }
     for (const d of groupsIn(main)) {
       const id = d.dataset.group ?? "";
       const home = list && [...d.querySelectorAll<HTMLAnchorElement>("a[href]")].some((a) => pageKey(new URL(a.href)) === leaving);

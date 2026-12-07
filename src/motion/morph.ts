@@ -1061,6 +1061,8 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   // 新页面里没配上对的（旧页面没有这个东西，比如去同一年的另一篇，年份配上了，标题和月日是新的）：到第 5 步升上来。
   const lone: HTMLElement[] = [];
   const pairs: Pair[] = [];
+  // 挪进新页面的那些：第一帧还照原来的颜色画、带着原来的 class（data-arriving），下一帧交给新页面的样式（见下面）。
+  const arriving: { el: HTMLElement; parts: HTMLElement[] }[] = [];
   // 新页面上同一个东西的另外几处（见上面）：4½ 里第一处不在画面上时换过去。
   const spare = new Map<string, HTMLElement[]>();
   const slots = [...newMain.querySelectorAll<HTMLElement>("[data-morph]")];
@@ -1110,6 +1112,12 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       return g;
     });
     moving.push(...got);
+    // 颜色、样子是状态，归 CSS 管：换成新页面的样式那一刻，先照原来的颜色画一帧，再交给新页面的样式。新页面上给了颜色过渡的
+    // （按文件夹的列表上第一层文件夹的名字，从组那一行的墨色变成灰色小标题）就从原来的颜色渐变过去，不在出发那一刻一下变色。
+    // 别的样子（组名后面的箭头）由新页面按 data-arriving（原来的 class，只在这一帧有）自己接。节点挪了父亲，浏览器不算它
+    // 「变了」，不先这样画一帧，过渡不会起来。颜色要趁它还在旧页面上量（拿下来以后量不到）；capture 刚量过，不多排一次版。
+    const was = el.getAttribute("class") ?? "";
+    const tints = parts.map((part) => getComputedStyle(part).color);
     const ghost = el.cloneNode(true) as HTMLElement;
     ghost.style.visibility = "hidden";
     ghost.setAttribute("aria-hidden", "true");
@@ -1122,6 +1130,9 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       if (a.name !== "style" && a.name !== "aria-hidden" && a.name !== "data-ghost") el.setAttribute(a.name, a.value);
     }
     slot.replaceWith(el);
+    el.dataset.arriving = was;
+    parts.forEach((part, i) => (part.style.color = tints[i]));
+    arriving.push({ el, parts });
     moved.push(el);
     pairs.push({ id, el, slot, ghost, attrs, keys, movers: got.map((g) => g.mover), resting: !flying, whole });
   }
@@ -1359,6 +1370,16 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   for (const p of pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
   paint(list);
   run(tick);
+  // 照原来的样子画过这一帧了（paint 量位置时浏览器已经按它算过样式）：下一帧交给新页面的样式，有过渡的从这里渐变过去。
+  if (arriving.length) {
+    run(() => {
+      for (const { el, parts } of arriving) {
+        delete el.dataset.arriving;
+        for (const part of parts) part.style.removeProperty("color");
+      }
+      return false;
+    });
+  }
 
   // 5. 新页面的内容升上来；拿回来的页面从此刻的透明度接着变回来。挪过去的东西（和包着它的）不算。
   //    换栏目：整页一起从那一边挪进来、淡进来（方向只有一个，不再各自从下面升上来）；拿回来的从此刻接着回到原处。

@@ -100,7 +100,22 @@ const lag = onPost ? undefined : "";
     background: var(--muted);
     mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
       center / contain no-repeat;
-    transition: rotate var(--ms-settle) var(--ease-settle);
+    transition:
+      rotate var(--ms-settle) var(--ease-settle),
+      opacity var(--ms-calm) var(--ease-calm);
+  }
+
+  /*
+   * 从按文件夹的列表上第一层文件夹的灰色小标题飞回来（data-arriving 只在出发那一帧有，src/motion/morph.ts）：
+   * 那边没有箭头，这里的箭头淡出来；颜色从灰渐变回墨色。
+   */
+  .name {
+    transition: color var(--ms-calm) var(--ease-calm);
+  }
+
+  .name[data-arriving~="shelf-name"]::after {
+    opacity: 0;
+    transition: none;
   }
 
   .group[open] .name::after {
