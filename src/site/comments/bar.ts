@@ -1,26 +1,33 @@
-// 选中正文里的字：选区末端下面长出一个小条（喜欢、评论）。在选中的字上点右键：同一个小条挪到指针那里，往右展开出
+// 选中正文里的字：选区末端下面长出一个小条（心、评论）。在选中的字上点右键：同一个小条挪到指针那里，往右展开出
 // 复制、搜索（第 1 条：不另起一个菜单）。小条开着时再右键一次，就是浏览器自己的菜单（第 10 条：翻译、检查这些我们给不了）。
 // 只在正文里、右键点在选中的字上时接管；链接、图片上，没选字的地方，照常是浏览器的。触屏长按是系统的，不接管。
+// 点一下有虚线的句子（没拖、没选字、不在链接上）：同一个小条从点的那一点长出来，放在这一句最后一行下面，看得到几个人
+// 喜欢（喜欢没有标记，用户：「如果这句话是喜欢的话，那么你点击它，是能看到有多少个赞的」）。
 //
-// 评论挂在整句上：选了半句、一句半，扩到碰到的那几整句（src/lib/anchor.ts）。点「评论」，小条就地长成输入框，
-// 那几整句一直标着（焦点进了输入框，选区没了，标记还在：看得见在评论哪一句）。发出去以后，发送按钮就是这一句的气泡，
-// 飞到句尾（目标先让出位置），落定时数加一、线从句首画到句尾；小条在原地收掉。
-// 点「喜欢」：先登录（要的话），线从句首画到句尾，小条收掉。没成：小条留着，里面一句为什么（第 7 条）。
+// 按钮全用图标（心、气泡、复制、搜索），一样大；数是图标右上角外侧的角标，没有数就什么都没有，点了按钮不变宽
+// （用户指出过「已喜欢」变成三个字、没数时心右边留着空框、数字压着图标）。读屏念 aria-label，手放上去浏览器出字（title）。
 //
-// 动：位置、大小、出没是弹簧（第一次出现从选区末端长出来，收掉时缩回那里）；里面换内容（按钮那一排 ↔ 输入框）是
-// CSS 淡入淡出，框本身是同一个，一路变过去。任何时候再选、再点都从此刻接着走。
+// 评论挂在整句上：选了半句、一句半，扩到碰到的那几整句（src/lib/anchor.ts）。点「评论」：小条自己长成这一句的评论框
+// （洛的做法，和句尾标记长成评论框是同一种，pop.ts）：评论按钮从那一排飞到框的左上角当标题，心那一排原地淡掉
+// （点开评论就不该再有心），框先拉开再撑高，下面是这一句已有的评论和写一条。发出去的接在评论后面，框不收；这一句的线
+// 从句首画出来、句尾的标记长出来。那几整句一直标着（焦点进了输入框，选区没了，标记还在：看得见在评论哪一句）。
+//
+// 动：位置、大小、出没是弹簧（第一次出现从选区末端、点的那一点长出来，收掉时缩回那里；横着快、竖着慢）；里面换内容
+// （按钮那一排 ↔ 评论框）是 CSS 淡入淡出，框本身是同一个，一路变过去。任何时候再选、再点都从此刻接着走。
 
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
 import { threadKey, type QuoteThread } from "../../lib/thread.ts";
-import { boost, COMMENT, feel } from "../../motion/feel.ts";
+import { boost, COMMENT, feel, MARK } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
-import { h } from "./dom.ts";
+import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
+import { grow } from "./grow.ts";
+import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, takeDraft, wantedOn, type Page } from "./page.ts";
+import { changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, shownCount, takeDraft, wantedOn, type Change, type Page } from "./page.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -42,14 +49,26 @@ export interface Bar {
 }
 
 export function makeBar(p: Page, marks: Marks): Bar {
-  const likeBtn = h("button", { type: "button", class: "cm-act", "data-press": true }, ["喜欢"]);
-  const talkBtn = h("button", { type: "button", class: "cm-act", "data-press": true }, ["评论"]);
+  /** 图标按钮：读屏念 label，手放上去浏览器出字（title）。badge：右上角外侧的角标，没有数就是空的、不占地方。 */
+  const iconBtn = (ic: SVGElement, label: string, badge: boolean) =>
+    h("button", { type: "button", class: "cm-act", "data-press": true, "aria-label": label, title: label }, [ic, badge ? h("span", { class: "cm-badge", "aria-hidden": "true" }) : null]);
+  const likeBtn = iconBtn(heart(), "喜欢这一句", true);
+  const talkBtn = iconBtn(bubble(), "评论", true);
   const sep = h("span", { class: "cm-sep", "aria-hidden": "true" });
-  const copyBtn = h("button", { type: "button", class: "cm-act", "data-press": true }, ["复制"]);
-  const findBtn = h("button", { type: "button", class: "cm-act", "data-press": true }, ["搜索"]);
+  const copyBtn = iconBtn(copyIcon(), "复制", false);
+  const findBtn = iconBtn(searchIcon(), "搜索", false);
+  /** 复制好了：图标换成对勾一会儿（按钮一样大，不变宽）。 */
+  let copied = false;
+  const setCopied = (on: boolean) => {
+    copied = on;
+    copyBtn.replaceChildren(on ? checkIcon() : copyIcon());
+    copyBtn.setAttribute("aria-label", on ? "已复制" : "复制");
+    copyBtn.title = on ? "已复制" : "复制";
+  };
   for (const b of [likeBtn, talkBtn, copyBtn, findBtn]) pressable(b);
   const err = h("p", { class: "cm-error cm-bar-error", role: "status", "aria-live": "polite" });
-  const inner = h("div", { class: "cm-bar-in" }, [h("div", { class: "cm-row" }, [likeBtn, talkBtn, sep, copyBtn, findBtn]), err]);
+  const row = h("div", { class: "cm-row" }, [likeBtn, talkBtn, sep, copyBtn, findBtn]);
+  const inner = h("div", { class: "cm-bar-in" }, [row, err]);
   const writeBox = h("div", { class: "cm-bar-compose" });
   const bar = h("div", { class: "cm-bar", role: "toolbar", "aria-label": "选中的字", "data-comments-ui": true, "data-state": "off" }, [inner, writeBox]);
   p.body.append(bar);
@@ -71,6 +90,20 @@ export function makeBar(p: Page, marks: Marks): Bar {
   let copyTimer = 0;
   /** 没发出去就关掉的，按句子记着，再点「评论」接着写（和浮层共用）。 */
   const drafts = p.drafts;
+  /**
+   * 评论按钮长成评论框时被借到框的左上角当标题（同一个按钮，不另画一个）；它离该在的地方还差多少（从原来的位置飞过去，
+   * 不是一帧放过去）。收掉、换回按钮那一排时还回去。
+   */
+  const HX = new Spring(0);
+  const HY = new Spring(0);
+  let talkLent = false;
+  const returnTalk = () => {
+    if (!talkLent) return;
+    talkLent = false;
+    talkBtn.removeAttribute("tabindex");
+    talkBtn.style.removeProperty("translate");
+    row.insertBefore(talkBtn, sep);
+  };
 
   const paint = () => {
     const s = Math.min(Math.max(S.x, 0), 1.2);
@@ -85,6 +118,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     bar.style.opacity = String(Math.min(1, s * 1.6));
     // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
     bar.style.visibility = s < 0.004 && !goal.s ? "hidden" : "visible";
+    if (talkLent) talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
   };
 
   const tick = (dt: number): boolean => {
@@ -92,20 +126,24 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 系统开了「减少动态效果」：更快到位（boost），不改成淡入淡出。
     const fr = f.move * boost();
     const aim = f.aim / boost();
-    for (const [sp, to] of [
-      [X, goal.x],
-      [Y, goal.y],
-      [W, goal.w],
-      [H, goal.h],
-    ] as const)
-      sp.step(to, fr, dt, { aim });
+    // 横着（位置、宽）快、竖着（位置、高）慢：长成评论框时先拉开、再撑高（洛的 Pop::grow）。
+    X.step(goal.x, MARK.across * boost(), dt, { aim });
+    W.step(goal.w, MARK.across * boost(), dt, { aim });
+    Y.step(goal.y, MARK.down * boost(), dt, { aim });
+    H.step(goal.h, MARK.down * boost(), dt, { aim });
     S.step(goal.s, fr, dt, { aim });
+    HX.step(0, MARK.across * boost(), dt, { aim });
+    HY.step(0, MARK.down * boost(), dt, { aim });
     paint();
-    const still = X.settled(goal.x, 0.3) && Y.settled(goal.y, 0.3) && W.settled(goal.w, 0.3) && H.settled(goal.h, 0.3) && S.settled(goal.s, 0.002);
+    const still =
+      X.settled(goal.x, 0.3) && Y.settled(goal.y, 0.3) && W.settled(goal.w, 0.3) && H.settled(goal.h, 0.3) && S.settled(goal.s, 0.002) && HX.settled(0, 0.3) && HY.settled(0, 0.3);
+    resting = still;
     if (still && state === "leave") {
       state = "off";
       bar.dataset.state = "off";
-      copyBtn.textContent = "复制";
+      setCopied(false);
+      returnTalk();
+      writeBox.replaceChildren();
     }
     return !still;
   };
@@ -118,9 +156,30 @@ export function makeBar(p: Page, marks: Marks): Bar {
     return Math.min(Math.max(x, 8 - box.left), Math.min(bw, vw - box.left - 8) - w);
   };
 
+  /** 停住了（框不在动）。 */
+  let resting = true;
+  /**
+   * 写评论时框里的东西变高变矮（发出去的评论长出来、别处发来的接上、写的框长高、说没发出去）：框的高跟着。还在长成
+   * 评论框的路上就改弹簧的目标；开足停住了就贴着它（和评论框开足以后高度是 auto 一样）：长出来的那条自己有弹簧，
+   * 框再套一根慢的，下面写的框会被裁掉一截。
+   */
+  const fit = new ResizeObserver(() => {
+    if (state !== "compose") return;
+    const hh = writeBox.offsetHeight;
+    if (Math.abs(hh - goal.h) < 0.5) return;
+    goal.h = hh;
+    if (resting) {
+      H.hold(hh);
+      paint();
+    } else run(tick);
+  });
+  fit.observe(writeBox);
+  p.signal.addEventListener("abort", () => fit.disconnect());
+
   /** 去 (x, y)、长成 w × h；第一次出现（此刻看不见）时直接就位，从 origin 长出来。 */
   const go = (x: number, y: number, w: number, hh: number) => {
     x = clampX(x, w);
+    resting = false;
     Object.assign(goal, { x, y, w, h: hh, s: 1 });
     if (S.x < 0.02) {
       X.hold(x);
@@ -141,7 +200,6 @@ export function makeBar(p: Page, marks: Marks): Bar {
   };
 
   const sizes = () => {
-    const row = inner.firstElementChild as HTMLElement;
     // 两头各留一样的内边距（row.offsetLeft 就是左边那一截）：只量这一排按钮的宽，右边会被裁掉一截，
     // 「搜索」离右边比「喜欢」离左边近（用户指出过）。
     return { chip: talkBtn.offsetLeft + talkBtn.offsetWidth + row.offsetLeft, menu: row.offsetLeft * 2 + row.offsetWidth, h: inner.offsetHeight };
@@ -181,10 +239,21 @@ export function makeBar(p: Page, marks: Marks): Bar {
     run(tick);
   };
 
+  /** 心（实心是喜欢过，角标是几个人喜欢）、评论（角标是几条）照此刻的数据画。 */
   const paintLike = () => {
-    const on = !!target && wantedOn(p, target.key);
-    likeBtn.textContent = on ? "已喜欢" : "喜欢";
+    const key = target?.key;
+    const on = !!key && wantedOn(p, key);
+    const n = key ? shownCount(p, key) : 0;
     likeBtn.setAttribute("aria-pressed", String(on));
+    likeBtn.querySelector(".cm-badge")!.textContent = n ? String(n) : "";
+    const like = n ? `喜欢这一句（${n} 人喜欢）` : "喜欢这一句";
+    likeBtn.setAttribute("aria-label", like);
+    likeBtn.title = like;
+    const c = key ? (p.anchors.get(key)?.thread.commentCount ?? 0) : 0;
+    talkBtn.querySelector(".cm-badge")!.textContent = c ? String(c) : "";
+    const talk = c ? `评论（${c} 条）` : "评论";
+    talkBtn.setAttribute("aria-label", talk);
+    talkBtn.title = talk;
   };
 
   /** 选区 → 要挂评论的那几整句。不在能挂评论的地方返回 null。 */
@@ -211,20 +280,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
     return { x: (back ? l.left : l.right) - box.left, y: l.top - box.top, h: l.height };
   };
 
-  /** 菜单开着时按钮上的字变了（复制 ↔ 已复制）：宽度跟着，不裁掉「搜索」、不空出一截。 */
-  const refit = () => {
-    if (state !== "menu") return;
-    goal.w = sizes().menu;
-    goal.x = clampX(goal.x, goal.w);
-    run(tick);
-  };
-
-  /** 上一回复制的反馈不留到这一回：换了选区、收起时，计时作废，字回到「复制」。 */
+  /** 上一回复制的反馈不留到这一回：换了选区、收起时，计时作废，对勾换回复制。 */
   const resetCopy = () => {
     clearTimeout(copyTimer);
-    if (copyBtn.textContent === "复制") return;
-    copyBtn.textContent = "复制";
-    refit();
+    if (copied) setCopied(false);
   };
 
   /** 正在收起时又要出来：位置、大小、出没都从此刻的位置和速度掉头，瞄准点从此刻出发。 */
@@ -239,6 +298,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const t = targetOf(sel);
     const hand = t && sel && handOf(sel);
     if (!t || !hand) return hide();
+    returnTalk();
     // 右键菜单开着、选的还是那几句：菜单不退回小条（键盘选完马上右键，「停一会儿算选好了」晚到一步）。
     if (state === "menu" && target?.key === t.key) return;
     if (state === "leave" || target?.key !== t.key) resetCopy();
@@ -256,6 +316,31 @@ export function makeBar(p: Page, marks: Marks): Bar {
     sayMissed(t.key);
   };
 
+  /**
+   * 点了一下有虚线的句子：小条从点的那一点长出来，放在这一句最后一行下面（不盖住正在读的下一行），里面是心和几个人
+   * 喜欢、评论。没选字，没有复制、搜索。
+   */
+  const showSentence = (key: string, cx: number, cy: number) => {
+    const a = p.anchors.get(key);
+    if (!a || a.thread.ref.kind !== "quote" || state === "compose") return;
+    returnTalk();
+    if (state === "leave" || target?.key !== key) resetCopy();
+    turn();
+    target = { ref: a.thread.ref, key, start: a.start, end: a.end, picked: "" };
+    err.textContent = "";
+    bar.dataset.state = "chip";
+    paintLike();
+    preloadEditor();
+    const z = sizes();
+    const box = p.body.getBoundingClientRect();
+    const hand = { x: cx - box.left, y: cy - box.top };
+    if (S.x < 0.02) origin = hand;
+    state = "chip";
+    const line = marks.lastLine(key) ?? { y: hand.y, h: 0 };
+    go(hand.x - z.chip / 2, below(line, z.h), z.chip, z.h);
+    sayMissed(key);
+  };
+
   /** 这一句早先点的喜欢没点上、那时小条已经换到了别的句子：现在选回这一句，在小条里说（第 7 条）。 */
   const sayMissed = (key: string) => {
     const msg = p.likeMissed.get(key);
@@ -269,6 +354,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const sel = getSelection();
     const t = targetOf(sel);
     if (!t) return false;
+    returnTalk();
     if (state === "leave" || target?.key !== t.key) resetCopy();
     turn();
     target = t;
@@ -288,40 +374,34 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (!target) return;
     const t = target;
     markTarget();
+    // 这一句已有的评论（发出去的接在后面）。
+    const thread = p.anchors.get(t.key)?.thread ?? null;
+    const list = renderList(p, thread && thread.commentCount ? thread : null);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
       keep: (body) => saveKept({ post: p.post, where: "quote", ref: t.ref, text: body }),
       open: true,
-      // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。
+      // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。框长高由 fit 跟着。
       text: text ?? takeDraft(p, t.key) ?? "",
-      onResize: () => {
-        if (state === "compose") {
-          goal.h = writeBox.offsetHeight;
-          run(tick);
-        }
-      },
-      onSend: async (body, html, send) => {
-        marks.expect(t.key);
+      onSend: async (body, html) => {
         p.sending.add(k);
+        let sent: Awaited<ReturnType<typeof post>>;
         try {
-          await post(p, t.ref, body, undefined, html);
+          sent = await post(p, t.ref, body, undefined, html);
         } catch (e) {
-          marks.cancel(t.key);
           // 发的途中小条已经关了：没发出去的字和为什么记下来，再点「评论」时放回去、说清楚。
           if (!(composer === k && state === "compose")) keepFailed(p, t.key, body, e);
           throw e;
         } finally {
           p.sending.delete(k);
         }
-        if (composer === k && state === "compose") {
-          // 发送按钮离开小条、变成这一句的气泡飞过去；小条在原地收掉。
-          marks.land(t.key, send);
-          composer = null;
-          hide();
-          getSelection()?.removeAllRanges();
-        } else {
-          // 发的途中小条已经关了（或者换去写别的句子了）：按钮不在页面上，气泡照常出来；读者现在开着的不动。
-          marks.cancel(t.key);
+        // 发出去的接在评论后面、长出来；框不收（还能接着说）。这一句的线、句尾的标记由数据变了那边画出来（marks.ts）。
+        if (composer === k && list.isConnected) {
+          k.clear();
+          const el = renderComment(p, sent.thread, sent.comment);
+          list.append(el);
+          grow(el);
+          paintLike();
         }
       },
     });
@@ -333,18 +413,47 @@ export function makeBar(p: Page, marks: Marks): Bar {
       p.failed.delete(t.key);
       k.note(failed);
     }
-    writeBox.replaceChildren(k.el);
+    // 别处（文末、评论框）往这一句发了一条：开着就加进来（这里发的已经在了，不重复）。
+    const off = (c: Change) => {
+      if (!list.isConnected) return p.listeners.delete(off);
+      if (c.kind === "thread" && c.thread.key === t.key && c.comment) {
+        const cm = c.comment;
+        const th = c.thread;
+        setTimeout(() => list.isConnected && appendMissing(p, list, th, cm, c.parent));
+      }
+    };
+    p.listeners.add(off);
+    // 评论按钮借到框的左上角当标题：先量它在那一排里的位置，挪过去以后差的那一截由弹簧走完。
+    const fromChip = S.x > 0.02 && (state === "chip" || state === "menu");
+    const was = talkBtn.getBoundingClientRect();
+    const head = h("div", { class: "cm-bar-head" }, [talkBtn]);
+    talkLent = true;
+    talkBtn.tabIndex = -1;
+    writeBox.replaceChildren(head, h("div", { class: "cm-bar-body" }, [list, k.el]));
     const lines = rangeOf(p.map, t.start, t.end).getClientRects();
     const box = p.body.getBoundingClientRect();
     const last = lines[lines.length - 1];
-    const w = Math.min(360, p.body.clientWidth);
+    const w = Math.min(COMMENT.pop, p.body.clientWidth);
     writeBox.style.width = `${w}px`;
     state = "compose";
     bar.dataset.state = "compose";
     const hh = writeBox.offsetHeight;
     const line = last ? { y: last.top - box.top, h: last.height } : { y: goal.y, h: 0 };
-    if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
-    go(last ? last.right - box.left - w / 2 : goal.x, below(line, hh), w, hh);
+    if (fromChip) {
+      // 小条自己长成评论框：左上角不动（放不下才往左挪），往右拉开、往下撑高。
+      go(goal.x, goal.y, w, hh);
+      HX.hold(0);
+      HY.hold(0);
+      const now = talkBtn.getBoundingClientRect();
+      HX.hold(was.left - now.left);
+      HY.hold(was.top - now.top);
+    } else {
+      if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
+      go(last ? last.right - box.left - w / 2 : goal.x, below(line, hh), w, hh);
+      HX.hold(0);
+      HY.hold(0);
+    }
+    paint();
     if (focus) k.focus();
   };
 
@@ -387,10 +496,10 @@ export function makeBar(p: Page, marks: Marks): Bar {
   copyBtn.addEventListener("click", async () => {
     if (!target) return;
     const copied = target;
+    if (!copied.picked) return;
     try {
       await navigator.clipboard.writeText(copied.picked);
-      copyBtn.textContent = "已复制";
-      refit();
+      setCopied(true);
       // 「已复制」停一会儿再收起，只收起复制的那一回（换了选区时 resetCopy 已经把这个计时作废了，判断留着当保险）。
       clearTimeout(copyTimer);
       copyTimer = window.setTimeout(() => {
@@ -411,6 +520,11 @@ export function makeBar(p: Page, marks: Marks): Bar {
 
   let pointerDown = false;
   let lastPointer = "mouse";
+  /**
+   * 按下时在哪、那时有没有别的东西开着（小条、评论框、选着字）：点一下是为了收起它们的，这一下不再弹小条
+   * （读者常常轻点正文来收东西）。
+   */
+  let downAt: { x: number; y: number; busy: boolean } | null = null;
   const on = { signal: p.signal };
 
   document.addEventListener(
@@ -419,6 +533,9 @@ export function makeBar(p: Page, marks: Marks): Bar {
       lastPointer = e.pointerType;
       if (e.target instanceof Node && bar.contains(e.target)) return;
       pointerDown = e.button === 0;
+      const sel = getSelection();
+      const busy = (state !== "off" && state !== "leave") || !!p.body.querySelector(".cm-pop:not([data-closing])") || (!!sel && !sel.isCollapsed);
+      downAt = { x: e.clientX, y: e.clientY, busy };
       // 写着的时候点到外面：收起来，写的字记着。
       if (state === "compose") hide();
     },
@@ -430,7 +547,23 @@ export function makeBar(p: Page, marks: Marks): Bar {
       if (!pointerDown || e.button !== 0) return;
       pointerDown = false;
       if (e.target instanceof Node && bar.contains(e.target)) return;
-      setTimeout(showChip, 0);
+      // 点一下（没拖、不是双击的第二下、按下时没别的开着、不在链接按钮代码公式上）有虚线的句子：那一句的小条。
+      const d = downAt;
+      const tap =
+        !!d &&
+        !d.busy &&
+        e.detail <= 1 &&
+        Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 &&
+        e.target instanceof Element &&
+        p.prose.contains(e.target) &&
+        !e.target.closest("a, button, input, textarea, select, summary, img, video, svg, pre, code, .katex, [contenteditable]");
+      const key = tap ? marks.at(e.clientX, e.clientY) : null;
+      const at = { x: e.clientX, y: e.clientY };
+      setTimeout(() => {
+        const sel = getSelection();
+        if (key && (!sel || sel.isCollapsed)) showSentence(key, at.x, at.y);
+        else showChip();
+      }, 0);
     },
     on,
   );
@@ -440,7 +573,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
       if (state === "compose") return;
       const sel = getSelection();
       if (!sel || sel.isCollapsed) {
-        if (state === "chip" || state === "menu") hide();
+        // 点一下句子出来的小条（target.picked 是空的）不跟着选区走：它本来就没有选区。
+        if ((state === "chip" || state === "menu") && target?.picked) hide();
         return;
       }
       // 鼠标拖着选：等松手。触屏、键盘选字没有松手这一下：停一会儿不动就算选好了。
@@ -484,7 +618,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   });
 
   const off = (c: { kind: string }) => {
-    if (c.kind === "heart" || c.kind === "load") paintLike();
+    if (c.kind === "heart" || c.kind === "load" || c.kind === "thread") paintLike();
   };
   p.listeners.add(off);
 

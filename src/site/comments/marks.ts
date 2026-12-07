@@ -1,23 +1,23 @@
-// 有评论、有人喜欢的句子：下面一道线，句尾一个气泡。
+// 有人喜欢、有人评论的句子：下面一道虚线；有评论的，句末右下再挂一个小标记（气泡和条数）。
 //
 // 线不改正文：画在正文上面单独一层（.cm-layer），按那一句每一行的矩形（Range.getClientRects）摆，Ctrl F、选字、
-// 读屏都照常。有评论的是虚线，只有人喜欢的是淡的实线。手放在那一句上、放在它的气泡上，线和气泡一起深一点：
-// 看得出哪个气泡是哪一句的。
+// 读屏都照常。喜欢和评论是同一种淡虚线（都是「有人对这一句有态度」；实线是链接的样子），画在字框底下，离字底几像素，
+// 不贴着字（用户指出过）。手放在那一句上、放在它的标记上，线和标记一起深一点：看得出这一句能点、标记是哪一句的。
 //
-// 气泡：宽屏挂在正文右边的空白里（和左边的轴对着，离正文一样远），和那一句最后一行对齐，正文一个字都不挪。
-// 窄屏右边没地方：跟在句尾，插进正文里，宽度从 0 长出来，后面的字被它推开（看得见是谁推的，不是一下跳开）。
-// 气泡里是评论数；还没有评论、只有人喜欢的，是心和喜欢的人数。点气泡，那一句的评论从气泡里长出来（pop.ts）。
+// 评论的标记像知乎那样：挂在句末那个字的右下，比虚线略低，落在行和行之间的空隙里，不占位置、不推正文的字（评论比正文
+// 晚到，插进正文会把正读着的字推开）。只有评论有标记：评论有内容要看；喜欢只是一个数，点这一句、在小条上看。
+// 点标记，是标记自己长成这一句的评论框（pop.ts），关上时缩回标记。
 //
 // 读进来时已经有的：安静地淡出来，线是画好的（常用的东西少动）。读者自己刚发的、刚喜欢的：线从句首往句尾画出来，
-// 看得见评论挂在了哪一句、从哪到哪。
+// 标记从句末那一点长出来，看得见挂在了哪一句、从哪到哪。
 
-import { COMMENT, boost, feel } from "../../motion/feel.ts";
+import { COMMENT, MARK, boost, feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
-import { bubble, h, heart } from "./dom.ts";
+import { bubble, h } from "./dom.ts";
 import { likeCount, type Anchor, type Page } from "./page.ts";
-import { buildMap, rangeOf } from "./text.ts";
+import { rangeOf } from "./text.ts";
 
 interface Line {
   x: number;
@@ -30,46 +30,46 @@ interface Mark {
   a: Anchor;
   lines: HTMLElement[];
   rects: Line[];
-  pin: HTMLElement;
-  /** 窄屏：气泡跟在句尾的那个插槽。 */
-  slot: HTMLElement | null;
-  /** 插槽的宽（窄屏，从 0 长出来）。 */
-  slotW: Spring;
+  /** 这一句的字号：字的底在字框中线往下半个字号（字框比字高，高多少看字体，不能按字框的底边量）。 */
+  fs: number;
+  /** 标记多宽（量的时候记下，借走以后标记里空了量不出来）。 */
+  pinW: number;
+  /** 评论的标记（只有有评论的句子才有）。 */
+  pin: HTMLElement | null;
+  /** 标记里的数：一个元素，数写在属性里由 CSS 画（复制、Ctrl F、阅读模式不带上它）。标记长成评论框时连同图标一起被借走。 */
+  num: HTMLElement | null;
+  /** 标记长出来到几成（读者自己发的第一条：从句末那一点长出来）。 */
+  pinS: Spring;
   /** 线画到几成（0 到 1）。 */
   draw: Spring;
   drawGoal: number;
-  /** 正在飞过来的东西（发出去的那个按钮）：到了才算数。 */
-  fly: { el: HTMLElement; x: Spring; y: Spring; w: Spring; merge: boolean; tw: number } | null;
-  /** 气泡上显示的数：飞着的时候还是旧的，到了才换。 */
-  shown: string;
-  /** 上一次画的是哪种（comment / heart / none）：从 none 变出来的，线才从头画。 */
+  /** 上一次画的是哪种（comment / like / none）：从 none 变出来的，线才从头画。 */
   kindShown: string;
-  /** 窄屏的插槽要不要从 0 长出来：读者自己做的（发了、喜欢了）才长；读进来的、换了窗口宽的直接占好位置，正文不被推着动。 */
-  grow: boolean;
 }
 
 export interface Marks {
   /**
    * 数据变了：加上新的句子，去掉没了的，数换成新的。loaded：这是读进来的（安静地淡出来、线是画好的）；
-   * 不然是读者刚做的（新出现的线从句首画到句尾，已经画着的线不动、只换样子）。
+   * 不然是读者刚做的（新出现的线从句首画到句尾、新的标记从句末长出来，已经画着的不动、只换数）。
    */
   refresh(loaded?: boolean): void;
   /** 重新量、重新摆（窗口变了、字体到了、折叠块开收了）。 */
   layout(): void;
+  /** 这一句评论的标记（没有评论的句子没有）。 */
   pin(key: string): HTMLElement | null;
-  /** 那一句最后一行（相对 .post-body）：浮层从它下面出来。 */
+  /** 标记此刻在哪（相对 .post-body；借给评论框时标记里空了，宽高按借走之前的）。 */
+  pinBox(key: string): Line | null;
+  /** 那一句最后一行（相对 .post-body）。 */
   lastLine(key: string): Line | null;
-  /** 气泡挂在栏外（宽屏）还是句尾（窄屏）。 */
-  wide(): boolean;
-  /** 发出去的那个按钮飞到这一句的气泡上：新的句子它就变成气泡，已有气泡的落到气泡上、数加一。 */
-  land(key: string, el: HTMLElement): void;
-  /**
-   * 小条要往这一句发东西了：数据先变（发出去就回来了），但这一句的气泡、数要等按钮飞到了才变，新的句子也不要
-   * 自己淡出一个气泡来（那个按钮就是它的气泡）。没发出去就 cancel。
-   */
-  expect(key: string): void;
-  cancel(key: string): void;
+  /** 点在 (x, y)（相对视口）是哪一句有虚线的句子；不是返回 null。 */
+  at(x: number, y: number): string | null;
   hot(key: string | null): void;
+  /**
+   * 评论框借走标记里的零件（图标和数）当标题（pop.ts）：同一个东西，不另画一个。记下借走之前的大小（缩回去的目标），
+   * 标记藏起来；还回来再露出来。
+   */
+  lend(key: string): { nodes: Node[]; size: { w: number; h: number } } | null;
+  giveBack(key: string, nodes: Node[]): void;
   stop(): void;
 }
 
@@ -95,119 +95,69 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
   const layer = h("div", { class: "cm-layer", "data-comments-ui": true, "aria-hidden": "false" });
   p.body.append(layer);
   const marks = new Map<string, Mark>();
-  let wide = true;
   let hotKey: string | null = null;
-  const expecting = new Set<string>();
+  /** 标记被借走时（长成了评论框）记下的大小：缩回去的目标。 */
+  const lentSize = new Map<string, { w: number; h: number }>();
 
-  const label = (m: Mark) => {
-    const t = m.a.thread;
-    return t.commentCount ? `这一句有 ${t.commentCount} 条评论` : `${likeCount(p, t.key)} 人喜欢这一句`;
-  };
-  const kind = (m: Mark) => (m.a.thread.commentCount ? "comment" : likeCount(p, m.a.key) ? "heart" : "none");
+  const kind = (m: Mark) => (m.a.thread.commentCount ? "comment" : likeCount(p, m.a.key) ? "like" : "none");
 
-  /** 气泡里的图标和数（飞着的不换）。 */
-  const paintPin = (m: Mark) => {
-    if (m.fly) return;
-    const t = m.a.thread;
-    const text = t.commentCount ? String(t.commentCount) : String(likeCount(p, t.key));
-    const k = kind(m);
-    if (m.shown === `${k}:${text}`) return;
-    m.shown = `${k}:${text}`;
-    // 数写在属性里、由 CSS 画（::after）：窄屏上气泡插在正文里，数要是文字，复制、Ctrl F、阅读模式都会带上它。
-    m.pin.replaceChildren(k === "heart" ? heart() : bubble(), h("span", { class: "cm-pin-n", "data-n": text }));
-    m.pin.dataset.kind = k;
-    m.pin.setAttribute("aria-label", label(m));
-    for (const l of m.lines) l.dataset.kind = k;
-  };
-
-  const makePin = (key: string) => {
-    const pin = h("button", { type: "button", class: "cm-pin", "data-press": true, "aria-expanded": "false", "data-key": key });
+  const makePin = (m: Mark) => {
+    const key = m.a.key;
+    const num = h("span", { class: "cm-pin-n" });
+    const pin = h("button", { type: "button", class: "cm-pin", "data-press": true, "aria-expanded": "false", "data-key": key }, [bubble(), num]);
     pressable(pin);
     pin.addEventListener("click", () => open(key));
     pin.addEventListener("pointerenter", () => setHot(key));
     pin.addEventListener("pointerleave", () => setHot(null));
-    return pin;
+    m.pin = pin;
+    m.num = num;
+    layer.append(pin);
   };
 
-  const add = (a: Anchor, quiet: boolean): Mark => {
+  /** 标记里的数、读屏的名字（借走了也照样改：数跟着那个元素走）。没有评论了：标记收掉。 */
+  const paintPin = (m: Mark, loaded: boolean) => {
+    const n = m.a.thread.commentCount;
+    if (!n) {
+      if (m.pin && !lentSize.has(m.a.key)) {
+        m.pin.remove();
+        m.pin = null;
+        m.num = null;
+      }
+      return;
+    }
+    if (!m.pin) {
+      makePin(m);
+      // 读进来的：淡出来；读者自己发的第一条：从句末那一点长出来。
+      if (loaded) {
+        m.pin!.dataset.enter = "";
+        m.pinS.hold(1);
+      } else m.pinS.hold(0);
+    }
+    m.num!.dataset.n = String(n);
+    m.pin!.setAttribute("aria-label", `这一句有 ${n} 条评论`);
+  };
+
+  const add = (a: Anchor, loaded: boolean): Mark => {
     const m: Mark = {
       a,
       lines: [],
       rects: [],
-      pin: makePin(a.key),
-      slot: null,
-      slotW: new Spring(0),
-      draw: new Spring(quiet ? 1 : 0),
-      drawGoal: quiet ? 1 : 0,
-      fly: null,
-      shown: "",
+      fs: 16,
+      pinW: 0,
+      pin: null,
+      num: null,
+      pinS: new Spring(1),
+      draw: new Spring(loaded ? 1 : 0),
+      drawGoal: loaded ? 1 : 0,
       kindShown: "none",
-      grow: !quiet,
     };
-    if (quiet) m.pin.dataset.enter = "";
     marks.set(a.key, m);
-    paintPin(m);
+    paintPin(m, loaded);
     m.kindShown = kind(m);
     return m;
   };
 
-  // ---- 窄屏的插槽：插进正文，把文本节点切开，之后重建那一串字（位置不变：插槽不算字） ----
-
-  const mountSlots = () => {
-    const want = [...marks.values()].filter((m) => !m.slot && kind(m) !== "none").sort((a, b) => b.a.end - a.a.end);
-    if (!want.length) return;
-    for (const m of want) {
-      const r = rangeOf(p.map, m.a.start, m.a.end);
-      const slot = h("span", { class: "cm-slot", "data-comments-ui": true });
-      const end = r.endContainer;
-      if (end instanceof Text && r.endOffset < end.length) end.parentNode!.insertBefore(slot, end.splitText(r.endOffset));
-      else if (end instanceof Text) end.parentNode!.insertBefore(slot, end.nextSibling);
-      else end.insertBefore(slot, end.childNodes[r.endOffset] ?? null);
-      m.slot = slot;
-      if (!m.fly) slot.append(m.pin);
-      // 读者自己做的、正在飞过来的：从 0 长出来，看得见是它推开了后面的字。别的直接占好位置。
-      const w = m.grow || m.fly ? 0 : m.pin.offsetWidth + 4;
-      m.slotW.hold(w);
-      slot.style.width = `${w}px`;
-    }
-    p.map = buildMap(p.prose);
-  };
-
-  const unmountSlots = () => {
-    let any = false;
-    for (const m of marks.values()) {
-      if (!m.slot) continue;
-      const parent = m.slot.parentNode;
-      m.slot.remove();
-      parent?.normalize();
-      m.slot = null;
-      any = true;
-    }
-    if (any) p.map = buildMap(p.prose);
-  };
-
   // ---- 摆 ----
-
-  const pinSize = (m: Mark) => ({ w: m.pin.offsetWidth, h: m.pin.offsetHeight || 22 });
-
-  /** 宽屏上气泡该在哪（相对 .post-body）：正文右边 margin 远，和最后一行竖着居中；同一行有几个就往右排。 */
-  const homes = new Map<string, { x: number; y: number }>();
-  const placeWide = () => {
-    homes.clear();
-    const width = p.body.clientWidth;
-    const rows: { y: number; x: number }[] = [];
-    const sorted = [...marks.values()].filter((m) => m.rects.length && kind(m) !== "none").sort((a, b) => a.a.end - b.a.end);
-    for (const m of sorted) {
-      const last = m.rects[m.rects.length - 1];
-      const { w, h: ph } = pinSize(m);
-      const y = last.y + last.h / 2 - ph / 2;
-      const row = rows.find((r) => Math.abs(r.y - y) < ph);
-      const x = row ? row.x : width + COMMENT.margin;
-      if (row) row.x += w + COMMENT.pinGap;
-      else rows.push({ y, x: x + w + COMMENT.pinGap });
-      homes.set(m.a.key, { x, y });
-    }
-  };
 
   const paintLines = (m: Mark) => {
     const total = m.rects.reduce((s, r) => s + r.w, 0);
@@ -220,35 +170,60 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     });
   };
 
+  /** 一行字的底（相对 .post-body）：字框中线往下半个字号。 */
+  const inkBottom = (r: Line, fs: number) => r.y + r.h / 2 + fs / 2;
+
+  /** 屏幕右边在哪（相对 .post-body）：量的时候记下。 */
+  let edge = Infinity;
+
+  /**
+   * 标记挂在哪：左边贴着句末那个字的右边，竖着比虚线低一点（在行和行之间，不压上下两行的字）。窄屏上句子正好在行尾
+   * 结束时，标记会伸出屏幕被裁掉半个数：往左收进屏幕（它在两行之间，和句末那个字上下错开，不压字）。
+   */
+  const pinHome = (m: Mark): { x: number; y: number } | null => {
+    const last = m.rects[m.rects.length - 1];
+    if (!last) return null;
+    return { x: Math.min(last.x + last.w + MARK.gap, edge - m.pinW - MARK.gap), y: inkBottom(last, m.fs) + MARK.under - MARK.drop };
+  };
+
+  const paintPinPlace = (m: Mark) => {
+    if (!m.pin) return;
+    const home = pinHome(m);
+    m.pin.hidden = !home;
+    if (!home) return;
+    const s = Math.min(Math.max(m.pinS.x, 0), 1);
+    m.pin.style.transform = `translate(${home.x.toFixed(2)}px, ${home.y.toFixed(2)}px)`;
+    // 读者自己发的第一条：从左上（句末那个字旁边）那一点长出来。
+    m.pin.style.scale = s < 1 ? String(COMMENT.grow + (1 - COMMENT.grow) * s) : "";
+    if (s < 1) m.pin.style.opacity = String(s);
+    else m.pin.style.removeProperty("opacity");
+  };
+
   const measure = () => {
     const box = p.body.getBoundingClientRect();
+    edge = document.documentElement.clientWidth - box.left;
     for (const m of marks.values()) {
+      if (m.pin && !lentSize.has(m.a.key)) m.pinW = m.pin.offsetWidth;
       const k = kind(m);
-      m.rects = k === "none" ? [] : linesOf(rangeOf(p.map, m.a.start, m.a.end), box);
+      const range = rangeOf(p.map, m.a.start, m.a.end);
+      m.rects = k === "none" ? [] : linesOf(range, box);
+      const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+      if (at) m.fs = parseFloat(getComputedStyle(at).fontSize) || m.fs;
       while (m.lines.length > m.rects.length) m.lines.pop()!.remove();
       while (m.lines.length < m.rects.length) {
-        const l = h("div", { class: "cm-line", "data-kind": k });
-        if (m.pin.dataset.enter !== undefined) l.dataset.enter = "";
+        const l = h("div", { class: "cm-line" });
+        if (m.draw.x >= 1 && m.pin?.dataset.enter !== undefined) l.dataset.enter = "";
         layer.prepend(l);
         m.lines.push(l);
       }
       m.rects.forEach((r, i) => {
         const l = m.lines[i];
-        l.style.transform = `translate(${r.x.toFixed(2)}px, ${(r.y + r.h - 1).toFixed(2)}px)`;
+        l.style.transform = `translate(${r.x.toFixed(2)}px, ${(inkBottom(r, m.fs) + MARK.under).toFixed(2)}px)`;
         l.style.width = `${r.w.toFixed(2)}px`;
-        l.dataset.kind = k;
         l.toggleAttribute("data-hot", hotKey === m.a.key);
       });
       paintLines(m);
-    }
-    if (wide) placeWide();
-    for (const m of marks.values()) {
-      if (m.fly) continue;
-      const home = homes.get(m.a.key);
-      if (wide) {
-        m.pin.hidden = !home;
-        if (home) m.pin.style.transform = `translate(${home.x.toFixed(2)}px, ${home.y.toFixed(2)}px)`;
-      }
+      paintPinPlace(m);
     }
   };
 
@@ -256,10 +231,8 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
 
   const tick = (dt: number): boolean => {
     const f = feel();
-    const fr = f.move * boost();
     const aim = f.aim / boost();
     let moving = false;
-    let reflow = false;
     for (const m of marks.values()) {
       // 线从句首往句尾画。
       if (!m.draw.settled(m.drawGoal, 0.001)) {
@@ -269,64 +242,12 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
         else moving = true;
         paintLines(m);
       }
-      // 窄屏：插槽长到气泡那么宽，后面的字被推开。
-      if (m.slot) {
-        // 气泡本来多宽（飞着的那个按钮还在收窄，按它变成气泡以后的宽让位置）。
-        const to = kind(m) === "none" ? 0 : (m.fly && !m.fly.merge ? m.fly.tw : m.pin.offsetWidth) + 4;
-        if (!m.slotW.settled(to, 0.2)) {
-          m.slotW.step(to, fr, dt, { aim });
-          m.slot.style.width = `${Math.max(0, m.slotW.x).toFixed(2)}px`;
-          reflow = true;
-          moving = true;
-        } else if (m.slot.style.width !== `${to}px`) {
-          m.slot.style.width = `${to}px`;
-          reflow = true;
-        } else if (!m.fly) m.grow = false;
+      if (m.pin && !m.pinS.settled(1, 0.002)) {
+        m.pinS.step(1, f.move * boost(), dt, { aim });
+        if (m.pinS.settled(1, 0.002)) m.pinS.hold(1);
+        else moving = true;
+        paintPinPlace(m);
       }
-    }
-    // 插槽变宽了，后面的字挪了：线跟着重摆。
-    if (reflow) measure();
-    const box = p.body.getBoundingClientRect();
-    for (const m of marks.values()) {
-      const fl = m.fly;
-      if (!fl) continue;
-      // 飞过来的按钮追的是气泡此刻该在的地方（窄屏上插槽还在长，那里在挪）。
-      let tx: number;
-      let ty: number;
-      const target = fl.merge ? m.pin : m.slot ?? null;
-      if (target && (fl.merge || !wide)) {
-        const r = target.getBoundingClientRect();
-        tx = r.left - box.left + (fl.merge || !m.slot ? 0 : 4);
-        ty = r.top - box.top + (r.height - fl.el.offsetHeight) / 2;
-      } else {
-        const home = homes.get(m.a.key) ?? { x: fl.x.x, y: fl.y.x };
-        tx = home.x;
-        ty = home.y;
-      }
-      const tw = fl.merge ? m.pin.offsetWidth : fl.tw;
-      fl.x.step(tx, fr, dt, { aim });
-      fl.y.step(ty, fr, dt, { aim });
-      fl.w.step(tw, fr, dt, { aim });
-      fl.el.style.transform = `translate(${fl.x.x.toFixed(2)}px, ${fl.y.x.toFixed(2)}px)`;
-      fl.el.style.width = `${Math.max(fl.w.x, 0).toFixed(2)}px`;
-      if (fl.x.settled(tx, 0.5) && fl.y.settled(ty, 0.5) && fl.w.settled(tw, 0.5)) {
-        // 到了：落到气泡上（已有的数加一），或者自己就是这一句的气泡，从这里开始画线。
-        m.fly = null;
-        fl.el.style.removeProperty("width");
-        if (fl.merge) fl.el.remove();
-        else {
-          m.pin = fl.el;
-          if (m.slot) {
-            m.pin.style.removeProperty("transform");
-            m.slot.append(m.pin);
-          }
-        }
-        m.shown = "";
-        paintPin(m);
-        m.drawGoal = 1;
-        measure();
-      }
-      moving = true;
     }
     return moving;
   };
@@ -340,53 +261,32 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     for (const m of [prev, key ? marks.get(key) : null]) {
       if (!m) continue;
       const on = hotKey === m.a.key;
-      m.pin.toggleAttribute("data-hot", on);
+      m.pin?.toggleAttribute("data-hot", on);
       for (const l of m.lines) l.toggleAttribute("data-hot", on);
     }
+  };
+
+  /** 点在哪一句有虚线的句子上（视口坐标）：按那一句每一行的矩形认，上下各放宽一点（线画在字框底下）。 */
+  const at = (cx: number, cy: number): string | null => {
+    const box = p.body.getBoundingClientRect();
+    const x = cx - box.left;
+    const y = cy - box.top;
+    for (const m of marks.values()) {
+      if (m.rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y - 2 && y <= inkBottom(r, m.fs) + MARK.under + 2)) return m.a.key;
+    }
+    return null;
   };
 
   /** 手在正文上：在哪一句的线上就那一句深。 */
   const onMove = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return;
-    const box = p.body.getBoundingClientRect();
-    const x = e.clientX - box.left;
-    const y = e.clientY - box.top;
-    let found: string | null = null;
-    for (const m of marks.values()) {
-      if (m.rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y - 2 && y <= r.y + r.h + 4)) {
-        found = m.a.key;
-        break;
-      }
-    }
-    setHot(found);
+    setHot(at(e.clientX, e.clientY));
   };
   p.prose.addEventListener("pointermove", onMove, { signal: p.signal });
   p.prose.addEventListener("pointerleave", () => setHot(null), { signal: p.signal });
 
-  const decideMode = () => {
-    const room = document.documentElement.clientWidth - p.body.getBoundingClientRect().right;
-    const next = room >= COMMENT.room;
-    if (next === wide && marks.size === 0) return;
-    if (next !== wide) {
-      wide = next;
-      layer.toggleAttribute("data-narrow", !wide);
-      // 换了窗口宽：插槽直接占好位置，读者早先做过什么都不再算「刚做的」（只有正在飞过来的还从 0 长）。
-      for (const m of marks.values()) if (!m.fly) m.grow = false;
-      if (wide) {
-        unmountSlots();
-        for (const m of marks.values()) if (!m.fly) layer.append(m.pin);
-      } else {
-        for (const m of marks.values()) m.pin.style.removeProperty("transform");
-      }
-    }
-    if (!wide) mountSlots();
-    for (const m of marks.values()) if (wide && !m.fly && m.pin.parentNode !== layer) layer.append(m.pin);
-  };
-
   const layout = () => {
-    decideMode();
     measure();
-    // 窄屏刚插进去的插槽从 0 长到气泡宽：交给弹簧。
     run(tick);
   };
 
@@ -394,17 +294,15 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     const seen = new Set<string>();
     for (const a of p.anchors.values()) {
       seen.add(a.key);
-      if (expecting.has(a.key)) continue;
       const m = marks.get(a.key);
       if (m) {
         m.a = a;
-        paintPin(m);
+        paintPin(m, loaded);
         const now = kind(m);
         // 原来看不见（还没人评论、喜欢）的这一句现在有了：线从句首画出来。已经画着的不动。
         if (m.kindShown === "none" && now !== "none" && !loaded) {
           m.draw.hold(0);
           m.drawGoal = 1;
-          m.grow = true;
         }
         m.kindShown = now;
       } else {
@@ -415,15 +313,13 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
     for (const [key, m] of marks) {
       if (seen.has(key)) continue;
       for (const l of m.lines) l.remove();
-      m.pin.remove();
-      m.slot?.remove();
+      m.pin?.remove();
       marks.delete(key);
     }
     layout();
     // 读进来的：下一帧拿掉 data-enter，CSS 让它们淡出来。
     requestAnimationFrame(() => {
       for (const el of layer.querySelectorAll<HTMLElement>("[data-enter]")) delete el.dataset.enter;
-      for (const m of marks.values()) delete m.pin.dataset.enter;
     });
   };
 
@@ -435,74 +331,46 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
   return {
     refresh,
     layout,
-    wide: () => wide,
     pin: (key) => marks.get(key)?.pin ?? null,
+    pinBox(key) {
+      const m = marks.get(key);
+      if (!m?.pin) return null;
+      const home = pinHome(m);
+      if (!home) return null;
+      // 借走以后标记里空了，量出来没宽：用借走之前的。
+      let size = lentSize.get(key);
+      if (!size) size = { w: m.pin.offsetWidth, h: m.pin.offsetHeight };
+      return { x: home.x, y: home.y, w: size.w, h: size.h };
+    },
     lastLine: (key) => {
       const m = marks.get(key);
       if (!m) return null;
       if (!m.rects.length) m.rects = linesOf(rangeOf(p.map, m.a.start, m.a.end), p.body.getBoundingClientRect());
       return m.rects[m.rects.length - 1] ?? null;
     },
-    expect(key) {
-      expecting.add(key);
-    },
-    cancel(key) {
-      expecting.delete(key);
-      refresh();
-    },
-    land(key, el) {
-      expecting.delete(key);
-      const a = p.anchors.get(key);
-      if (!a) {
-        el.remove();
-        return;
-      }
-      let m = marks.get(key);
-      const merge = !!m && !!m.shown && !m.shown.startsWith("none") && !m.fly;
-      if (m) m.a = a;
-      else {
-        m = add(a, false);
-        m.shown = "";
-      }
-      // 按钮从此刻的位置换进这一层（换坐标系，画出来的位置不变），追到气泡上。
-      const box = p.body.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      el.className = "cm-pin";
-      el.removeAttribute("aria-busy");
-      el.dataset.key = key;
-      el.dataset.flying = "";
-      el.style.transform = `translate(${r.left - box.left}px, ${r.top - box.top}px)`;
-      el.style.width = `${r.width}px`;
-      layer.append(el);
-      const fx = new Spring(r.left - box.left);
-      const fy = new Spring(r.top - box.top);
-      const fw = new Spring(r.width);
-      if (!merge) {
-        // 它要变成这一句的气泡：图标和数先换成气泡的，宽度由弹簧从按钮宽收到气泡宽。
-        const old = m.pin;
-        m.pin = el;
-        el.replaceChildren(bubble(), h("span", { class: "cm-pin-n", "data-n": String(a.thread.commentCount || likeCount(p, a.key)) }));
-        el.setAttribute("aria-label", label(m));
-        el.setAttribute("aria-expanded", "false");
-        el.onclick = () => open(key);
-        el.onpointerenter = () => setHot(key);
-        el.onpointerleave = () => setHot(null);
-        old.remove();
-      }
-      // 变成气泡以后本来多宽：拿掉锁着的宽量一次，再锁回按钮的宽，由弹簧收过去。
-      el.style.width = "";
-      const tw = el.offsetWidth;
-      el.style.width = `${r.width}px`;
-      m.fly = { el, x: fx, y: fy, w: fw, merge, tw };
-      delete el.dataset.flying;
-      m.drawGoal = 0;
-      layout();
-    },
+    at,
     hot: setHot,
     stop() {
       sized.disconnect();
-      unmountSlots();
       layer.remove();
+    },
+    lend(key) {
+      const m = marks.get(key);
+      if (!m?.pin) return null;
+      const size = lentSize.get(key) ?? { w: m.pin.offsetWidth, h: m.pin.offsetHeight };
+      lentSize.set(key, size);
+      const nodes = [...m.pin.childNodes];
+      m.pin.style.visibility = "hidden";
+      return { nodes, size };
+    },
+    giveBack(key, nodes) {
+      const m = marks.get(key);
+      lentSize.delete(key);
+      if (!m?.pin) return;
+      m.pin.append(...nodes);
+      m.pin.style.removeProperty("visibility");
+      // 借着的时候评论删光了（少见）：现在收掉。
+      if (!m.a.thread.commentCount) paintPin(m, true);
     },
   };
 }

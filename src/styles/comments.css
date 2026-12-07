@@ -12,21 +12,19 @@
   pointer-events: none;
 }
 
-/* 一行一道线，贴在字底下；有评论的是虚线，只有人喜欢的是淡的实线。手放上去（data-hot）深一点。 */
+/*
+ * 一行一道线，画在字框底下（离字底几像素，不贴着字）。有人喜欢、有人评论都是这一种淡虚线（实线是链接的样子）。
+ * 手放上去（data-hot）深一点：这一句能点。
+ */
 .cm-line {
   position: absolute;
   top: 0;
   left: 0;
   height: 0;
-  border-bottom: 1.5px dashed color-mix(in srgb, var(--ink) 40%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent);
   transition:
     border-color var(--ms-calm) var(--ease-calm),
     opacity var(--ms-calm) var(--ease-calm);
-}
-
-.cm-line[data-kind="heart"] {
-  border-bottom-style: solid;
-  border-bottom-color: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 .cm-line[data-hot] {
@@ -38,44 +36,44 @@
   opacity: 0;
 }
 
-/* ---- 气泡 ---- */
+/* ---- 评论的标记：句末右下，挂在行和行之间的空隙里（知乎那样），不占位置 ---- */
 
 .cm-pin {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 7px 0 6px;
-  overflow: hidden;
-  border-radius: 11px;
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  vertical-align: middle;
-  transition:
-    scale var(--ms-release) var(--ease-release),
-    color var(--ms-calm) var(--ease-calm),
-    background-color var(--ms-calm) var(--ease-calm),
-    box-shadow var(--ms-calm) var(--ease-calm),
-    opacity var(--ms-calm) var(--ease-calm);
-}
-
-.cm-layer .cm-pin {
   position: absolute;
   top: 0;
   left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--muted);
+  font: 600 10px/12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   pointer-events: auto;
+  transform-origin: 0 0;
+  transition:
+    color var(--ms-calm) var(--ease-calm),
+    background-color var(--ms-calm) var(--ease-calm),
+    opacity var(--ms-calm) var(--ease-calm);
 }
 
-.cm-pin[data-hot],
-.cm-pin[aria-expanded="true"] {
+/* 只有 12 像素高：手指点不准。往外补一圈看不见的边（不改排版），上下不碰到上下两行的字太多。 */
+.cm-pin::before {
+  content: "";
+  position: absolute;
+  inset: -6px -6px -6px -4px;
+}
+
+.cm-pin .cm-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.cm-pin[data-hot] {
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent);
 }
 
 @media (hover: hover) {
@@ -98,21 +96,6 @@
   stroke-linejoin: round;
 }
 
-/* 窄屏：气泡跟在句尾，插槽的宽从 0 长出来，把后面的字推开。 */
-.cm-slot {
-  display: inline-block;
-  height: 22px;
-  overflow: hidden;
-  vertical-align: -5px;
-  white-space: nowrap;
-  text-indent: 0;
-}
-
-.cm-slot .cm-pin {
-  margin-left: 4px;
-  vertical-align: top;
-}
-
 /* 正在写的那一句：焦点进了输入框、选区没了，还标着。 */
 ::highlight(cm-pending) {
   background-color: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -132,6 +115,8 @@
   visibility: hidden;
   font-size: 0.875rem;
   line-height: 1.5;
+  /* 浮在正文上的东西不当滚动锚点：里面新评论长出来时，浏览器会为了让下面写的框不动把整页往下滚（量到发一条滚 93 像素）。 */
+  overflow-anchor: none;
 }
 
 .cm-bar-in,
@@ -153,30 +138,82 @@
   gap: 2px;
 }
 
+/*
+ * 小条长成的评论框：左上角是从按钮那一排借过来的评论按钮（标题，同一个按钮，不淡入淡出），下面是这一句已有的评论和
+ * 写一条，淡进来。按钮那一排（心、复制、搜索）原地淡掉。
+ */
 .cm-bar-compose {
-  padding: 8px;
+  padding: 4px;
+  pointer-events: none;
 }
 
-.cm-bar-compose,
+.cm-bar-head {
+  display: flex;
+  height: 30px;
+}
+
+.cm-bar-head .cm-act {
+  pointer-events: none;
+}
+
+.cm-bar-body {
+  padding: 6px 12px 4px;
+  opacity: 0;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
 .cm-bar[data-state="compose"] .cm-bar-in {
   opacity: 0;
   pointer-events: none;
 }
 
 .cm-bar[data-state="compose"] .cm-bar-compose {
-  opacity: 1;
   pointer-events: auto;
 }
 
-.cm-act {
-  padding: 4px 10px;
-  border-radius: 7px;
-  color: var(--ink);
-  white-space: nowrap;
+.cm-bar[data-state="compose"] .cm-bar-body {
+  opacity: 1;
 }
 
-.cm-act[aria-pressed="true"] {
-  font-weight: 600;
+.cm-bar .cm-compose {
+  padding: 8px 0 8px;
+}
+
+/* 按钮全是图标，一样大。数是图标右上角外侧的角标：不压图标，没有数就什么都没有，点了按钮不变宽。 */
+.cm-act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--ink);
+}
+
+.cm-act .cm-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+.cm-act[aria-pressed="true"] .cm-icon-heart {
+  fill: currentColor;
+}
+
+.cm-badge {
+  position: absolute;
+  top: 4px;
+  left: 26px;
+  color: var(--muted);
+  font: 600 10px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-act[aria-pressed="true"] .cm-badge {
+  color: var(--ink);
 }
 
 .cm-act[aria-busy] {
@@ -669,30 +706,78 @@
 }
 
 
-/* ---- 点气泡出来的浮层 ---- */
+/* ---- 评论框：句尾的标记自己长成的（src/site/comments/pop.ts） ---- */
 
+/*
+ * 位置、大小由弹簧画；--look 是样子那根弹簧（0 是标记，1 是评论框）：白底和阴影画在 ::before 上、透明度跟着它，
+ * 圆角从标记的 3 到 12。里面的东西在 .cm-pop-clip 里，按框此刻的大小裁着（阴影在框外，不能一起裁掉）。
+ */
 .cm-pop {
+  --look: 1;
   position: absolute;
+  top: 0;
+  left: 0;
   z-index: 2;
-  max-height: min(70vh, 640px);
-  overflow: auto;
-  padding: 14px 16px 4px;
-  border-radius: 12px;
-  background: var(--paper);
-  box-shadow: var(--shadow-lift);
+  border-radius: calc(3px + 9px * var(--look));
   visibility: hidden;
   font-size: 0.9375rem;
+  overflow-anchor: none;
+}
+
+.cm-pop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--paper);
+  box-shadow: var(--shadow-lift);
+  opacity: var(--look);
+}
+
+.cm-pop-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* 开足、停住以后高度是 auto：clip 那一层回到流里，框跟着内容长（评论多了、写的框长高）。 */
+.cm-pop[data-rest] .cm-pop-clip {
+  position: relative;
+}
+
+.cm-pop-in {
+  max-height: min(70vh, 640px);
+  overflow: auto;
 }
 
 .cm-pop:focus-visible {
   outline: 2px solid var(--accent);
 }
 
-.cm-pop-bar {
+/*
+ * 标题：借来的标记的图标和条数，和标记里一样大（同一个东西，不在路上变样子）。一路贴着框的左上角：内边距跟着样子
+ * 从标记的紧贴（上 0、左右 2，和标记一样）变到框的（上 12、左右 14），借来的图标和数不跳。
+ */
+.cm-pop-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin: 8px 0 4px -8px;
+  gap: 1px;
+  height: 12px;
+  padding: calc(12px * var(--look)) calc(2px + 12px * var(--look)) 0;
+  box-sizing: content-box;
+  color: var(--muted);
+  font: 600 10px/12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-pop-head .cm-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.cm-pop-body {
+  padding: 10px 16px 0;
 }
 
 .cm-pop .cm-compose {
@@ -771,7 +856,6 @@
   .cm-layer,
   .cm-bar,
   .cm-pop,
-  .cm-slot,
   .comments {
     display: none;
   }
@@ -791,7 +875,6 @@
   content: attr(data-n);
 }
 
-.cm-slot,
 .cm-pin {
   user-select: none;
   -webkit-user-select: none;
