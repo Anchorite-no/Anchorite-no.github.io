@@ -1,7 +1,7 @@
 // 点亮一颗心时，从心里溅出几滴墨（用户：「点击爱心应该要有一点水花效果或者水墨效果，现在动效有点少」，在并排小样里选了水花）。
 //
 // 因果：点亮那一下当作一滴墨按进心里，把墨打出去；只在这一处、这一下点亮时溅（读回来的数据把心画成实心、别处点的，不溅）。
-// 反馈：和心变实心同一帧开始，飞出去用 move 出手（被撞出去的墨点开头最快），第一帧就看得见。
+// 反馈：和心变实心同一帧开始，飞出去出手起步（被撞出去的墨点开头最快），第一帧就看得见。
 // 点灭（或者没点上、被画回空心）：正在飞的墨点照此刻的速度接着减速，当场用 tap 淡掉，不收回心里（墨回到心里是让心更满）。
 // 尺度：只在心周围一小圈，往上、下、左溅；朝右的几滴按量出来的右边那段字截短，离字至少留 SPLASH.clear。不动按钮、不动整行。
 // 墨点画在按钮里、心和字的底下（z-index -1，按钮按下时的 scale 让它自成一层），颜色跟着按钮此刻的字色。
@@ -75,7 +75,7 @@ export function splash(btn: HTMLElement, icon: Element): Splash | null {
 
   // 飞：从心里出手，同一批走同样几成。淡：从静止起步、瞄准点几级，自己慢半拍。点灭：gone 从 1 出手淡到 0。
   const fly = new Spring(0);
-  fly.launch(1, f.move);
+  fly.launch(1, SPLASH.fly);
   const fade = new Spring(0);
   const gone = new Spring(1);
   let cancelled = false;
@@ -83,7 +83,7 @@ export function splash(btn: HTMLElement, icon: Element): Splash | null {
 
   const draw = () => {
     const p = fly.x;
-    const quick = Math.max(fly.v, 0) / (TAU * f.move); // 1 是刚溅出去那一刻的速度
+    const quick = Math.max(fly.v, 0) / (TAU * SPLASH.fly); // 1 是刚溅出去那一刻的速度
     const l = life();
     for (const d of drops) {
       const r = SPLASH.r0 + (d.r - SPLASH.r0) * p;
@@ -100,8 +100,8 @@ export function splash(btn: HTMLElement, icon: Element): Splash | null {
   };
 
   run((dt) => {
-    fly.step(1, f.move, dt, { aim: 0 });
-    fade.step(1, f.calm, dt, { aim: 1 / (TAU * f.calm), stages: SPLASH.stages });
+    fly.step(1, SPLASH.fly, dt, { aim: 0 });
+    fade.step(1, SPLASH.fade, dt, { aim: 1 / (TAU * SPLASH.fade), stages: SPLASH.stages });
     if (cancelled) gone.step(0, f.tap, dt, { aim: 0 });
     if (!layer.isConnected || life() < 0.002) {
       layer.remove();
