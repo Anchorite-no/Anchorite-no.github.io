@@ -24,3 +24,6 @@ server/comments/*.pem
 
 # 本机跑评论服务时喜欢存在这里（server/comments/likes.ts，默认 data/likes.db）
 /data/
+
+# 本地的文章编辑器（所见即所得，只在本机用）。
+/editor/
