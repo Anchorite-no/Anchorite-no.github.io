@@ -13,7 +13,7 @@
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: var(--btn-size);
 }
 
 .cm-tools {
@@ -47,8 +47,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--btn-size);
+  height: var(--btn-size);
   border-radius: var(--btn-r);
   color: var(--muted);
   transition:
@@ -91,7 +91,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  height: 30px;
+  height: var(--btn-size);
   overflow: clip;
   /* 和工具、「发送」一样的圆角：一开始和按钮的方块完全重合；文末的框按它定了框的圆角，贴着左下角也同心。 */
   border-radius: var(--btn-r);
@@ -144,13 +144,15 @@
 }
 
 /* 发送按钮里带着气泡的图标；按钮本身贴着框的右下角。圆角和工具按钮一样（按框 10 − 缝 8 算成 2 的话，同一排一个 2、
-   一堆 7，发送按钮看着太方）；同心改由框的圆角来凑（--box-r = 按钮 + 缝）。 */
+   一堆 7，发送按钮看着太方）；同心改由框的圆角来凑（--box-r = 按钮 + 缝）。
+   「发送」和「登录」是同一个按钮（没登录时是后者，compose.ts 的 Auth）：字的宽不一样时由弹簧画过去，多出来的
+   地方收进去（overflow: clip）。 */
 .cm-send {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  height: 30px;
+  height: var(--btn-size);
   padding: 0 14px 0 11px;
   border-radius: var(--btn-r);
   background: var(--accent);
@@ -158,18 +160,14 @@
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  overflow: clip;
   /* 透明度、位移由 compose.ts 按框展开的进度每帧画，不加过渡（不然「发送」比工具们慢半拍）。 */
   transition:
     scale var(--ms-release) var(--ease-release),
     background-color var(--ms-calm) var(--ease-calm);
 }
 
-/* 「发送」和「登录」是同一个按钮（没登录时是后者，compose.ts 的 Auth）：字的宽不一样时由弹簧画过去，多出来的
-   地方收进去。GitHub 的标是填色的。 */
-.cm-send {
-  overflow: clip;
-}
-
+/* GitHub 的标是填色的。 */
 .cm-icon-fill {
   fill: currentColor;
   stroke: none;
@@ -195,7 +193,7 @@
 }
 
 .cm-me-wrap[data-on] {
-  width: 36px;
+  width: calc(var(--btn-size) + 6px);
 }
 
 .cm-me-wrap[data-on][data-open] {
@@ -209,7 +207,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  height: 30px;
+  height: var(--btn-size);
   border-radius: var(--btn-r);
   color: var(--muted);
   font-size: 0.8125rem;
@@ -222,7 +220,7 @@
 
 /* 和「发送」隔开的缝在头像自己身上（在被裁的那一层里面）：没登录时整层是 0，不剩一条缝。 */
 .cm-me {
-  width: 30px;
+  width: var(--btn-size);
   margin-right: 6px;
   border-radius: 50%;
 }

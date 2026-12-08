@@ -77,7 +77,7 @@
 
 .cm-bar-head {
   display: flex;
-  height: 30px;
+  height: var(--act-h);
 }
 
 .cm-bar-head .cm-act {

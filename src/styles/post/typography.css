@@ -1,4 +1,4 @@
-/* 正文排版：段落、小标题、链接、列表、引用、分隔线、图片。 */
+/* 正文排版：段落、小标题、链接、列表、引用、分隔线、图片、公式块、==高亮==、按键、上下标。 */
 
 .prose {
   line-height: 1.85;
@@ -74,4 +74,53 @@
   max-width: 100%;
   height: auto;
   border-radius: 6px;
+}
+
+.prose .katex-display {
+  margin: 1.4em 0;
+  padding: 0.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.prose h4 {
+  margin: 1.6em 0 0.4em;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* ==高亮==：一道灰笔压在字的下半截，和行内代码（整块灰底）分得开。折行时每一行各画各的。 */
+.prose mark {
+  padding: 0 0.1em;
+  background: linear-gradient(transparent 55%, var(--mark) 55%);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.prose kbd {
+  padding: 0.15em 0.45em;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 -1.5px 0 var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+  white-space: nowrap;
+}
+
+/* 上下标不把这一行撑高。 */
+.prose :is(sub, sup) {
+  position: relative;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+.prose sup {
+  top: -0.5em;
+}
+
+.prose sub {
+  bottom: -0.25em;
 }

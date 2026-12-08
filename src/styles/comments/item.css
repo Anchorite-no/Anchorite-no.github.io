@@ -118,19 +118,17 @@
 .cm-heart .cm-icon {
   width: 14px;
   height: 14px;
+  /* 点过喜欢时心填满（下面 aria-pressed 那条）：填和不填之间是颜色的过渡，同一帧就开始变。 */
+  transition: fill var(--ms-tap) var(--ease-tap);
 }
 
-/* 点过喜欢：心是满的、字是墨色。填和不填之间是颜色的过渡，同一帧就开始变。 */
+/* 点过喜欢：心是满的、字是墨色。 */
 .cm-heart[aria-pressed="true"] {
   color: var(--ink);
 }
 
 .cm-heart[aria-pressed="true"] .cm-icon {
   fill: currentColor;
-}
-
-.cm-heart .cm-icon {
-  transition: fill var(--ms-tap) var(--ease-tap);
 }
 
 /* 点亮时从心里溅出的墨点（src/site/comments/splash.ts）：在按钮里、心和字的底下（按钮的 scale 让它自成一层，

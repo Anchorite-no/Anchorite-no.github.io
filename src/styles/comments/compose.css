@@ -14,6 +14,8 @@
   /* 框的圆角：按钮加缝（正圆弧的同心算式）。squircle 下拐角的缝并不处处一样：「发送」右下角 45° 方向约 9.5，直边 8；
      要一样宽得是按钮 + 1.84 × 缝（约 30），框会更圆。取按钮 + 缝。 */
   --box-r: calc(var(--btn-r) + var(--foot-pad));
+  /* 自己画的光标（.cm-caret）按框定位。 */
+  position: relative;
   overflow: clip;
   border-radius: var(--box-r);
   background: var(--well);
@@ -37,26 +39,9 @@
    闪（亮 0.53、灭 0.53，和系统一样的节奏）。
    只在用鼠标的设备上接管：触屏上系统光标不高，iPhone 的选区手柄、放大镜也跟着光标的颜色走。高对比度模式下退回系统
    光标（颜色由系统定）。减少动态效果时不闪。Windows 里调粗的文本光标网页读不到，这里照旧 1.5 宽。 */
-.cm-box {
-  position: relative;
-}
-
 .cm-caret {
+  /* 平常不画，接管了才出来（下面的媒体查询）。 */
   display: none;
-}
-
-@media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) {
-  .cm-box[data-caret] .cm-editor,
-  .cm-box[data-caret] .cm-field-input {
-    caret-color: transparent;
-  }
-
-  .cm-caret:not([hidden]) {
-    display: block;
-  }
-}
-
-.cm-caret {
   position: absolute;
   /* 在开着的链接、公式输入框（z-index 1）上面。 */
   z-index: 2;
@@ -71,6 +56,17 @@
   background: var(--ink);
   pointer-events: none;
   animation: cm-blink 1.06s steps(1, end) 0.53s infinite;
+}
+
+@media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) {
+  .cm-box[data-caret] .cm-editor,
+  .cm-box[data-caret] .cm-field-input {
+    caret-color: transparent;
+  }
+
+  .cm-caret:not([hidden]) {
+    display: block;
+  }
 }
 
 /* 行首：整根在插入点左边、离后面的字 1（caret.ts 标的 data-start）。 */

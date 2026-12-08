@@ -37,7 +37,7 @@
   position: relative;
   display: inline-block;
   min-width: 100%;
-  padding: 0 18px;
+  padding: 0 var(--code-pad);
 }
 
 /* 空行也要有一行高（高亮的空行底色才有地方画）。伪元素里的字复制不到。 */
@@ -134,7 +134,7 @@
 /* 是 figcaption，但不是图注：靠左、贴着代码。 */
 .prose .code-title {
   margin: 0;
-  padding: 7px 18px;
+  padding: 7px var(--code-pad);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -148,6 +148,8 @@
  */
 .prose code-block {
   --code-bg-now: var(--code-bg, var(--paper));
+  /* 代码离框左右边多远（放在每一行上，见 .prose pre .line）；有标题的，标题的字也缩这么多，和代码对齐。 */
+  --code-pad: 18px;
   position: relative;
   display: block;
   margin: 1.6em 0;
@@ -238,14 +240,16 @@
 
 .prose code-block[data-wrap] pre .line {
   width: 100%;
-  padding-left: calc(18px + 2ch);
+  padding-left: calc(var(--code-pad) + 2ch);
   text-indent: -2ch;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* 有行号的：左边依次是内边距、行号 2ch、行号后的空 18（.line::before 的 margin-right）、往里缩的 2ch；
+   第一截用 text-indent 把行号、空、缩进退回去。 */
 .prose code-block[data-wrap] pre.line-numbers .line {
-  padding-left: calc(36px + 4ch);
+  padding-left: calc(var(--code-pad) + 18px + 4ch);
   text-indent: calc(-18px - 4ch);
 }
 

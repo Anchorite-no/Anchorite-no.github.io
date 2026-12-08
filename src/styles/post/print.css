@@ -29,14 +29,14 @@
 
   .prose pre .line {
     width: 100%;
-    padding-left: calc(18px + 2ch);
+    padding-left: calc(var(--code-pad) + 2ch);
     text-indent: -2ch;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .prose pre.line-numbers .line {
-    padding-left: calc(36px + 4ch);
+    padding-left: calc(var(--code-pad) + 18px + 4ch);
     text-indent: calc(-18px - 4ch);
   }
 
