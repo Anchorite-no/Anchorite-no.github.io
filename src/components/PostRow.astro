@@ -2,7 +2,7 @@
 // 列表里的一篇：标题在左，日期在右，整行都能点。首页的年份列表、一组展开的组员、文章页上展开的目录都用它。
 import { monthDay, ymd } from "../lib/date.ts";
 import { dateMorph, postUrl, titleMorph, type Post } from "../lib/posts.ts";
-import { titleSegments } from "../lib/segments.ts";
+import Segmented from "./Segmented.astro";
 
 interface Props {
   post: Post;
@@ -19,7 +19,7 @@ const date = post.data.date;
 
 <a class="row" href={postUrl(post.id)} data-press data-wide>
   <span class="row-title" data-morph={titleMorph(post.id)} data-enter>
-    {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+    <Segmented text={post.data.title} />
   </span>
   <time datetime={ymd(date)} data-enter>
     {/*

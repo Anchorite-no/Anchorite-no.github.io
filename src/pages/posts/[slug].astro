@@ -2,11 +2,11 @@
 import "katex/dist/katex.min.css";
 import { render } from "astro:content";
 import GroupList from "../../components/GroupList.astro";
+import Segmented from "../../components/Segmented.astro";
 import Site from "../../layouts/Site.astro";
 import { monthDay, ymd } from "../../lib/date.ts";
 import { nextIn } from "../../lib/groups.ts";
 import { dateMorph, getCatalog, postUrl, titleMorph, yearMorphOf, type Group, type Post } from "../../lib/posts.ts";
-import { titleSegments } from "../../lib/segments.ts";
 import "../../styles/prose.css";
 // 文章里 ```stage 代码块换成的日期舞台（src/markdown/stage.ts）：样子和动起来的脚本。
 import "../../styles/date-stage.css";
@@ -70,7 +70,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
                 <span class="seg-read" />
               </span>
               <span class="seg-label">
-                <span data-morph={titleMorph(m.id)}>{titleSegments(m.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}</span>
+                <span data-morph={titleMorph(m.id)}><Segmented text={m.data.title} /></span>
               </span>
             </a>
           ))}
@@ -88,7 +88,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
     */}
     <h1 class="post-title" data-unroll-from>
       <span data-morph={titleMorph(post.id)} data-lag>
-        {titleSegments(post.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+        <Segmented text={post.data.title} />
       </span>
     </h1>
     {/* data-unroll：打开文章时正文从标题底下往下卷开（字不动，看得见的范围往下展开），进度跟着标题；回去时卷回去。 */}
@@ -106,7 +106,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
           <a class="next-link" href={postUrl(next.id)} data-press data-wide>
             <span class="next-label">下一篇</span>
             <span class="next-title" data-morph={titleMorph(next.id)}>
-              {titleSegments(next.data.title).map((s) => (s === " " ? " " : <span data-seg>{s}</span>))}
+              <Segmented text={next.data.title} />
             </span>
           </a>
         </nav>
