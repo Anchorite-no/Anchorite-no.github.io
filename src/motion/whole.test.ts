@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLY, flyAim, ROUTE } from "./feel.ts";
-import { Spring } from "./spring.ts";
+import { Spring, SUB } from "./spring.ts";
 import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, startTime, stopOf, type Flying } from "./whole.ts";
 
 const FRAME = 1 / 60;
@@ -117,7 +117,7 @@ test("照此刻的状态往下推多久停住：不动弹簧本身；已经在�
   assert.equal(stopOf(rest, FLY.freq, o, 1), 0);
   const f: Flying = { x: new Spring(0), y: new Spring(0), tx: 300, ty: 400 };
   const t = stopOf(f, FLY.freq, o, 1);
-  assert.ok(Math.abs(t - settleTime(500, FLY.freq, o, 1)) < 1 / 120, `直线 500 像素：${t.toFixed(3)}s`);
+  assert.ok(Math.abs(t - settleTime(500, FLY.freq, o, 1)) < SUB, `直线 500 像素：${t.toFixed(3)}s`);
   assert.deepEqual([f.x.x, f.x.v, f.x.aim, f.y.x, f.y.v, f.y.aim], [0, 0, 0, 0, 0, 0], "推的是副本");
   // 飞到一半的：剩下的路短了，停得比从头走早。
   const mid: Flying = { x: flown(300, 12), y: flown(400, 12), tx: 300, ty: 400 };

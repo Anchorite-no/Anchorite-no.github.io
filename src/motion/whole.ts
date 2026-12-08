@@ -1,5 +1,5 @@
 // 一个整体（比如一串日期里的年份和月日）的各部分怎么看着同时动起来、同时停住；半路被接手的弹簧怎么接着走。
-// 都是给输入看输出：只动传进来的弹簧，不碰页面。换页的引擎（morph.ts）和文章里的日期舞台
+// 都是给输入看输出：只动传进来的弹簧，不碰页面。换页的引擎（src/motion/morph/）和文章里的日期舞台
 // （src/demos/date-stage.ts，它演的就是「和网站现在一样」）用同一份，站里的走法改了，舞台跟着变。
 //
 // 看着同时出发、同时到：一个整体的各部分路长不一样。同一个手感下，路长的一起步位移就大、先看得出在动；路短的先只剩下
@@ -14,7 +14,7 @@
 import { Spring, SUB, type StepOptions } from "./spring.ts";
 
 /** 瞄准点的时间常数各级都乘 `k`。 */
-export function scaled(o: StepOptions, k: number): StepOptions {
+function scaled(o: StepOptions, k: number): StepOptions {
   return { ...o, aim: (o.aim ?? 0) * k, lead: (o.lead ?? 0) * k };
 }
 
@@ -125,7 +125,7 @@ export interface Flying {
 
 /**
  * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点连同前面几级）用频率 `fr`、瞄准点 `o` 往下走，多久以后只剩不到
- * `still` 像素（秒）。用弹簧的副本算，不动它本身。半路被接手、接着走的那几根，副本先按这个频率摆好瞄准点（和 aimAt 一样），
+ * `still` 像素（秒）。用弹簧的副本算，不动它本身。半路被接手、接着走的那几根，副本先用 aimAt 按这个频率摆好瞄准点，
  * 推出来的才是真的会走的样子。
  */
 export function stopOf(f: Flying, fr: number, o: StepOptions, still: number): number {
