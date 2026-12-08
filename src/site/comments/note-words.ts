@@ -1,6 +1,9 @@
 // 写评论的框里那一行话说什么：编辑器没加载出来、没发出去、说明（字是从哪儿搬过来的）、登录的事。这里只管「此刻该说哪句、
 // 带不带补救的入口」和拼话，不碰页面；说出来、长出来、收回去在 compose-note.ts。
 
+import { sentenceSpan } from "../../lib/anchor.ts";
+import { normalize, QUOTE } from "../../lib/thread.ts";
+
 /**
  * 说的是哪一种：编辑器没加载出来（重新加载好了就收），没发出去、外面要说的一句（改了字才收），登录的事（改了字、
  * 登好了都收）。
@@ -72,4 +75,29 @@ export function signinPlan(e: Why, loadSaid: string | null): SigninPlan | null {
   if (loadSaid === null) return { say: why };
   if (e && e.kind === "network") return { shake: true };
   return { append: `${loadSaid} ${why}` };
+}
+
+/**
+ * 选到的 [start, end)（已经扩成整句）太长、不收时说什么。一句一句量了再说，说的办法要做得到：只有一句，选短没有用，
+ * 照实说不能；几句里有一句自己就超了，少选别的也没用，说去掉它；几句加起来才超，少选几句。
+ * 字数和收不收的那道检查是同一种数法（空白收成一个空格，按字不按编码单元）。
+ */
+export function longWords(text: string, start: number, end: number, what: string): string {
+  const count = (a: number, b: number): number => [...normalize(text.slice(a, b))].length;
+  let n = 0;
+  let worst = 0;
+  let at = start;
+  while (at < end) {
+    const s = sentenceSpan(text, at, at + 1, at, end);
+    if (!s) break;
+    n++;
+    worst = Math.max(worst, count(s[0], s[1]));
+    at = s[1];
+    // 句末连着的标点（「……」「？！」）、句子之间的空白和引号不另算一句。
+    while (at < end && !/[\p{L}\p{N}]/u.test(text[at])) at++;
+  }
+  const total = count(start, end);
+  if (n <= 1) return `这一句有 ${total} 字，最多 ${QUOTE.max} 字，不能${what}。`;
+  if (worst > QUOTE.max) return `其中一句自己就有 ${worst} 字，最多 ${QUOTE.max} 字，去掉它再${what}。`;
+  return `选到的这几句一共 ${total} 字，最多 ${QUOTE.max} 字，少选几句再${what}。`;
 }

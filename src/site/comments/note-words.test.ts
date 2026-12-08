@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearsOnTyping, failedLine, failWords, joinNotes, signinPlan, signinWords } from "./note-words.ts";
+import { clearsOnTyping, failedLine, failWords, joinNotes, longWords, signinPlan, signinWords } from "./note-words.ts";
 
 const api = (kind: string, message = "评论服务出错了") => ({ kind, message });
 const yes = () => true;
@@ -56,4 +56,17 @@ test("点登录没登上、加载失败那句正说着：连不上就轻摇，�
   assert.deepEqual(signinPlan(api("network", "连不上评论服务"), load), { shake: true });
   assert.deepEqual(signinPlan(api("login", "没同意"), load), { append: `${load} 没登录上：没同意，再点一下登录。` });
   assert.deepEqual(signinPlan(null, load), { append: `${load} 没登录上：出了点问题，再点一下登录。` });
+});
+
+test("选得太长时说什么：一句一句量，说的办法要做得到", () => {
+  const long = (n: number) => "字".repeat(n);
+  // 只有一句（句末连着的「……」不另算一句）：选短没有用，不叫人选短。
+  const one = long(600) + "……";
+  assert.equal(longWords(one, 0, one.length, "评论"), "这一句有 602 字，最多 500 字，不能评论。");
+  // 几句里有一句自己就超了：少选别的也没用。
+  const mixed = long(520) + "。" + long(9) + "。";
+  assert.equal(longWords(mixed, 0, mixed.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它再评论。");
+  // 几句加起来才超。
+  const three = (long(199) + "。").repeat(3);
+  assert.equal(longWords(three, 0, three.length, "点喜欢"), "选到的这几句一共 600 字，最多 500 字，少选几句再点喜欢。");
 });

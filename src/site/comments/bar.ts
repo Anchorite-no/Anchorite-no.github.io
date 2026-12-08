@@ -16,7 +16,7 @@
 // （按钮那一排 ↔ 评论框）是 CSS 淡入淡出，框本身是同一个，一路变过去。任何时候再选、再点都从此刻接着走。
 
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
-import { checkRef, normalize, QUOTE, threadKey, type QuoteThread } from "../../lib/thread.ts";
+import { checkRef, threadKey, type QuoteThread } from "../../lib/thread.ts";
 import { boost, COMMENT, MARK, moveAim, moveFreq } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
@@ -28,6 +28,7 @@ import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
 import { preloadEditor } from "./editor-load.ts";
 import { dropReplies, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
+import { longWords } from "./note-words.ts";
 import { saveKept } from "./drafts.ts";
 import { flipHeart, shownCount, wantedOn } from "./likes.ts";
 import { changed, sentence, type Change, type Page } from "./page.ts";
@@ -74,16 +75,8 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     copyBtn.setAttribute("aria-label", on ? "已复制" : "复制");
     copyBtn.title = on ? "已复制" : "复制";
   };
-  // 太长时说什么。算的是扩成整句以后的字数（能不能用看的就是它），所以照它说：只碰到一句、这一句自己就超了，
-  // 怎么选短都没有用，不叫人选短；碰到了几句，少选一句就行。
-  const tooLong = (t: Target, what: string): string => {
-    const n = [...normalize(t.ref.quote)].length;
-    const first = sentenceSpan(p.map.text, t.start, t.start + 1, t.start, t.end);
-    return !first || first[1] >= t.end
-      ? `这一句有 ${n} 字，最多 ${QUOTE.max} 字，不能${what}。`
-      : `选到的这几句一共 ${n} 字，最多 ${QUOTE.max} 字，少选一句再${what}。`;
-  };
-  // 不能用（选得太长）时点了：press.ts 让它轻摇，这里在小条上说为什么、怎么办。要在 pressable 之前挂上，它会拦下后面的。
+  // 不能用（选得太长）时点了：press.ts 让它轻摇，这里在小条上说为什么、怎么办（note-words.ts 的 longWords：照扩成整句
+  // 以后的那几句说，能不能用看的就是它们）。要在 pressable 之前挂上，它会拦下后面的。
   for (const [b, what] of [
     [likeBtn, "点喜欢"],
     [talkBtn, "评论"],
@@ -91,7 +84,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     b.addEventListener(
       "click",
       () => {
-        if (b.getAttribute("aria-disabled") === "true" && target) showErr(tooLong(target, what));
+        if (b.getAttribute("aria-disabled") === "true" && target) showErr(longWords(p.map.text, target.start, target.end, what));
       },
       true,
     );
