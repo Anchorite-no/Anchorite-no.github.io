@@ -3,6 +3,49 @@
  * 用 --shadow-lift，和拿起来的东西一个说法。位置、大小、出没由弹簧画，这里只管样子和颜色的过渡。
  */
 
+/* 评论这一块共用的几个量，放在根上（评论也出现在浮层、小条里，不都在 .comments 里面）。 */
+:root {
+  /* 评论这一块的圆角都从这一个数推：按钮（工具、发送、链接公式的输入框、小条上的图标、心、回复）一样圆；框 = 按钮 + 缝，
+     小条、浮层 = 按钮 + 小条的内边距 4，贴着的两层同心。用户：「像苹果一样，r 角要稍微大一点，这样显得大方」，从 7、8
+     放大；换成连续曲率以后 10 看着只像圆弧 5.4（「为什么发送按钮还是有点方」），看了并排的几组选了按钮 15、同心
+     （看着像圆弧 8.1；框 23，收着的框只有 40 高、顶到 20；小条、浮层 19）。 */
+  --btn-r: 15px;
+  --panel-r: calc(var(--btn-r) + 4px);
+  /* 心的图标（14 像素）左边自带的空白：路径最左在 2.19/16，减去半个描边 0.7，约 1.3 像素。对齐时按画出来的那一笔算。 */
+  --heart-inset: calc(14px * (2.19 - 0.7) / 16);
+  /* 评论框里的字离框左右边多远（编辑区、出错那一行的左右内边距）。正文那一栏里排着的框（文末的、文末评论下面的回复框）
+     往两边各溢出这么多，框里的字就和「评论」、心、评论正文对在同一条线上，浅灰底往外溢（用户看了说框比心往里缩：
+     灰底对比弱、又是圆角，眼睛把框里的字当成框的边）。小条、浮层里的框不溢出，面板自己的内边距管着。 */
+  --well-pad: 12px;
+}
+
+/*
+ * 拐角是连续曲率的（squircle，像 iPhone）：从直边慢慢弯过去，不是一段正圆弧。用户：「r 角大，但是也不应该是胶囊型的。
+ * 就像你苹果手机一样」——圆弧 18 套在只有 40 高的收着的框上，两头就是半圆；换成 squircle，两头看着是平的、四角弯
+ * （圆角到了高的一半时没有一段真正的直边，但离中线上下各 7.5 处只比直线缩 0.24，半圆要缩 2）。
+ * 同样的数，squircle 在 45° 方向只往里缩 0.159 倍（正圆弧 0.293 倍），看着像 0.54 倍的正圆弧。不支持的浏览器退回
+ * 正圆弧，按钮按看着一样圆退回 8（15 × 0.54），框、面板跟着按算式变。
+ */
+.cm-box,
+.cm-tool,
+.cm-field,
+.cm-send,
+.cm-act,
+.cm-heart,
+.cm-link,
+.cm-bar,
+.cm-pop,
+.cm-pop::before,
+.cm-pop-clip {
+  corner-shape: squircle;
+}
+
+@supports not (corner-shape: squircle) {
+  :root {
+    --btn-r: 8px;
+  }
+}
+
 /* ---- 正文上面那一层：线和宽屏的气泡 ---- */
 
 .cm-layer {
@@ -123,7 +166,7 @@
   left: 0;
   z-index: 3;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--panel-r);
   background: var(--paper);
   box-shadow: var(--shadow-lift);
   visibility: hidden;
@@ -224,6 +267,13 @@
   padding: 8px 0 8px;
 }
 
+/* 小条、浮层里的框装在圆角 --panel-r 的面板里，离面板边左右 16、下边 12，做不到同心；里面的不比外面圆，和面板一样圆。
+   这里的「发送」就不和框严格同心（拐角的缝比直边宽一点；用户问过「如果不要同心呢」）。文末的框照旧按钮 + 缝。 */
+.cm-bar .cm-box,
+.cm-pop .cm-box {
+  --box-r: var(--panel-r);
+}
+
 /* 按钮全是图标，一样大。数是图标右上角外侧的角标：不压图标，没有数就什么都没有，点了按钮不变宽。 */
 .cm-act {
   position: relative;
@@ -233,7 +283,7 @@
   width: var(--act-w);
   height: var(--act-h);
   padding: 0;
-  border-radius: 7px;
+  border-radius: var(--btn-r);
   color: var(--ink);
 }
 
@@ -289,8 +339,11 @@
 }
 
 .cm-box {
-  /* 框的圆角。贴着它拐角的里层东西（「发送」）按它算同心的圆角，见 .cm-send。 */
-  --box-r: 10px;
+  /* 「发送」离框右边、下边的缝。 */
+  --foot-pad: 8px;
+  /* 框的圆角：按钮加缝（正圆弧的同心算式）。squircle 下拐角的缝并不处处一样：「发送」右下角 45° 方向约 9.5，直边 8；
+     要一样宽得是按钮 + 1.84 × 缝（约 30），框会更圆。用户在并排小样里放大看过这个角，选了按钮 + 缝。 */
+  --box-r: calc(var(--btn-r) + var(--foot-pad));
   overflow: clip;
   border-radius: var(--box-r);
   background: var(--well);
@@ -313,7 +366,7 @@
   min-height: 40px;
   max-height: 18em;
   overflow-y: auto;
-  padding: 8px 12px;
+  padding: 8px var(--well-pad);
   color: var(--ink);
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -351,8 +404,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  /* 「发送」离框右边、下边的缝。 */
-  --foot-pad: 8px;
   /* 左边少留 2，有理由：工具按钮是透明的，图标在 30 的格子里两边各留 7，左边留 6，图标（6 + 7）
      正好和上面编辑器里那行字的左端（左内边距 12）对齐。带描边的链接、公式输入框用不上这个理由，见 .cm-field-row。 */
   --foot-pad-left: 6px;
@@ -399,7 +450,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 7px;
+  border-radius: var(--btn-r);
   color: var(--muted);
   transition:
     scale var(--ms-release) var(--ease-release),
@@ -435,8 +486,8 @@
   height: 30px;
   padding: 0 10px;
   border: 0;
-  /* 贴着框的左下角：和框同心（框圆角减去缝）。 */
-  border-radius: max(0px, var(--box-r) - var(--foot-pad));
+  /* 和工具、「发送」一样的圆角；文末的框按它定了框的圆角，贴着左下角也同心。 */
+  border-radius: var(--btn-r);
   background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
@@ -449,7 +500,8 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
-/* 发送按钮里带着气泡的图标；按钮本身贴着框的右下角，圆角和框同心（用户定的，不再做成气泡那样的胶囊）。 */
+/* 发送按钮里带着气泡的图标；按钮本身贴着框的右下角。圆角和工具按钮一样（原来按框 10 − 缝 8 算成 2，同一排一个 2、
+   一堆 7，用户：「为什么发送按钮看上去这么方」）；同心改由框的圆角来凑（--box-r = 按钮 + 缝）。 */
 .cm-send {
   display: inline-flex;
   flex: none;
@@ -457,8 +509,7 @@
   gap: 4px;
   height: 30px;
   padding: 0 14px 0 11px;
-  /* 贴着框的右下角：和框同心，缝处处一样宽（框圆角减去缝），不另挑一个数。 */
-  border-radius: max(0px, var(--box-r) - var(--foot-pad));
+  border-radius: var(--btn-r);
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 0.8125rem;
@@ -489,7 +540,7 @@
 /* 从 0 高长出来（compose.ts 用 grow.ts）：上下不留内边距，不然收起时还剩一条缝。 */
 .cm-box > .cm-error {
   margin: 0;
-  padding: 0 12px;
+  padding: 0 var(--well-pad);
 }
 
 .cm-error {
@@ -680,7 +731,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 4px 0 0 -8px;
+  /* 按钮的左内边距（8）伸到栏外，再补上心图标里左边自带的空白，心画出来的那一笔和评论正文对齐（--heart-inset）。 */
+  margin: 4px 0 0 calc(-8px - var(--heart-inset));
 }
 
 .cm-heart-wrap {
@@ -696,7 +748,7 @@
   gap: 4px;
   min-height: 28px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--btn-r);
   color: var(--muted);
   font-size: 0.8125rem;
   text-decoration: none;
@@ -763,6 +815,12 @@
   padding-top: 8px;
 }
 
+/* 文末评论下面的回复框和文末的框一样往两边溢出（见 --well-pad）。溢出写在长高、收起的这一层（grow.ts 在路上给它
+   overflow: clip）：写在里面一层的话，开收的路上两边各被裁掉 12，停稳那一帧一下变宽。 */
+.comments .cm-reply-box {
+  margin-inline: calc(-1 * var(--well-pad));
+}
+
 .cm-more {
   display: inline-block;
   padding: 6px 0;
@@ -805,7 +863,7 @@
 
 /*
  * 位置、大小由弹簧画；--look 是样子那根弹簧（0 是标记，1 是评论框）：白底和阴影画在 ::before 上、透明度跟着它，
- * 圆角从标记的 3 到 12。里面的东西在 .cm-pop-clip 里，按框此刻的大小裁着（阴影在框外，不能一起裁掉）。
+ * 圆角从标记的 3 长到面板的圆角（--panel-r）。里面的东西在 .cm-pop-clip 里，按框此刻的大小裁着（阴影在框外，不能一起裁掉）。
  */
 .cm-pop {
   --look: 1;
@@ -813,7 +871,8 @@
   top: 0;
   left: 0;
   z-index: 2;
-  border-radius: calc(3px + 9px * var(--look));
+  /* 从句子上的标记（圆角 3）长成浮层，和小条同类，开足时一样圆。 */
+  border-radius: calc(3px + (var(--panel-r) - 3px) * var(--look));
   visibility: hidden;
   font-size: 0.9375rem;
   overflow-anchor: none;
@@ -919,11 +978,13 @@
 }
 
 .comments-head .cm-heart-wrap {
-  margin-left: -8px;
+  /* 心画出来的那一笔和「评论」、框里的字对在一条线上：按钮的左内边距 8 加图标里的空白。 */
+  margin-left: calc(-8px - var(--heart-inset));
 }
 
 .comments-head .cm-compose {
-  width: 100%;
+  width: calc(100% + 2 * var(--well-pad));
+  margin-inline: calc(-1 * var(--well-pad));
   padding: 8px 0 4px;
 }
 
