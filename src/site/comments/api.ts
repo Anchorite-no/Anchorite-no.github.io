@@ -4,7 +4,7 @@
 // 喜欢不用登录，也找登录服务（它记数，src/lib/thread.ts 的 LikeSet）：认的是这个浏览器自己生成的记号（readerId）。
 // 开发时没配登录服务的地址：用一套假的，存在这个浏览器里，登录一点就成，好在本地把界面全走一遍（慢一点回来，
 // 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子；设成 likes，
-// 只有读喜欢失败）。
+// 只有读喜欢失败；设成 login，发评论时像登录早就过期了一样：登录被扔掉、说登录过期了）。
 // 正式的站上没配地址：不开评论（没有入口，正文照常）。
 
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
@@ -170,6 +170,10 @@ class Fake implements Api {
 
   async comment(threadId: string, body: string, replyTo?: string, rendered?: string): Promise<Comment> {
     await this.wait();
+    if (localStorage.getItem("anchorite-comments-fake-fail") === "login") {
+      this.logout();
+      throw new ApiError("登录过期了", "login");
+    }
     const s = this.read();
     const t = s.threads.find((x) => x.id === threadId);
     if (!t) throw new ApiError("这个帖子不见了", "refused");
@@ -329,7 +333,10 @@ class Real implements Api {
     return this.call(`/threads?post=${encodeURIComponent(post)}`);
   }
 
+  /** 本机存着的登录还能用吗：令牌没过期，或者过期了还能换新的。早就过期了（隔几天回来）的，当没登录、扔掉。 */
   me(): Me | null {
+    const s = this.saved;
+    if (s && s.expiresAt && Date.now() >= s.expiresAt - 60_000 && (!s.refresh || (s.refreshExpiresAt && Date.now() > s.refreshExpiresAt))) this.store(null);
     return this.saved?.me ?? null;
   }
 
@@ -340,23 +347,30 @@ class Real implements Api {
     return me;
   }
 
+  /** 正在登录：那个小窗口和等它的过程。又点登录（同一个框再点、别的框也点）：不重开，把小窗口拉到前面，接着等同一个。 */
+  private signing: { w: Window; done: Promise<Me> } | null = null;
+
   login(): Promise<Me> {
+    if (this.signing && !this.signing.w.closed) {
+      this.signing.w.focus();
+      return this.signing.done;
+    }
     const url = `${this.base}/login?return=${encodeURIComponent(location.origin + location.pathname + location.search)}`;
     const origin = new URL(this.base).origin;
-    return new Promise((resolve, reject) => {
-      const w = open(url, "anchorite-login", "popup,width=520,height=680");
-      if (!w) {
-        // 小窗口被拦了：整页去，回来时 resume 接上。
-        location.href = url;
-        return;
-      }
-      const done = () => {
+    const w = open(url, "anchorite-login", "popup,width=520,height=680");
+    if (!w) {
+      // 小窗口被拦了：整页去，回来时 resume 接上（不回来，这个 Promise 不会有结果）。
+      location.href = url;
+      return new Promise(() => {});
+    }
+    const done = new Promise<Me>((resolve, reject) => {
+      const stop = () => {
         removeEventListener("message", onMessage);
         clearInterval(poll);
       };
       const onMessage = (e: MessageEvent) => {
         if (e.origin !== origin || !e.data?.anchoriteLogin) return;
-        done();
+        stop();
         (e.source as Window | null)?.close();
         const g = e.data.anchoriteLogin as Grant & { error?: string };
         if (g.error) reject(new ApiError(g.error, "login"));
@@ -366,10 +380,16 @@ class Real implements Api {
       // 读者自己把小窗口关了：不再等，回到原样。
       const poll = setInterval(() => {
         if (!w.closed) return;
-        done();
+        stop();
         reject(new ApiError("登录窗口关掉了", "cancel"));
       }, 400);
     });
+    this.signing = { w, done };
+    const clear = () => {
+      if (this.signing?.done === done) this.signing = null;
+    };
+    done.then(clear, clear);
+    return done;
   }
 
   logout(): void {

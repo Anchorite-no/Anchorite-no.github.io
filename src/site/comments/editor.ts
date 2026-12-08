@@ -38,6 +38,8 @@ export interface MdEditor {
   active(tool: Tool): boolean;
   /** 选中的字（链接、公式拿它当默认值）。 */
   selected(): string;
+  /** 占位字变了（登录状态变了）：重画。 */
+  repaint(): void;
   /**
    * 光标在哪（屏幕坐标）：左边、那一行字的上下（字体的内容区）、那里的字号。选中了一段、没有焦点时是 null。
    * 空的一行也算得准（ProseMirror 的 coordsAtPos），自己画光标用（caret.ts）。hint：自动换行的地方上一行末尾和
@@ -52,7 +54,10 @@ export type Lean = -1 | 1 | { x?: number; y?: number };
 
 export interface EditorOptions {
   text: string;
-  placeholder: string;
+  /** 占位字；给函数时每次重画都问一遍（登录状态变了，评论框调 repaint）。 */
+  placeholder: string | (() => string);
+  /** 读屏念的名字（这一块是干什么的）。 */
+  label: string;
   /** content：内容变了；不然只是光标、选区挪了（工具按钮按下的样子要跟着变）。 */
   onChange(content: boolean): void;
   onSubmit(): void;
@@ -137,13 +142,14 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
           },
         },
       }),
-      Placeholder.configure({ placeholder: o.placeholder }),
+      // 占位字可以随登录状态换（没登录时写「登录 GitHub 后发表评论」）：给函数，换了以后 repaint。
+      Placeholder.configure({ placeholder: typeof o.placeholder === "function" ? o.placeholder : () => o.placeholder as string }),
       Typora,
     ],
     content: o.text,
     contentType: "markdown",
     editorProps: {
-      attributes: { class: "cm-md cm-editor", "aria-label": o.placeholder, "aria-multiline": "true", role: "textbox" },
+      attributes: { class: "cm-md cm-editor", "aria-label": o.label, "aria-multiline": "true", role: "textbox" },
       handleKeyDown: (_view, e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
           o.onSubmit();
@@ -250,6 +256,7 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
       const name = { bold: "bold", italic: "italic", code: "code", link: "link", quote: "blockquote", bullet: "bulletList", ordered: "orderedList", codeBlock: "codeBlock", math: "inlineMath" }[tool];
       return editor.isActive(name);
     },
+    repaint: () => editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false)),
     caret(hint?: Lean) {
       const { view, state } = editor;
       // 只认普通的文字光标：块公式前后的 GapCursor 由 ProseMirror 自己画一条横线，这里不再画一根。

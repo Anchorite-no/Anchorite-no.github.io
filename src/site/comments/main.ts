@@ -2,16 +2,18 @@
 //
 // 先把正文的字连成一串（text.ts），读评论（api.ts），找回每一句的位置（page.ts），再摆线和气泡（marks.ts）、
 // 文末那一块（section.ts），装上选字的小条（bar.ts）和点气泡出来的浮层（pop.ts）。
-// 整页去登录回来的（小窗口被拦了）：网址上带着 #comments-login，拿它换令牌，接着写刚才没发出去的那一条。
+// 整页去登录回来的（小窗口被拦了）：网址上带着 #comments-login，拿它换令牌；登录前写着的字照记下的放回原来那一块。
 // 小窗口登录，原来那页还停在同一篇上时，带过来的只是 # 后面那截、页面不重新加载：hashchange 也听。
 
-import { makeApi, type Api } from "./api.ts";
+import { ApiError, makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
+import type { Composer } from "./compose.ts";
 import { makeMarks } from "./marks.ts";
-import { anchorAll, changed, takeKept, takeLikes, takePending, type Kept, type Page } from "./page.ts";
+import { anchorAll, changed, takeKept, takeLikes, type Kept, type Page } from "./page.ts";
 import { makePop } from "./pop.ts";
 import { makeSection } from "./section.ts";
 import { buildMap } from "./text.ts";
+import { threadKey } from "../../lib/thread.ts";
 
 const api: Api | null = makeApi();
 /** 喜欢没读到：隔这么久（毫秒）在后台再读一次，一次比一次久；都没读到就等网络回来、页面回到前台时再读。 */
@@ -141,60 +143,67 @@ function init(): void {
     section.render();
     changed(p, { kind: "load" });
     const k = takeKept(p.post);
-    if (k) reopen(k);
-    await resume();
+    const box = k ? reopen(k) : null;
+    await resume(k?.login ? box : null);
   };
 
   /**
-   * 写评论的框没加载出来、读者点了刷新：回来以后重新打开刷新前写着的那一块，字放回去。那一块找不到了（文章改过、
-   * 那一句锚不上了，要回复的那条没了）：字放进文末的框，框里说一句为什么，不让字悄悄没了（第 7 条）。
+   * 写评论的框没加载出来、读者点了刷新，或者点了「登录」、小窗口被拦、整页跳去登录：回来以后重新打开之前写着的那一块，
+   * 字放回去，返回那个框。那一块找不到了（文章改过、那一句锚不上了，要回复的那条没了）：字放进文末的框，框里说一句
+   * 为什么，不让字悄悄没了（第 7 条）。
    */
-  const reopen = (k: Kept) => {
+  const reopen = (k: Kept): Composer | null => {
     if (k.where === "post") return section.resume(k.text, undefined, !moved);
-    let ok = false;
-    if (k.where === "quote") ok = bar.resume(k.ref, k.text, !moved);
-    else if (k.where === "pop") ok = !!pop?.resume(k.key, k.text, undefined, !moved);
+    let box: Composer | null | undefined;
+    if (k.where === "quote") box = bar.resume(k.ref, k.text, !moved) ? p.boxes.get(threadKey(k.ref)) : null;
+    else if (k.where === "pop") box = pop?.resume(k.key, k.text, undefined, !moved) ? p.boxes.get(k.key) : null;
     else if (k.pop) {
       // 浮层里那一句的回复：那一条还在就开浮层、开它的回复框；不在了，字放进这一句浮层里写评论的框（还是这一句）。
       const t = p.anchors.get(k.pop)?.thread;
       const there = t?.comments.some((c) => c.id === k.id || c.replies.some((r) => r.id === k.id));
-      if (there) {
-        const item = pop?.resume(k.pop)?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
-        item?.dispatchEvent(new CustomEvent("cm-reply", { detail: { text: k.text, focus: !moved } }));
-        ok = !!item;
-      } else ok = !!pop?.resume(k.pop, k.text, "要回复的那一条找不到了，写的字放在这里了，发出去是对这一句说的。", !moved);
+      if (there) box = replyIn(pop?.resume(k.pop)?.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`), k.text);
+      else box = pop?.resume(k.pop, k.text, "要回复的那一条找不到了，写的字放在这里了，发出去是对这一句说的。", !moved) ? p.boxes.get(k.pop) : null;
     } else {
       const item = sectionEl.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
-      if (item) {
-        item.dispatchEvent(new CustomEvent("cm-reply", { detail: { text: k.text, focus: !moved } }));
-        // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
-        // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（第 10 条）。
-        if (!moved) item.scrollIntoView({ block: "center" });
-        ok = true;
-      }
+      box = replyIn(item, k.text);
+      // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
+      // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（第 10 条）。
+      if (item && !moved) item.scrollIntoView({ block: "center" });
     }
+    if (box) return box;
     // 那一块找不到了：字放进文末对整篇的框，说清楚发出去的意思变了（对整篇说、是一条新评论）。
-    if (!ok) section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了，发出去是一条新评论。" : "原来那一句找不到了（文章可能改过），写的字放在这里了，发出去是对整篇说的。", !moved);
+    return section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了，发出去是一条新评论。" : "原来那一句找不到了（文章可能改过），写的字放在这里了，发出去是对整篇说的。", !moved);
+  };
+  /** 打开这一条的回复框、字放进去，返回那个框（list.ts 的 cm-reply）。 */
+  const replyIn = (item: HTMLElement | null | undefined, text: string): Composer | null => {
+    if (!item) return null;
+    const detail: { text: string; focus: boolean; box?: Composer | null } = { text, focus: !moved };
+    item.dispatchEvent(new CustomEvent("cm-reply", { detail }));
+    return detail.box ?? null;
   };
 
-  /** 整页登录回来：换令牌，接着写刚才那一条。 */
-  /** viaHash：小窗口登录、页面没重新加载（hashchange）：读者刚点了发送、就在这儿，照常滚过去、放光标。 */
-  const resume = async (viaHash = false) => {
+  /**
+   * 整页登录回来：换令牌，登好了各处的框由「登录」原地变回「发送」。写着的字和那一块在 load 里已经照登录前记下的放回去了
+   * （和刷新回来是同一份记录，page.ts 的 signIn）。box：放回去的那个框，是去登录之前记的（Kept.login）：没登上（码过期、
+   * 用过了，在 GitHub 上点了取消、没登就回来了），在这个框里说，「登录」就在旁边（第 7 条）。
+   */
+  const resume = async (box: Composer | null = null) => {
+    let why = "没登录上，再点一下登录。";
     try {
       const me = await api.resume();
-      if (!me || ac.signal.aborted) return;
-      p.me = me;
-      changed(p, { kind: "me" });
-      const d = takePending(p.post);
-      if (!d) return;
-      const bring = viaHash || !moved;
-      if (d.ref.kind === "post") section.resume(d.text, undefined, bring);
-      else bar.resume(d.ref, d.text, bring);
-    } catch {
-      // 码过期了、用过了：当没登录，读者再点一次登录就是。
+      if (ac.signal.aborted) return;
+      if (me) {
+        p.me = me;
+        changed(p, { kind: "me" });
+        return;
+      }
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      if (e instanceof ApiError) why = `没登录上：${e.message}，再点一下登录。`;
     }
+    if (box && !p.me) box.note(why, true);
   };
-  addEventListener("hashchange", () => resume(true), { signal: ac.signal });
+  addEventListener("hashchange", () => resume(), { signal: ac.signal });
 
   load();
 

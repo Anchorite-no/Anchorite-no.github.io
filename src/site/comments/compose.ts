@@ -20,9 +20,9 @@ import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
-import { ApiError } from "./api.ts";
+import { ApiError, type Me } from "./api.ts";
 import { inputCaret, makeCaret, stubCaret, type CaretRect } from "./caret.ts";
-import { bubble, h, toolIcon } from "./dom.ts";
+import { bubble, githubIcon, h, toolIcon } from "./dom.ts";
 import { grow, isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
@@ -34,14 +34,62 @@ export interface Composer {
   clear(): void;
   /** 现在写着的（Markdown）：没发出去就关掉时记着。 */
   value(): string;
-  /** 框里那一行说一句（比如字是从哪儿搬过来的）；读者改了字就收。 */
-  note(msg: string): void;
+  /**
+   * 框里那一行说一句（比如字是从哪儿搬过来的）；读者改了字就收。login：说的是登录的事（整页去登录、没登上），
+   * 登好了（这里、别处）也收，那时「再点一下登录」已经不对了。
+   */
+  note(msg: string, login?: boolean): void;
+  /**
+   * 说没发出去、为什么（e：出的错；读者自己取消的不说）。earlier：是早先在这一句发的、发的途中框关了，现在才说
+   * （「刚才没发出去」）。登录过期的那种按此刻说：还没登录，说点「登录」，登好了就收；已经又登上了，只说没发出去。
+   */
+  failed(e: unknown, earlier?: boolean): void;
   /** 在写着的字后面接一段（空一行）：这一句早先发的途中关掉、没发出去的那段，回到读者眼前这个框里。 */
   append(md: string): void;
 }
 
+/**
+ * 写评论要登录 GitHub（喜欢不用）。用户：「我们点一下，如果没有登录，就会发送，并强制跳转到登录页面。其实这个是不符合
+ * 我们的直觉性的，因为我们这个看上去就不像需要登录的」。看了收藏的几个博客（giscus：框是灰的、按钮就是「使用 GitHub
+ * 登录」）以后选了「能先写」：没登录也能点开、能写，占位字写「登录 GitHub 后发表评论」，「发送」那个位置是带 GitHub
+ * 标的「登录」，点它只登录、不发；登好了同一个按钮原地变回「发送」，写好的字都在。登录以后按钮左边是自己的头像，点它
+ * 从左边长出「退出登录」，点那个才退出（点到别处收回）。
+ * 按钮上只写「登录」：写全「用 GitHub 登录」有 139 宽，小条、浮层（最宽 420）里会把最后一个工具挤出去；GitHub 的标
+ * 和占位字已经说了是 GitHub。读屏念全的。
+ */
+export interface Auth {
+  /** 登录的人；没登录是 null。 */
+  me(): Me | null;
+  /**
+   * 去登录，只登录、不发。keep：把框里写着的字和这个框在哪记下来（就是 ComposeOptions.keep），小窗口被拦、整页跳去
+   * 登录的话，回来时照它放回原处。登录中又调：不重开，把小窗口拉到前面。
+   */
+  login(keep: () => void): Promise<unknown>;
+  logout(): void;
+  /** 登录状态变了（这里、别处登录、退出、发现过期了）叫 fn。返回摘掉的函数。 */
+  watch(fn: () => void): () => void;
+}
+
+/** 没发出去时框里说的话：补救的入口就在旁边（「发送」；登录过期了是变回来的「登录」，第 7 条）。 */
+function failWords(e: unknown): string {
+  if (!(e instanceof ApiError)) return "没发出去：出了点问题，再点一下发送。";
+  if (e.kind === "login") return "没发出去：登录过期了。点「登录」重新登一下，写的字都在。";
+  return `没发出去：${e.message}，再点一下发送。`;
+}
+
+/** 没登录时的占位字。 */
+const LOGIN_HINT = "登录 GitHub 后发表评论";
+
 export interface ComposeOptions {
   placeholder: string;
+  /** 要登录才能发（见 Auth）。不给就照旧：点「发送」时才去登录。 */
+  auth?: Auth;
+  /**
+   * 登录以后「发送」左边放不放自己的头像（和从它长出来的「退出登录」），默认放。小条、浮层里的框窄（最宽 420）：
+   * 头像那 36 会把最后一个工具挤出去（量过：工具要 286，放了头像只剩 257），不放；那里登没登录看按钮是「登录」还是
+   * 「发送」，退出在文末的框上。
+   */
+  account?: boolean;
   /** 发出去：成功 resolve；失败 reject（ApiError 的 message 是给读者看的话）。cancel 不算错，回到原样。 */
   onSend(markdown: string, html: string, send: HTMLButtonElement): Promise<void>;
   /** 框变高变矮了（外面的小条要跟着）。 */
@@ -175,7 +223,9 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
   // 占位字照样出来。
   const initial = o.text ?? "";
-  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": o.placeholder }, [initial]);
+  const needsLogin = () => !!o.auth && !o.auth.me();
+  const hint = () => (needsLogin() ? LOGIN_HINT : o.placeholder);
+  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": hint() }, [initial]);
   const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
   const stubText = () => plainText(draft).replaceAll(String.fromCharCode(160), " ");
   const paintStub = () => draft.classList.toggle("is-editor-empty", !stubText().trim());
@@ -192,8 +242,21 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 链接、公式的输入框放在这一层里（askers 一个工具一个，见下面「工具栏」）。
   const fieldRow = h("div", { class: "cm-field-row" });
   const toolRow = h("div", { class: "cm-tools", role: "toolbar", "aria-label": "格式" }, tools);
-  const send = h("button", { type: "button", class: "cm-send", "data-press": true, "aria-disabled": "true" }, [bubble(), h("span", { class: "cm-send-label" }, ["发送"])]);
-  const foot = h("div", { class: "cm-foot" }, [h("div", { class: "cm-foot-left" }, [toolRow, fieldRow]), send]);
+  const sendIcon = bubble();
+  const loginIcon = githubIcon();
+  const sendLabel = h("span", { class: "cm-send-label" }, ["发送"]);
+  const send = h("button", { type: "button", class: "cm-send", "data-press": true, "aria-disabled": "true" }, [sendIcon, sendLabel]);
+  // 登录以后「发送」左边是自己的头像：点它，「退出登录」从头像左边长出来（头像不挪，第二下点到的还是头像，是收回）；
+  // 点「退出登录」才退出。外面那一层的宽由弹簧画（没登录是 0），没露出来的不能 Tab 到（inert）。
+  const meImg = h("img", { class: "cm-me-avatar", alt: "", width: 22, height: 22, decoding: "async" });
+  const meBtn = h("button", { type: "button", class: "cm-me", "data-press": true, "aria-expanded": "false" }, [meImg]);
+  const outBtn = h("button", { type: "button", class: "cm-out", "data-press": true }, ["退出登录"]);
+  const meWrap = h("div", { class: "cm-me-wrap" }, [outBtn, meBtn]);
+  meWrap.inert = true;
+  outBtn.inert = true;
+  const account = o.account !== false;
+  const acts = h("div", { class: "cm-acts" }, account ? [meWrap, send] : [send]);
+  const foot = h("div", { class: "cm-foot" }, [h("div", { class: "cm-foot-left" }, [toolRow, fieldRow]), acts]);
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   // 自己画的光标（caret.ts）：系统光标比字高出一截。编辑器加载好以前按替身量，之后按编辑器量。
   const stubAt = stubCaret(draft);
@@ -226,13 +289,31 @@ export function makeComposer(o: ComposeOptions): Composer {
    * 从此刻掉头长回来。只在内容真的变了时才去掉（光标挪一下不算，话还没读完）。
    */
   let errShown = false;
-  /** 说的是哪一种：编辑器没加载出来（重新加载好了就收），还是没发出去（改了字才收）。 */
-  let errKind: "load" | "send" | "note" | null = null;
-  /** 外面要框里说的一句（字是从哪儿搬过来的）：加载失败的话盖过它时记着，加载好了放回来；读者改了字就不要了。 */
+  /**
+   * 说的是哪一种：编辑器没加载出来（重新加载好了就收），没发出去、外面要说的一句（改了字才收），登录的事（改了字、
+   * 登好了都收）。
+   */
+  let errKind: "load" | "send" | "note" | "login" | null = null;
+  /**
+   * 外面要框里说的：note 是说明（字是从哪儿搬过来的、刚才没发出去），loginNote 是登录的事（没登录上、登录过期了），
+   * 两句都有就接着说。加载失败的话盖过它们时记着，加载好了放回来；读者改了字就都不要了；登好了只收登录那半句，
+   * 说明留着（字为什么在这里，登没登上都还是那样）。
+   */
   let note = "";
+  let loginNote = "";
+  /**
+   * 编辑器没加载出来那句和它的补救入口：别的话要接在它后面说时，按原样再说一遍。loadPlus：后面接着「没登录上」
+   * （signin），重新点登录、登好了就收回那半句（unsayLoadLogin）。
+   */
+  let loadSaid: [string, [string, () => void] | undefined] = ["", undefined];
+  let loadPlus = false;
   /** action：补救的入口，放在这句话后面（第 7 条：补救的入口就在旁边）。 */
-  const setErr = (msg: string, kind: "load" | "send" | "note" | null = null, action?: [string, () => void]) => {
+  const setErr = (msg: string, kind: "load" | "send" | "note" | "login" | null = null, action?: [string, () => void]) => {
     errKind = msg ? kind : null;
+    if (kind === "load") {
+      loadSaid = [msg, action];
+      loadPlus = false;
+    }
     if (msg) {
       err.replaceChildren(msg);
       if (action) {
@@ -257,8 +338,18 @@ export function makeComposer(o: ComposeOptions): Composer {
       );
     }
   };
+  /** 把说明、登录那半句说出来。编辑器没加载出来那句正说着：先不盖它（补救是「刷新」，网回来还要自己再去拿），记着，加载好了再说。 */
+  const unsayLoadLogin = () => {
+    if (errKind === "load" && loadPlus) setErr(loadSaid[0], "load", loadSaid[1]);
+  };
+  const sayNotes = () => {
+    if (errKind === "load") return;
+    const msg = [note, loginNote].filter(Boolean).join(" ");
+    setErr(msg, loginNote ? "login" : msg ? "note" : null);
+  };
   const paintSend = () => {
-    send.setAttribute("aria-disabled", String(isEmpty()));
+    // 没登录：按钮是「登录」，空着也能点。
+    send.setAttribute("aria-disabled", String(!needsLogin() && isEmpty()));
     send.toggleAttribute("aria-busy", busy);
   };
   const paintTools = () => {
@@ -282,6 +373,9 @@ export function makeComposer(o: ComposeOptions): Composer {
       b.style.opacity = o.toFixed(3);
       b.style.transform = `translateY(${((1 - t) * 4).toFixed(2)}px)`;
     });
+    // 头像跟着「发送」一起出来、退回去。
+    meWrap.style.opacity = send.style.opacity;
+    meWrap.style.transform = send.style.transform;
     // 收回去的路上的输入框就是它那个按钮：另一个开着的输入框的边沿扫过来时，和按钮一样淡掉（不浮在开着的那个上面、
     // 缩回按钮时一帧消失）。开着的那个不跟着别人淡。
     for (const a of live) {
@@ -393,13 +487,15 @@ export function makeComposer(o: ComposeOptions): Composer {
     const holder = h("div", {});
     ed = makeEditor(holder, {
       text,
-      placeholder: o.placeholder,
+      placeholder: hint,
+      label: o.placeholder,
       onChange: (content) => {
         paintTools();
         if (content) {
           paintSend();
-          note = "";
-          if (!busy) setErr("");
+          note = loginNote = "";
+          // 发送中不收（发出去、没发出去那一下自己会说）；登录中改了字照样收。
+          if (!busy || signing) setErr("");
         }
         // 打字、挪光标的同一个事务里就画（不等 selectionchange，那要晚一点才来）；放在最后，出错也不耽误上面这些。
         cursor.update();
@@ -435,7 +531,10 @@ export function makeComposer(o: ComposeOptions): Composer {
       try {
         const e = await mount();
         // 加载好了：失败的那句收掉；之前有说明（字是从哪儿搬过来的）的，说明回来。
-        if (errKind === "load") setErr(note, note ? "note" : null);
+        if (errKind === "load") {
+          errKind = null;
+          sayNotes();
+        }
         return e;
       } catch {
         if (await reachable()) {
@@ -497,8 +596,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("input", () => {
     paintStub();
     paintSend();
-    note = "";
-    if (!busy && (errKind === "send" || errKind === "note")) setErr("");
+    note = loginNote = "";
+    if ((!busy || signing) && (errKind === "send" || errKind === "note" || errKind === "login")) setErr("");
   });
   // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
   // 点到段落下面的空白，光标也进去（和编辑器一样，框里哪儿都能点）。点在字上照常放光标。
@@ -801,7 +900,212 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   // ---- 发送 ----
 
+  // ---- 登录 ----
+
+  /**
+   * 按钮和头像那一组的宽：登录状态变了（「登录」⇄「发送」、头像长出来、收回去）、「退出登录」长出来、收回去时，量好
+   * 变之前、变之后的宽，由弹簧从此刻画过去（同一个按钮原地变，不是换一个；第 1、5 条）。半路又变接着此刻的速度走。
+   */
+  const sendW = new Spring(0);
+  const meW = new Spring(0);
+  let sendTo = 0;
+  let meTo = 0;
+  let sizing = false;
+  const sizeTick = (dt: number) => {
+    const f = feel();
+    const o2 = { aim: f.aim / boost() };
+    sendW.step(sendTo, f.move * boost(), dt, o2);
+    meW.step(meTo, f.move * boost(), dt, o2);
+    if (sendW.settled(sendTo, 0.3) && meW.settled(meTo, 0.3)) {
+      send.style.removeProperty("width");
+      meWrap.style.removeProperty("width");
+      sizing = false;
+      return false;
+    }
+    send.style.width = `${Math.max(sendW.x, 0).toFixed(2)}px`;
+    meWrap.style.width = `${Math.max(meW.x, 0).toFixed(2)}px`;
+    return true;
+  };
+  const resize = (change: () => void) => {
+    const s0 = send.offsetWidth;
+    const m0 = meWrap.offsetWidth;
+    change();
+    send.style.removeProperty("width");
+    meWrap.style.removeProperty("width");
+    sendTo = send.offsetWidth;
+    meTo = meWrap.offsetWidth;
+    if (Math.abs(sendTo - s0) < 0.5 && Math.abs(meTo - m0) < 0.5 && !sizing) return;
+    if (sizing) {
+      sendW.release(sendW.v);
+      meW.release(meW.v);
+    } else {
+      sendW.hold(s0);
+      meW.hold(m0);
+    }
+    send.style.width = `${s0}px`;
+    meWrap.style.width = `${m0}px`;
+    sizing = true;
+    run(sizeTick);
+  };
+
+  /** 「退出登录」从头像左边长出来、收回去。开着时点到这一组以外的地方收回。 */
+  let meOpen = false;
+  const outside = (e: PointerEvent) => {
+    if (!(e.target instanceof Node && meWrap.contains(e.target))) setMeOpen(false);
+  };
+  const setMeOpen = (v: boolean, animate = true) => {
+    if (v === meOpen) return;
+    meOpen = v;
+    meBtn.setAttribute("aria-expanded", String(v));
+    outBtn.inert = !v;
+    if (v) addEventListener("pointerdown", outside, { capture: true, passive: true });
+    else removeEventListener("pointerdown", outside, { capture: true });
+    const change = () => meWrap.toggleAttribute("data-open", v);
+    if (animate) resize(change);
+    else change();
+  };
+
+  /** 按登录状态画：按钮是「登录」还是「发送」、头像、占位字。第一次不动画。 */
+  let shownLogin: boolean | undefined;
+  let shownAvatar = "";
+  const paintAuth = () => {
+    if (!o.auth) return;
+    const me = o.auth.me();
+    const login = !me;
+    const avatar = me?.avatar ?? "";
+    if (login === shownLogin && avatar === shownAvatar) return;
+    const first = shownLogin === undefined;
+    // 登好了（这里、别处的框）：说「点登录」的那句不对了，收回去；接在说明后面的，只收那半句。
+    if (!login) {
+      loginNote = "";
+      if (errKind === "login") sayNotes();
+      unsayLoadLogin();
+    }
+    const apply = () => {
+      shownLogin = login;
+      shownAvatar = avatar;
+      // 焦点在头像、「退出登录」上（用键盘退出的）：交给原地变回「登录」的那个按钮，不留在收起来、看不见的地方。
+      if (login && meWrap.contains(document.activeElement)) send.focus({ preventScroll: true });
+      setMeOpen(false, false);
+      send.toggleAttribute("data-login", login);
+      send.replaceChildren(login ? loginIcon : sendIcon, sendLabel);
+      sendLabel.textContent = login ? "登录" : "发送";
+      if (login) send.setAttribute("aria-label", "用 GitHub 登录");
+      else send.removeAttribute("aria-label");
+      meWrap.toggleAttribute("data-on", !login && account);
+      meWrap.inert = login || !account;
+      if (me) {
+        // 没有头像地址（开发时的假账号）：灰色圆底。
+        if (me.avatar) meImg.src = `${me.avatar}${me.avatar.includes("?") ? "&" : "?"}s=48`;
+        else meImg.removeAttribute("src");
+        meBtn.title = `@${me.login}`;
+        meBtn.setAttribute("aria-label", `已登录：@${me.login}`);
+      }
+      draft.dataset.placeholder = hint();
+      ed?.repaint();
+      paintSend();
+    };
+    if (first) apply();
+    else resize(apply);
+  };
+
+  /**
+   * 点「登录」（或者没登录时按 Ctrl+Enter）：只登录。写着的字和这个框在哪先记下来，整页跳去登录的话回来接着写。
+   * 登录中又点：小窗口可能被挡在后面了，拉到前面（不重开，接着等同一个）。
+   */
+  let signing = false;
+  const keepHere = () => o.keep(ed ? ed.markdown() : stubText().trim());
+  const signin = async () => {
+    if (!o.auth) return;
+    if (signing) return void o.auth.login(keepHere).catch(() => {});
+    signing = busy = true;
+    // 上一次没登上、没发出去的那句收回（重新来了）；字是从哪儿搬过来的那句说明留着。
+    loginNote = "";
+    if (errKind === "login" || errKind === "send") sayNotes();
+    unsayLoadLogin();
+    paintSend();
+    try {
+      await o.auth.login(keepHere);
+    } catch (x) {
+      if (x instanceof ApiError && x.kind === "cancel") {
+        // 读者自己关了小窗口：回到原样。
+      } else {
+        const why = x instanceof ApiError ? `没登录上：${x.message}，再点一下登录。` : "没登录上：出了点问题，再点一下登录。";
+        if (errKind !== "load") {
+          loginNote = why;
+          sayNotes();
+        } else if (x instanceof ApiError && x.kind === "network") {
+          // 框没加载出来那句正说着、这一下也是连不上：那句已经说了怎么办，这里当场轻摇「登录」，不另记一句等加载好了
+          // 才冒出来的话（那时离这一下已经很远了）。
+          shake(send);
+        } else {
+          // 网是通的、别的原因没登上（在 GitHub 上没同意之类）：当场接在那句后面说，「刷新」照留。
+          const said = loadSaid;
+          setErr(`${said[0]} ${why}`, "load", said[1]);
+          // 记着的还是那句本身：再没登上一次，接的还是这一句，不越接越长。
+          loadSaid = said;
+          loadPlus = true;
+        }
+      }
+    } finally {
+      signing = busy = false;
+      paintSend();
+      paintAuth();
+    }
+  };
+
+  for (const b of [meBtn, outBtn]) {
+    pressable(b);
+    // 点它们不把焦点从输入的地方拿走（和工具栏一样）。
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+  }
+  meBtn.addEventListener("click", (e) => {
+    setMeOpen(!meOpen);
+    // 用键盘打开的：焦点挪到「退出登录」上（它在头像左边，按 Tab 是往右走的）。
+    if (meOpen && e.detail === 0) outBtn.focus();
+  });
+  outBtn.addEventListener("click", () => o.auth?.logout());
+  // 焦点离开这一组（键盘 Tab 走了）、按 Esc：收回去。
+  meWrap.addEventListener("focusout", (e) => {
+    if (!(e.relatedTarget instanceof Node && meWrap.contains(e.relatedTarget))) setMeOpen(false);
+  });
+  meWrap.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && meOpen) {
+      e.stopPropagation();
+      if (outBtn.contains(document.activeElement)) meBtn.focus();
+      setMeOpen(false);
+    }
+  });
+  // 登录状态变了（这里、别处的框、过期）：跟着画。框不在页面上了（小条、浮层关了，每次打开是新的框）就摘掉；
+  // 万一又放回页面上，碰到它时（按下、拿到焦点）重新挂上、按此刻画。
+  let unwatch: (() => void) | null = null;
+  const watchAuth = () => {
+    if (unwatch || !o.auth) return;
+    unwatch = o.auth.watch(() => {
+      if (el.isConnected) return paintAuth();
+      unwatch?.();
+      unwatch = null;
+    });
+    paintAuth();
+  };
+  box.addEventListener("pointerdown", watchAuth, true);
+  box.addEventListener("focusin", watchAuth);
+  watchAuth();
+
+  /** 没发出去：在框里说（见 Composer.failed）。 */
+  const sayFailed = (x: unknown, earlier = false) => {
+    if (x instanceof ApiError && x.kind === "cancel") return;
+    const login = x instanceof ApiError && x.kind === "login";
+    const msg = (earlier ? "刚才" : "") + (login && !needsLogin() ? "没发出去，再点一下发送。" : failWords(x));
+    if (!earlier) return setErr(msg, login && needsLogin() ? "login" : "send");
+    if (login && needsLogin()) loginNote = msg;
+    else note = msg;
+    sayNotes();
+  };
+
   const go = async () => {
+    // 没登录：按钮是「登录」，这一下只登录（Ctrl+Enter 也一样）；登录中又点，把小窗口拉到前面。
+    if (needsLogin() && (signing || !busy)) return void signin();
     if (busy) return;
     // 空着按 Ctrl+Enter：和空着点「发送」一样，按钮轻摇、焦点回去。
     if (isEmpty()) {
@@ -817,9 +1121,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     try {
       await o.onSend(e.markdown(), e.html(), send);
     } catch (x) {
-      if (!(x instanceof ApiError && x.kind === "cancel")) {
-        setErr(x instanceof ApiError ? `没发出去：${x.message}，再点一下发送。` : "没发出去：出了点问题，再点一下发送。", "send");
-      }
+      sayFailed(x);
     } finally {
       busy = false;
       paintSend();
@@ -876,9 +1178,11 @@ export function makeComposer(o: ComposeOptions): Composer {
       }
       paintSend();
     },
-    note: (msg) => {
-      note = msg;
-      setErr(msg, "note");
+    note: (msg, login) => {
+      if (login) loginNote = msg;
+      else note = msg;
+      sayNotes();
     },
+    failed: (e, earlier) => sayFailed(e, earlier),
   };
 }

@@ -19,7 +19,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { changed, keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
+import { authFor, changed, keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
 
 interface Rect {
   x: number;
@@ -156,6 +156,8 @@ export function makePop(p: Page, marks: Marks): Pop {
     const list = renderList(p, t);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
+      auth: authFor(p),
+      account: false,
       // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的），从草稿里取走：框拿着它，关掉时再记。
       text: text ?? takeDraft(p, key),
       keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
@@ -190,10 +192,9 @@ export function makePop(p: Page, marks: Marks): Pop {
     composers.set(key, k);
     p.boxes.set(key, k);
     // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
-    const failed = p.failed.get(key);
-    if (failed) {
+    if (p.failed.has(key)) {
+      k.failed(p.failed.get(key), true);
       p.failed.delete(key);
-      k.note(failed);
     }
     // 按句子起名（还没有帖子的句子编号都是 0）：换标记时新旧两个框同时在，名字不能撞。
     const id = `cm-pop-${t.key.replace(/[^\w-]/g, "-")}`;
@@ -251,10 +252,9 @@ export function makePop(p: Page, marks: Marks): Pop {
         p.boxes.set(key, c);
         const d = takeDraft(p, key);
         if (d && !c.value().includes(d)) c.append(d);
-        const f = p.failed.get(key);
-        if (f) {
+        if (p.failed.has(key)) {
+          c.failed(p.failed.get(key), true);
           p.failed.delete(key);
-          c.note(f);
         }
       }
       for (const sp of [o.x, o.y, o.w, o.h, o.look]) sp.release(sp.v);

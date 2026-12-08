@@ -27,7 +27,7 @@ import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, shownCount, takeDraft, wantedOn, type Change, type Page } from "./page.ts";
+import { authFor, changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, shownCount, takeDraft, wantedOn, type Change, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
@@ -436,6 +436,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const list = renderList(p, thread && thread.commentCount ? thread : null);
     const k = makeComposer({
       placeholder: "对这一句说点什么",
+      auth: authFor(p),
+      account: false,
       keep: (body) => saveKept({ post: p.post, where: "quote", ref: t.ref, text: body }),
       open: true,
       // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。框长高由 fit 跟着。
@@ -465,10 +467,9 @@ export function makeBar(p: Page, marks: Marks): Bar {
     composer = k;
     p.boxes.set(t.key, k);
     // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
-    const failed = p.failed.get(t.key);
-    if (failed) {
+    if (p.failed.has(t.key)) {
+      k.failed(p.failed.get(t.key), true);
       p.failed.delete(t.key);
-      k.note(failed);
     }
     // 别处（文末、评论框）往这一句发了一条：开着就加进来（这里发的已经在了，不重复）。
     const off = (c: Change) => {

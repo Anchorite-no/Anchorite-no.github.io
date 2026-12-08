@@ -9,7 +9,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
+import { authFor, flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
 
 /**
@@ -156,6 +156,9 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     if (!box) {
       const k = makeComposer({
         placeholder: top ? `回复 ${c.author?.login ?? ""}` : "写回复",
+        auth: authFor(p),
+        // 浮层里的回复框和浮层一样窄：不放头像（见 ComposeOptions.account）。
+        account: !item.closest(".cm-pop"),
         open: true,
         // 打字多几行、出错那一行长出来：和回复框长出来时一样，只挤放不下的，「回复」那一行留在屏幕里。
         lift,
@@ -187,9 +190,11 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   });
   // 刷新回来接着写（main.ts 派发，detail：刷新前写着的字、要不要把光标放进去——读者已经去了别处就不放）。
   item.addEventListener("cm-reply", (e) => {
-    const d = (e as CustomEvent<{ text: string; focus: boolean }>).detail;
+    // box：放回去的那个框交回给发事件的一方（整页登录回来没登上，要在这个框里说，main.ts）。
+    const d = (e as CustomEvent<{ text: string; focus: boolean; box?: Composer | null }>).detail;
     ensureBox(d.text);
     setOpen(true, d.focus);
+    d.box = composer;
   });
   return item;
 }

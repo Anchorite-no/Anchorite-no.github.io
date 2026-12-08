@@ -6,7 +6,7 @@ import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
 import { ApiError, type Api, type Me } from "./api.ts";
-import type { Composer } from "./compose.ts";
+import type { Auth, Composer } from "./compose.ts";
 import type { TextMap } from "./text.ts";
 
 /** 找回了位置的一句话的帖子：在这一串字（TextMap.text）里的 [start, end)。 */
@@ -65,8 +65,8 @@ export interface Page {
    * 草稿（不然再打开时框里又是正在发的那段，发出去以后还在，像没发出去）。
    */
   sending: WeakSet<object>;
-  /** 没发出去、框又已经关了：那一句为什么没发出去，再打开这一句时在框里说（keepFailed）。 */
-  failed: Map<string, string>;
+  /** 没发出去、框又已经关了：那一句出的错，再打开这一句时在框里说（按那时登没登录说，keepFailed）。 */
+  failed: Map<string, unknown>;
   /** 每一句此刻开着的写评论的框（小条、浮层登记）：早先往这一句发的没发出去，直接回到这个框里、当场说。 */
   boxes: Map<string, Composer>;
 }
@@ -89,18 +89,18 @@ export function takeDraft(p: Page, key: string): string | undefined {
  * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（第 7 条）。读者自己取消的（登录窗口关了）不算失败。
  */
 export function keepFailed(p: Page, key: string, text: string, e: unknown): void {
-  const msg = e instanceof ApiError && e.kind === "cancel" ? "" : e instanceof ApiError ? `刚才没发出去：${e.message}，再点一下发送。` : "刚才没发出去：出了点问题，再点一下发送。";
+  const cancel = e instanceof ApiError && e.kind === "cancel";
   // 这一句此刻有框开着（读者又打开了这一句）：字接在框里的后面，当场说。
   const box = p.boxes.get(key);
   if (box) {
     if (!box.value().includes(text)) box.append(text);
-    if (msg) box.note(msg);
+    if (!cancel) box.failed(e, true);
     return;
   }
   const had = p.drafts.get(key);
   // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。
   p.drafts.set(key, had && had !== text && !had.includes(text) ? [had, text].join(String.fromCharCode(10, 10)) : text);
-  if (msg) p.failed.set(key, msg);
+  if (!cancel) p.failed.set(key, e);
 }
 
 export function changed(p: Page, c: Change): void {
@@ -197,6 +197,45 @@ export function takeLikes(p: Page, set: LikeSet): void {
   }
 }
 
+/**
+ * 只登录、不发（评论框上的「登录」）。keep：那个框先把写着的字和自己在哪记下来（和编辑器没加载出来点「刷新」是同一份
+ * 记录，saveKept）：小窗口被拦、整页跳去登录的话，回来时 main.ts 照它重新打开那一块（文末、小条、浮层、某一条的
+ * 回复框），字放回去；登好了、没登上、关了小窗口，这份记录就扔掉。
+ */
+export async function signIn(p: Page, keep: () => void): Promise<void> {
+  keep();
+  markLogin();
+  try {
+    await needMe(p);
+  } finally {
+    dropKept();
+  }
+}
+
+/** 退出登录，或者发现登录已经过期：本机的令牌扔掉，各处的评论框跟着变回「登录」、头像收回去。 */
+export function signOut(p: Page): void {
+  p.api.logout();
+  if (!p.me) return;
+  p.me = null;
+  changed(p, { kind: "me" });
+}
+
+/** 给评论框的登录（compose.ts 的 Auth）。watch 返回摘掉的函数：框不在页面上了就摘（小条、浮层每打开一次是一个新框）。 */
+export function authFor(p: Page): Auth {
+  return {
+    me: () => p.me,
+    login: (keep) => signIn(p, keep),
+    logout: () => signOut(p),
+    watch: (fn) => {
+      const on = (c: Change) => {
+        if (c.kind === "me") fn();
+      };
+      p.listeners.add(on);
+      return () => p.listeners.delete(on);
+    },
+  };
+}
+
 /** 登录了就是那个人；没有就登录（小窗口）。只有写评论要登录，喜欢不用。 */
 export async function needMe(p: Page): Promise<Me> {
   if (p.me) return p.me;
@@ -206,36 +245,12 @@ export async function needMe(p: Page): Promise<Me> {
   return me;
 }
 
-/** 整页去登录之前记下手上正在写的，回来接着写。 */
-export interface Pending {
-  post: string;
-  ref: ThreadRef;
-  text: string;
-  replyTo?: string;
-}
-const PENDING = "anchorite-comments-pending";
-
-export function savePending(d: Pending): void {
-  sessionStorage.setItem(PENDING, JSON.stringify(d));
-}
-
-export function takePending(post: string): Pending | null {
-  const raw = sessionStorage.getItem(PENDING);
-  if (!raw) return null;
-  sessionStorage.removeItem(PENDING);
-  try {
-    const d = JSON.parse(raw) as Pending;
-    return d.post === post ? d : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 写评论的框没加载出来、读者点了「刷新」：记下是哪一块（文末、选字的小条、句尾气泡的浮层、某一条下面的回复）和
  * 写了什么。刷新回来、评论读进来以后重新打开那一块，字放回去（main.ts）。
  */
-export type Kept = { post: string; text: string } & (
+/** 点「登录」、整页跳去登录之前也记这一份（signIn），login 为真：回来没登上时在放回去的框里说。 */
+export type Kept = { post: string; text: string; login?: boolean } & (
   | { where: "post" }
   | { where: "quote"; ref: QuoteThread }
   | { where: "pop"; key: string }
@@ -248,6 +263,25 @@ export function saveKept(d: Kept): void {
     sessionStorage.setItem(KEPT, JSON.stringify(d));
   } catch {
     // 存不下也照样刷新：读者点的就是刷新。
+  }
+}
+
+/** 这一份是去登录之前记的：回来时要是没登上，在放回去的框里说（main.ts）。 */
+function markLogin(): void {
+  try {
+    const raw = sessionStorage.getItem(KEPT);
+    if (raw) sessionStorage.setItem(KEPT, JSON.stringify({ ...(JSON.parse(raw) as Kept), login: true }));
+  } catch {
+    // 存储用不了：回来时只是不说。
+  }
+}
+
+/** 登录完了（登上、没登上、关了小窗口）：登录前记下的那一份用不着了。 */
+export function dropKept(): void {
+  try {
+    sessionStorage.removeItem(KEPT);
+  } catch {
+    // 存储用不了：本来也没记下。
   }
 }
 
@@ -286,14 +320,21 @@ export async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
   return t;
 }
 
-/** 发一条（replyTo：回复哪一条顶层评论）。要先登录的先登录。 */
+/**
+ * 发一条（replyTo：回复哪一条顶层评论）。要已经登录（没登录时框上是「登录」，点了只登录，见 signIn）。登录早就过期了
+ * （隔几天回来、令牌换不了新的）：当场当成没登录，各处的框变回「登录」，没发出去的话在框里说（第 7 条）。
+ */
 /** html：编辑器渲染好的样子，只有开发时的假数据拿来显示（真的由 GitHub 按 Markdown 渲染）。 */
 export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string, html?: string): Promise<{ thread: Thread; comment: Comment }> {
-  savePending({ post: p.post, ref, text, replyTo });
-  await needMe(p);
-  sessionStorage.removeItem(PENDING);
-  const thread = await threadFor(p, ref);
-  const comment = await p.api.comment(thread.id, text, replyTo, html);
+  let thread: Thread;
+  let comment: Comment;
+  try {
+    thread = await threadFor(p, ref);
+    comment = await p.api.comment(thread.id, text, replyTo, html);
+  } catch (e) {
+    if (e instanceof ApiError && e.kind === "login") signOut(p);
+    throw e;
+  }
   const parent = replyTo ? thread.comments.find((c) => c.id === replyTo) : undefined;
   if (parent) {
     parent.replies.push(comment);

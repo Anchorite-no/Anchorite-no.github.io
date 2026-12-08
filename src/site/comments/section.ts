@@ -15,7 +15,7 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { post, saveKept, type Change, type Page } from "./page.ts";
+import { authFor, post, saveKept, type Change, type Page } from "./page.ts";
 import { rangeOf } from "./text.ts";
 
 export interface Section {
@@ -24,7 +24,8 @@ export interface Section {
   render(): void;
   /** 整页登录回来，接着写对整篇的那条。 */
   /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
-  resume(text: string, note?: string, bring?: boolean): void;
+  /** 返回放回去的那个框。 */
+  resume(text: string, note?: string, bring?: boolean): Composer | null;
   stop(): void;
 }
 
@@ -143,6 +144,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     if (!like.firstChild) like.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
+      auth: authFor(p),
       // 读到底点开：框的底边不动，往上长（用户选的「读到底往上长」，src/motion/raise.ts）。
       lift: { stick: true },
       keep: (text) => saveKept({ post: p.post, where: "post", text }),
@@ -227,6 +229,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       if (bring) composer?.focus();
       if (note) composer?.note(note);
       if (bring) el.scrollIntoView({ block: "start" });
+      return composer;
     },
     stop() {
       p.listeners.delete(off);

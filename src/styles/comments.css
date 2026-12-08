@@ -32,6 +32,7 @@
 .cm-tool,
 .cm-field,
 .cm-send,
+.cm-out,
 .cm-act,
 .cm-heart,
 .cm-link,
@@ -627,6 +628,95 @@
   transition:
     scale var(--ms-release) var(--ease-release),
     background-color var(--ms-calm) var(--ease-calm);
+}
+
+/* 「发送」和「登录」是同一个按钮（没登录时是后者，compose.ts 的 Auth）：字的宽不一样时由弹簧画过去，多出来的
+   地方收进去。GitHub 的标是填色的。 */
+.cm-send {
+  overflow: clip;
+}
+
+.cm-icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 「发送」和它左边的头像一组：头像那一层的宽由弹簧画（没登录是 0，登录了长出来）。 */
+.cm-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* 头像那一层：「退出登录」排在头像左边，靠右排、超出的从左边裁掉，宽变大时它从头像左边露出来，头像不挪。
+   收着时宽是头像 30 + 和「发送」的缝 6；展开是全部。 */
+.cm-me-wrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 0;
+  overflow: clip;
+}
+
+.cm-me-wrap[data-on] {
+  width: 36px;
+}
+
+.cm-me-wrap[data-on][data-open] {
+  width: auto;
+}
+
+/* 头像：和工具按钮一样大、一样的圆角，悬停有底色；点它展开、收回「退出登录」。 */
+.cm-me,
+.cm-out {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm);
+}
+
+/* 和「发送」隔开的缝在头像自己身上（在被裁的那一层里面）：没登录时整层是 0，不剩一条缝。 */
+.cm-me {
+  width: 30px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.cm-out {
+  padding: 0 10px;
+}
+
+@media (hover: hover) {
+  .cm-me:hover,
+  .cm-out:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.cm-me[data-pressed],
+.cm-me[aria-expanded="true"],
+.cm-out[data-pressed] {
+  background: var(--hover-strong);
+  color: var(--ink);
+}
+
+.cm-me-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--line);
 }
 
 /* 空着：淡一点（还能点，点了轻摇，见 press.ts）。发送中：淡、光标转圈。 */
