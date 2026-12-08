@@ -69,4 +69,29 @@ test("选得太长时说什么：一句一句量，说的办法要做得到", ()
   // 几句加起来才超。
   const three = (long(199) + "。").repeat(3);
   assert.equal(longWords(three, 0, three.length, "点喜欢"), "选到的这几句一共 600 字，最多 500 字，少选几句再点喜欢。");
+  // 超了的不止一句：只去掉一句不够，说「它们」。
+  const two = long(520) + "。" + long(9) + "。" + long(520) + "。";
+  assert.equal(longWords(two, 0, two.length, "评论"), "其中 2 句自己就超过 500 字，去掉它们再评论。");
+  // 每一句都超了：去掉哪句都不行。
+  const all = (long(520) + "。").repeat(2);
+  assert.equal(longWords(all, 0, all.length, "评论"), "选到的每一句都超过 500 字，不能评论。");
+  // 去掉超了的那一句，剩下的整段选上还是太长：连「再少选几句」一起说。
+  const rest = long(520) + "。" + three;
+  assert.equal(longWords(rest, 0, rest.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它，再少选几句。");
+});
+
+test("选得太长时说什么：每一句从哪到哪和选字时一样", () => {
+  const long = (n: number) => "字".repeat(n);
+  // 句首的引号算在这一句里：第二句连引号 501 字，是它自己超了，不是加起来才超。
+  const quoted = "好。「" + long(498) + "。」";
+  assert.equal(longWords(quoted, 0, quoted.length, "评论"), "其中一句自己就有 501 字，最多 500 字，去掉它再评论。");
+  // 开头的「……」不是一句：读者看到的只有一句。
+  const led = "……" + long(520) + "。";
+  assert.equal(longWords(led, 0, led.length, "评论"), "这一句有 523 字，最多 500 字，不能评论。");
+  // 这一句自己正好不超，连上前面多选的标点才超：少选一点就行，不说「不能」。
+  const edge = "……" + long(499) + "。";
+  assert.equal(longWords(edge, 0, edge.length, "评论"), "选到的一共 502 字，最多 500 字，少选一点再评论。");
+  // 句子之间的问号叹号、空白不另算一句。
+  const marks = long(300) + "？！ " + long(300) + "。";
+  assert.equal(longWords(marks, 0, marks.length, "评论"), "选到的这几句一共 604 字，最多 500 字，少选几句再评论。");
 });

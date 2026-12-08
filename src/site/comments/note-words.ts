@@ -78,26 +78,48 @@ export function signinPlan(e: Why, loadSaid: string | null): SigninPlan | null {
 }
 
 /**
- * 选到的 [start, end)（已经扩成整句）太长、不收时说什么。一句一句量了再说，说的办法要做得到：只有一句，选短没有用，
- * 照实说不能；几句里有一句自己就超了，少选别的也没用，说去掉它；几句加起来才超，少选几句。
- * 字数和收不收的那道检查是同一种数法（空白收成一个空格，按字不按编码单元）。
+ * 选到的 [start, end)（已经扩成整句）太长、不收时说什么。一句一句量了再说，说的办法照做了就行：
+ * - 只有一句：选短没有用，照实说不能；
+ * - 每一句自己都超了：也是不能；
+ * - 有几句自己就超了：去掉它们。去掉以后剩下的哪一段还是太长，就连「再少选几句」一起说；
+ * - 几句加起来才超：少选几句。
+ * 每一句从哪到哪和选字时是同一套找法（句首的引号、括号算在这一句里），字数和收不收的那道检查是同一种数法
+ * （空白收成一个空格，按字不按编码单元）。
  */
 export function longWords(text: string, start: number, end: number, what: string): string {
   const count = (a: number, b: number): number => [...normalize(text.slice(a, b))].length;
-  let n = 0;
-  let worst = 0;
-  let at = start;
-  while (at < end) {
-    const s = sentenceSpan(text, at, at + 1, at, end);
-    if (!s) break;
-    n++;
-    worst = Math.max(worst, count(s[0], s[1]));
-    at = s[1];
-    // 句末连着的标点（「……」「？！」）、句子之间的空白和引号不另算一句。
-    while (at < end && !/[\p{L}\p{N}]/u.test(text[at])) at++;
-  }
+  const max = QUOTE.max;
   const total = count(start, end);
-  if (n <= 1) return `这一句有 ${total} 字，最多 ${QUOTE.max} 字，不能${what}。`;
-  if (worst > QUOTE.max) return `其中一句自己就有 ${worst} 字，最多 ${QUOTE.max} 字，去掉它再${what}。`;
-  return `选到的这几句一共 ${total} 字，最多 ${QUOTE.max} 字，少选几句再${what}。`;
+  // 每一句的范围和字数。句子之间的东西（句末连着的「……」「？！」、空白）不另算一句：从下一个字起找它所在的那一句。
+  const each: { from: number; to: number; n: number }[] = [];
+  let at = start;
+  for (;;) {
+    while (at < end && !/[\p{L}\p{N}]/u.test(String.fromCodePoint(text.codePointAt(at)!))) at++;
+    if (at >= end) break;
+    const s = sentenceSpan(text, at, at + 1, start, end);
+    if (!s) break;
+    each.push({ from: s[0], to: s[1], n: count(s[0], s[1]) });
+    at = Math.max(s[1], at + 1);
+  }
+  const over = each.filter((s) => s.n > max);
+  if (each.length <= 1) {
+    // 这一句自己不超、连上前后多选的标点才超：少选一点就行。
+    if (!over.length) return `选到的一共 ${total} 字，最多 ${max} 字，少选一点再${what}。`;
+    return `这一句有 ${total} 字，最多 ${max} 字，不能${what}。`;
+  }
+  if (!over.length) return `选到的这几句一共 ${total} 字，最多 ${max} 字，少选几句再${what}。`;
+  if (over.length === each.length) return `选到的每一句都超过 ${max} 字，不能${what}。`;
+  // 去掉超了的那几句，剩下的是一段一段挨着的短句：哪一段整段选上还是太长，光去掉不够。
+  let still = false;
+  let run: { from: number; to: number } | null = null;
+  for (const s of each) {
+    if (s.n > max) run = null;
+    else {
+      run = run ? { from: run.from, to: s.to } : { from: s.from, to: s.to };
+      if (count(run.from, run.to) > max) still = true;
+    }
+  }
+  const which =
+    over.length === 1 ? `其中一句自己就有 ${over[0].n} 字，最多 ${max} 字，去掉它` : `其中 ${over.length} 句自己就超过 ${max} 字，去掉它们`;
+  return still ? `${which}，再少选几句。` : `${which}再${what}。`;
 }
