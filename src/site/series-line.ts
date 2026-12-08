@@ -21,10 +21,10 @@ import { readFraction } from "./progress.ts";
 import { stored, stringList } from "./storage.ts";
 
 /** 读完过的文章（本机记着）。 */
-const read = stored("anchorite:read");
+const readStore = stored("anchorite:read");
 function readIds(): Set<string> {
   try {
-    return new Set(stringList(JSON.parse(read.get() ?? "[]")));
+    return new Set(stringList(JSON.parse(readStore.get() ?? "[]")));
   } catch {
     // 存的不是 JSON（被改坏了）：当没读过。
     return new Set();
@@ -35,7 +35,7 @@ function markRead(id: string): void {
   if (ids.has(id)) return;
   ids.add(id);
   // 本机存不了（隐私模式满了）：不记，下次来不显示读过，不影响读。
-  read.set(JSON.stringify([...ids]));
+  readStore.set(JSON.stringify([...ids]));
 }
 
 interface Line {

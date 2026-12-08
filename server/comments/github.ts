@@ -46,7 +46,7 @@ async function call(url: string, init: RequestInit): Promise<any> {
   return body;
 }
 
-const LIST =`query($owner: String!, $repo: String!, $category: ID!, $after: String) {
+const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: String) {
   repository(owner: $owner, name: $repo) {
     discussions(first: 50, after: $after, categoryId: $category, orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo { hasNextPage endCursor }
