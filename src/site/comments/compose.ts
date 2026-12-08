@@ -21,7 +21,7 @@ import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError, type Me } from "./api.ts";
 import { inputCaret, makeCaret, stubCaret, type CaretRect } from "./caret.ts";
-import { bubble, githubIcon, h, toolIcon } from "./dom.ts";
+import { avatarSrc, bubble, githubIcon, h, toolIcon } from "./dom.ts";
 import { grow, isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
 
@@ -983,7 +983,7 @@ export function makeComposer(o: ComposeOptions): Composer {
       meWrap.inert = login || !account;
       if (me) {
         // 没有头像地址（开发时的假账号）：灰色圆底。
-        if (me.avatar) meImg.src = `${me.avatar}${me.avatar.includes("?") ? "&" : "?"}s=48`;
+        if (me.avatar) meImg.src = avatarSrc(me.avatar);
         else meImg.removeAttribute("src");
         meBtn.title = `@${me.login}`;
         meBtn.setAttribute("aria-label", `已登录：@${me.login}`);

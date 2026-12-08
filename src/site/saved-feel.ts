@@ -4,33 +4,10 @@
 import { applyFeelCss } from "../motion/css.ts";
 import { DEFAULTS, setFeel, type Feel } from "../motion/feel.ts";
 import { RANGES, type Ranges } from "../motion/feel-ranges.ts";
+import { stored } from "./storage.ts";
 
-const KEY = "lab-feel";
-
-/** 本机存储：浏览器禁止存数据时读写都会抛错，这里一律吞掉，存不了就只是不记住。 */
-export const store = {
-  get(): string | null {
-    try {
-      return localStorage.getItem(KEY);
-    } catch {
-      return null;
-    }
-  },
-  set(v: string): void {
-    try {
-      localStorage.setItem(KEY, v);
-    } catch {
-      // 存不了就不记住。
-    }
-  },
-  clear(): void {
-    try {
-      localStorage.removeItem(KEY);
-    } catch {
-      // 同上。
-    }
-  },
-};
+/** 存着的手感（实验室的面板往里写，src/lab/panel.ts）。 */
+export const store = stored("lab-feel");
 
 /**
  * 只认识的键、只要有限的数字，并且夹在滑块的范围里（src/motion/feel-ranges.ts）：本机存的东西可能是旧版本留下的，也可能被改坏了。

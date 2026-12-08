@@ -18,14 +18,15 @@ import { initPress } from "../motion/press.ts";
 import { pageKey, shouldHandle } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 import { readFraction } from "./progress.ts";
+import { stored, stringList } from "./storage.ts";
 
 /** 读完过的文章（本机记着）。 */
-const READ_KEY = "anchorite:read";
+const read = stored("anchorite:read");
 function readIds(): Set<string> {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(READ_KEY) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    return new Set(stringList(JSON.parse(read.get() ?? "[]")));
   } catch {
+    // 存的不是 JSON（被改坏了）：当没读过。
     return new Set();
   }
 }
@@ -33,11 +34,8 @@ function markRead(id: string): void {
   const ids = readIds();
   if (ids.has(id)) return;
   ids.add(id);
-  try {
-    localStorage.setItem(READ_KEY, JSON.stringify([...ids]));
-  } catch {
-    // 本机存不了（隐私模式满了）：不记，下次来不显示读过，不影响读。
-  }
+  // 本机存不了（隐私模式满了）：不记，下次来不显示读过，不影响读。
+  read.set(JSON.stringify([...ids]));
 }
 
 interface Line {

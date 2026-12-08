@@ -3,15 +3,13 @@
 // 都去那一种。从哪种列表点进文章，回去就是那一种：身后那一条列表正是它，「身后有列表就退回去」
 // （src/motion/route.ts）认得出，回到刚才的位置（来去同路）。没有 JS、本机存不了时就是按时间。只改链接，不拦点击。
 
-const KEY = "anchorite:list-view";
+import { stored } from "./storage.ts";
+
+const view = stored("anchorite:list-view");
 const PATHS: Record<string, string> = { time: "/", folders: "/folders/" };
 
 function preferred(): string {
-  try {
-    return PATHS[localStorage.getItem(KEY) ?? ""] ?? "/";
-  } catch {
-    return "/";
-  }
+  return PATHS[view.get() ?? ""] ?? "/";
 }
 
 /** 页面上去列表的链接（不算切换排法的那两个）指向选的那一种。 */
@@ -26,11 +24,8 @@ function apply(): void {
 function remember(): void {
   const here = document.querySelector<HTMLAnchorElement>("main[data-swap][data-list] a[data-list-view][aria-current]");
   if (!here) return;
-  try {
-    localStorage.setItem(KEY, here.dataset.listView ?? "time");
-  } catch {
-    // 存不了就不记，下次还是按时间。
-  }
+  // 存不了就不记，下次还是按时间。
+  view.set(here.dataset.listView ?? "time");
 }
 
 export function initListView(): void {

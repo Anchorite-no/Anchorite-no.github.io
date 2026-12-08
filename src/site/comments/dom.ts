@@ -58,3 +58,6 @@ export const heart = () => icon("M8 13.6S2.25 10.2 2.25 6.1A2.85 2.85 0 0 1 8 4.
 export const copyIcon = () => icon("M5.75 5.75h7.5v7.5h-7.5zM10.25 5.75v-3h-7.5v7.5h3", "cm-icon cm-icon-copy");
 export const searchIcon = () => icon("M7 11.75a4.75 4.75 0 1 0 0-9.5a4.75 4.75 0 0 0 0 9.5zM10.5 10.5l3.5 3.5", "cm-icon cm-icon-search");
 export const checkIcon = () => icon("M3.5 8.5l3 3 6-7", "cm-icon cm-icon-check");
+
+/** 头像的地址：要 48 像素的那一张（地址上本来带不带参数都有）。 */
+export const avatarSrc = (url: string) => `${url}${url.includes("?") ? "&" : "?"}s=48`;

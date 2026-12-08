@@ -7,7 +7,7 @@ import { commentLikeKey, type Comment, type QuoteThread, type Thread } from "../
 import { pressable } from "../../motion/press.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
-import { h, heart } from "./dom.ts";
+import { avatarSrc, h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { authFor, flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
@@ -98,7 +98,7 @@ function whoLine(c: Comment): HTMLElement {
   const a = c.author;
   const time = h("time", { datetime: c.createdAt, title: new Date(c.createdAt).toLocaleString("zh-CN") }, [ago(new Date(c.createdAt), new Date())]);
   return h("div", { class: "cm-who" }, [
-    a?.avatar ? h("img", { class: "cm-avatar", src: `${a.avatar}${a.avatar.includes("?") ? "&" : "?"}s=48`, alt: "", width: 20, height: 20, loading: "lazy" }) : h("span", { class: "cm-avatar", "aria-hidden": "true" }),
+    a?.avatar ? h("img", { class: "cm-avatar", src: avatarSrc(a.avatar), alt: "", width: 20, height: 20, loading: "lazy" }) : h("span", { class: "cm-avatar", "aria-hidden": "true" }),
     a ? h("a", { class: "cm-name", href: a.url, rel: "nofollow noopener", target: "_blank" }, [a.login]) : h("span", { class: "cm-name" }, ["已注销的账号"]),
     c.owner && h("span", { class: "cm-owner" }, ["博主"]),
     time,

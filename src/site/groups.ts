@@ -14,6 +14,7 @@ import { headOf } from "../motion/head.ts";
 import { onArrive } from "../motion/morph.ts";
 import { pageKey } from "../motion/route.ts";
 import { goalOf } from "./fold.ts";
+import { stringList } from "./storage.ts";
 
 /** 记在历史里的键：开着的组的 id。文章页轴后面的内联脚本（src/pages/posts/[slug].astro）也照它先打开，改了两处一起改。 */
 const KEY = "open";
@@ -23,7 +24,7 @@ const groupsIn = (root: ParentNode) => [...root.querySelectorAll<HTMLDetailsElem
 /** 这一条历史记着哪几组开着。 */
 function saved(): Set<string> {
   const v = (history.state as Record<string, unknown> | null)?.[KEY];
-  return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return new Set(stringList(v));
 }
 
 /** 把此刻开着（或正在开）的组记进这一条历史。 */

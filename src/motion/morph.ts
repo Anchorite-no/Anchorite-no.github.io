@@ -54,7 +54,7 @@
 import { boost, flyAim, flyFreq, moveAim, moveFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { headOf } from "./head.ts";
 import { run, since } from "./loop.ts";
-import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
+import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Pt, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
 import { Spring, SUB, type StepOptions } from "./spring.ts";
 
@@ -106,7 +106,7 @@ interface Mover {
   hand?: { x?: number; y?: number; s?: number; p?: number };
 }
 
-export type Pt = [number, number];
+export type { Pt };
 
 /** 一段三次贝塞尔：起点 a、两个控制点 c1 c2、终点 b（文档坐标），arc 是它的路长表。 */
 export interface Seg {
