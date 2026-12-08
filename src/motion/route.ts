@@ -9,7 +9,9 @@
 // 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
 import { headOf } from "./head.ts";
-import { morphSwap, relayout, viaOf, type Via } from "./morph.ts";
+import { relayout } from "./morph/engine.ts";
+import { morphSwap } from "./morph/swap.ts";
+import { viaOf, type Via } from "./morph/via.ts";
 import { release, yieldScroll } from "./raise.ts";
 
 export interface ClickInfo {

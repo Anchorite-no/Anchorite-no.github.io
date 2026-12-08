@@ -13,7 +13,7 @@
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
-import { lendSource } from "../motion/morph.ts";
+import { lendSource } from "../motion/morph/swap.ts";
 import { initPress } from "../motion/press.ts";
 import { onRoute, pageKey, shouldHandle } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";

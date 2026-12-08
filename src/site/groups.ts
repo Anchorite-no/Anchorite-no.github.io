@@ -11,7 +11,7 @@
 // 重新出现，不算换人。
 
 import { headOf } from "../motion/head.ts";
-import { onArrive } from "../motion/morph.ts";
+import { onArrive } from "../motion/morph/swap.ts";
 import { onRoute, pageKey } from "../motion/route.ts";
 import { goalOf, onFold } from "./fold.ts";
 import { stringList } from "./storage.ts";

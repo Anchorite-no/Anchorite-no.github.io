@@ -15,7 +15,7 @@
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
-import { onArrive } from "../motion/morph.ts";
+import { onArrive } from "../motion/morph/swap.ts";
 import { hashId } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
