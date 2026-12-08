@@ -1,11 +1,12 @@
 // 文章里的舞台：一个缩小的列表页和文章页。点开一篇、再回来，看日期怎么从列表走到文章页。
 //
-// 同一个舞台有九套做法（ROUNDS），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
+// 同一个舞台有十套做法（ROUNDS），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
 // 文章里每一轮放一个舞台（.md 里写 ```stage 代码块，构建时换成舞台的 HTML，见 src/markdown/stage.ts；样子在
 // src/styles/date-stage.css），后面几轮还能切到上一轮，在同一个地方来回比。
-// 动的部分和 src/motion/morph.ts 是同一套整体对齐算法（settleTime / paceTo / matchPart），手感是那几轮时的样子：
-// 换页和全站同一根弹簧（瞄准点一级，feel.ts 的 move、aim）。网站后来换成了瞄准点四级的 FLY（起步慢、中间快、快到了
-// 减速，加速和减速时长更接近），舞台照旧演那几轮本来的样子。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
+// 动的部分和 src/motion/morph.ts 是同一套整体对齐算法（settleTime / paceTo / matchPart），手感是那一轮时的样子：
+// 第 1 到 8 轮换页和全站别处同一根弹簧（瞄准点一级，feel.ts 的 move、aim）；第 9 轮和网站现在一样走 FLY（feel.ts 的
+// flyFreq、flyAim：瞄准点四级，起步慢、中间快、快到了减速，加速和减速时长更接近），半路接手也照 morph.ts 的 handOver：
+// 掉头立刻刹，同向各级原样接着、越过新目标的截掉。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
 // 所以只走直线、不切段（标题在舞台里只占一行）。
 //
 // 同一个东西不换人：标题、月日、年份各是一个节点。飞的时候从它所在的位置（data-home）拿出来放进飞行层，
@@ -28,11 +29,11 @@
 // 默认不自己放。data-play="turn" 的舞台（第 8 轮）自己放的是「打开，第 5 帧就返回」。
 // 其余照 demo.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
 
-import { boost, feel, ROUTE } from "../motion/feel.ts";
+import { boost, feel, flyAim, flyFreq, ROUTE } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { matchPart, paceTo, settleTime } from "../motion/morph.ts";
 import { pressable } from "../motion/press.ts";
-import { Spring } from "../motion/spring.ts";
+import { Spring, type StepOptions } from "../motion/spring.ts";
 import { Demo, defineDemo } from "./demo.ts";
 
 type Kind = "year" | "md" | "title";
@@ -74,9 +75,24 @@ export interface Round {
   depart: boolean;
   /** 半路被接手：瞄准点从此刻出发；一个整体重新对齐停住的那一刻，只放慢、不加速。 */
   grab: boolean;
+  /**
+   * 和网站现在一样飞（feel.ts 的 FLY）：瞄准点四级、各级和弹簧一样快，加速和减速差不多长。半路接手时掉头照旧立刻刹，
+   * 同向（还朝着新目标在走）各级原样接着、越过新目标的截掉。不然和全站别处一样：瞄准点一级、3 赫兹。
+   */
+  fly: boolean;
 }
 
-const R1: Round = { fade: false, year: false, above: false, launch: true, lag: false, arrive: false, depart: false, grab: false };
+const R1: Round = {
+  fade: false,
+  year: false,
+  above: false,
+  launch: true,
+  lag: false,
+  arrive: false,
+  depart: false,
+  grab: false,
+  fly: false,
+};
 const R2: Round = { ...R1, year: true };
 const R3: Round = { ...R2, above: true };
 const R4: Round = { ...R3, launch: false };
@@ -84,7 +100,18 @@ const R5: Round = { ...R4, lag: true };
 const R6: Round = { ...R5, arrive: true };
 const R7: Round = { ...R6, depart: true };
 const R8: Round = { ...R7, grab: true };
-export const ROUNDS: Round[] = [{ ...R1, fade: true }, R1, R2, R3, R4, R5, R6, R7, R8];
+const R9: Round = { ...R8, fly: true };
+export const ROUNDS: Round[] = [{ ...R1, fade: true }, R1, R2, R3, R4, R5, R6, R7, R8, R9];
+
+/** 这一轮飞的频率（赫兹）。 */
+const freqOf = (R: Round): number => (R.fly ? flyFreq() : feel().move * boost());
+
+/** 这一轮飞的瞄准点：慢不慢半拍，时间常数乘 `k`（一个整体里路短的那部分起步干脆一点）。早几轮慢半拍加在唯一那一级上。 */
+const aimOf = (R: Round, lag: boolean, k = 1): StepOptions => {
+  if (R.fly) return flyAim(lag, k);
+  const f = feel();
+  return { aim: (((lag ? f.aim + ROUTE.lag : f.aim) / boost()) * k) };
+};
 
 interface Mover {
   el: HTMLElement;
@@ -118,6 +145,8 @@ interface Mover {
   sy: number;
   moved: number;
   still: number;
+  /** 第 9 轮半路被接手、同向接着走的那几根：接手那一刻的加速度（频率倍数定下来以后按它摆瞄准点，见 aimAt）。 */
+  hand?: { x?: number; y?: number; s?: number };
   /** 半路被接手的：那一刻离新终点多远、之后最远离到多远（多出来的就是顺着原方向冲出去的）。 */
   turned: boolean;
   d0: number;
@@ -170,30 +199,56 @@ const copyOf = (of: HTMLElement): HTMLElement => {
 };
 
 /**
- * 直线走的一段，照它此刻的状态（位置、速度、瞄准点）用频率 `fr`、瞄准点 `aim` 往下走，多久以后只剩不到
- * `still` 像素（秒）。用弹簧的副本算。和 morph.ts 里同名的那个一样，只是舞台里没有拐弯的路。
+ * 第 9 轮半路被接手的一根弹簧（和 morph.ts 的 handOver 一样）。新目标在背后（掉头）：瞄准点连同前面几级从此刻出发、
+ * 立刻开始刹，返回 undefined。还在前面（同向）：各级原样接着，那是「正往前去」的真实状态（全从此刻出发的话，四级要一级级
+ * 传过去，正在飞的东西会被拉住、几乎停下再加速）；越过新目标的那几级截到新目标（不然照原来的劲冲过头再回来）。
+ * 返回接手那一刻的加速度（`w` 是它一直在用的角频率），频率倍数定下来以后按它摆瞄准点（aimAt），加速度接得上。
  */
-function stopOf(m: Mover, fr: number, aim: number, still: number): number {
+function handOver(sp: Spring, target: number, w: number): number | undefined {
+  if (sp.v * (target - sp.x) < 0) {
+    sp.release(sp.v);
+    return undefined;
+  }
+  const a = w * w * (sp.aim - sp.x) - 2 * w * sp.v;
+  sp.clip(target);
+  return a;
+}
+
+/** 按频率 `fr`（已经乘上这一程最后的倍数）把一根接着走的弹簧的瞄准点摆到让此刻加速度正好是 `a` 的地方，越过 `target` 的截掉。 */
+function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): void {
+  if (a === undefined) return;
+  const w = 2 * Math.PI * fr;
+  sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
+  sp.clip(target);
+}
+
+/**
+ * 直线走的一段，照它此刻的状态（位置、速度、瞄准点连同前面几级）用频率 `fr`、瞄准点 `o` 往下走，多久以后只剩不到
+ * `still` 像素（秒）。用弹簧的副本算；同向接着走的那几根，副本先按这个频率摆好瞄准点（和真的一样）。和 morph.ts 里
+ * 同名的那个一样，只是舞台里没有拐弯的路。
+ */
+function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   const h = 1 / 240;
-  const copy = (s: Spring): Spring => Object.assign(new Spring(s.x), { v: s.v, aim: s.aim });
-  const x = copy(m.x);
-  const y = copy(m.y);
+  const x = m.x.clone();
+  const y = m.y.clone();
+  aimAt(x, m.hand?.x, m.tx, fr);
+  aimAt(y, m.hand?.y, m.ty, fr);
   for (let t = 0; t < 10; t += h) {
     if (Math.hypot(m.tx - x.x, m.ty - y.x) < still) return t;
-    x.step(m.tx, fr, h, { aim });
-    y.step(m.ty, fr, h, { aim });
+    x.step(m.tx, fr, h, o);
+    y.step(m.ty, fr, h, o);
   }
   return 10;
 }
 
 /** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
-function slowTo(m: Mover, stop: number, fr: number, aim: number, still: number, least: number): number {
-  if (stopOf(m, fr * least, aim, still) <= stop) return least;
+function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: number, least: number): number {
+  if (stopOf(m, fr * least, o, still) <= stop) return least;
   let lo = least;
   let hi = 1;
   for (let i = 0; i < 18; i++) {
     const mid = (lo + hi) / 2;
-    if (stopOf(m, fr * mid, aim, still) > stop) lo = mid;
+    if (stopOf(m, fr * mid, o, still) > stop) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;
@@ -474,7 +529,7 @@ class DateStage extends Demo {
     for (const m of this.#movers) {
       ground(m.el);
       m.homes.list.append(m.el);
-      Object.assign(m, { at: "list", flying: false, pace: 1, aimK: 1 });
+      Object.assign(m, { at: "list", flying: false, pace: 1, aimK: 1, hand: undefined });
     }
     for (const h of this.querySelectorAll<HTMLElement>("[data-home]")) {
       unlock(h);
@@ -551,10 +606,10 @@ class DateStage extends Demo {
     const resting = new Set(parts.filter((m) => !m.flying));
     this.#place(parts, to);
 
-    const f = feel();
-    const fr = f.move * boost();
+    const fr = freqOf(R);
     for (const m of parts) {
       m.lag = R.lag && (to === "post" ? m.kind === "title" : m.kind !== "title");
+      m.hand = undefined;
       if (resting.has(m)) {
         m.pace = m.aimK = 1;
         if (R.launch) {
@@ -562,8 +617,13 @@ class DateStage extends Demo {
           m.y.launch(m.ty, fr);
           m.s.launch(m.ts, fr);
         }
+      } else if (R.fly) {
+        // 第 9 轮半路被接手：位置和速度接着；横、竖、字号三根各看新目标，掉头的立刻刹，同向的各级接着走（见 handOver）。
+        // 加速度按它一直在用的频率读（这一程的倍数还没重新定）。
+        const w = 2 * Math.PI * fr * m.pace;
+        m.hand = { x: handOver(m.x, m.tx, w), y: handOver(m.y, m.ty, w), s: handOver(m.s, m.ts, w) };
       } else if (R.grab) {
-        // 半路被接手：位置和速度接着，瞄准点从此刻出发（不留「还想往原处去」的那股劲）。
+        // 第 8 轮半路被接手：位置和速度接着，瞄准点从此刻出发（不留「还想往原处去」的那股劲）。
         m.x.release(m.x.v);
         m.y.release(m.y.v);
         m.s.release(m.s.v);
@@ -571,6 +631,16 @@ class DateStage extends Demo {
       // 早几轮半路被接手：瞄准点、频率倍数原样留着（那几轮的毛病：刹不住，年份和月日各走各的）。
     }
     if (R.arrive) this.#align(parts.filter((m) => m.kind !== "title"), resting, R, fr);
+    // 频率倍数都定下来了：同向接着走的那几根按最后的倍数摆瞄准点，接手那一刻的加速度接得上。
+    for (const m of parts) {
+      const h = m.hand;
+      m.hand = undefined;
+      if (!h) continue;
+      const frm = fr * m.pace;
+      aimAt(m.x, h.x, m.tx, frm);
+      aimAt(m.y, h.y, m.ty, frm);
+      aimAt(m.s, h.s, m.ts, frm);
+    }
 
     // 量这一程。
     for (const m of parts) {
@@ -604,17 +674,17 @@ class DateStage extends Demo {
    */
   #align(ms: Mover[], resting: Set<Mover>, R: Round, fr: number): void {
     if (ms.length < 2) return;
-    const f = feel();
-    const aim = (ms[0].lag ? f.aim + ROUTE.lag : f.aim) / boost();
+    // 一个整体的各部分慢不慢半拍是一样的，瞄准点按这一程的取。
+    const aim = aimOf(R, ms[0].lag);
     const left = (m: Mover): number => Math.hypot(m.tx - m.x.x, m.ty - m.y.x);
     if (ms.some((m) => !resting.has(m))) {
       if (!R.grab) return;
       for (const m of ms) m.pace = m.aimK = 1;
-      const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, { aim }, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
+      const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
       const end = Math.max(...own);
       ms.forEach((m, i) => {
         if (own[i] >= end - 1 / 240) return;
-        m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, { aim }, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
+        m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, aim, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
       });
       return;
     }
@@ -622,9 +692,9 @@ class DateStage extends Demo {
     const most = Math.max(...far);
     ms.forEach((m, i) => {
       if (R.depart) {
-        [m.pace, m.aimK] = matchPart(far[i], most, ROUTE.still, fr, { aim }, ROUTE.sharp / boost());
+        [m.pace, m.aimK] = matchPart(far[i], most, ROUTE.still, fr, aim, ROUTE.sharp / boost());
       } else {
-        m.pace = far[i] >= most ? 1 : paceTo(far[i], settleTime(most, fr, { aim }, ROUTE.still), ROUTE.still, fr, { aim }, 1);
+        m.pace = far[i] >= most ? 1 : paceTo(far[i], settleTime(most, fr, aim, ROUTE.still), ROUTE.still, fr, aim, 1);
         m.aimK = 1;
       }
     });
@@ -711,10 +781,10 @@ class DateStage extends Demo {
   #frame(real: number): boolean {
     const dt = real * this.#rate;
     this.#time += dt;
-    const f = feel();
-    const fr = f.move * boost();
+    const R = this.#R();
+    const fr = freqOf(R);
     let pages = false;
-    if (!this.#R().fade) {
+    if (!R.fade) {
       for (const v of VIEWS) {
         const o = this.#o[v];
         const goal = v === this.#view ? 1 : 0;
@@ -731,11 +801,11 @@ class DateStage extends Demo {
     }
     for (const m of this.#movers) {
       if (!m.flying) continue;
-      const aim = ((m.lag ? f.aim + ROUTE.lag : f.aim) / boost()) * m.aimK;
+      const aim = aimOf(R, m.lag, m.aimK);
       const frm = fr * m.pace;
-      m.x.step(m.tx, frm, dt, { aim });
-      m.y.step(m.ty, frm, dt, { aim });
-      m.s.step(m.ts, frm, dt, { aim });
+      m.x.step(m.tx, frm, dt, aim);
+      m.y.step(m.ty, frm, dt, aim);
+      m.s.step(m.ts, frm, dt, aim);
       this.#watch(m);
       if (m.x.settled(m.tx, 0.05) && m.y.settled(m.ty, 0.05) && m.s.settled(m.ts, 0.01)) this.#land(m);
       else this.#paint(m);

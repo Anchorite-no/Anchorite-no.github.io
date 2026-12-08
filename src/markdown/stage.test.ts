@@ -31,12 +31,12 @@ test("写错了说人话：缺 round、round 超出、不认识的名字、开�
   };
   assert.match(err("caption: x"), /要写 round/);
   assert.match(err("round:\ncaption: x"), /要写 round/);
-  assert.match(err("round: 0x3\ncaption: x"), /0 到 8 之间的整数/);
+  assert.match(err("round: 0x3\ncaption: x"), /0 到 9 之间的整数/);
   assert.match(err("round: 3\nround: 4\ncaption: x"), /round 写了两次/);
   assert.match(err("round: 3\ncaption: x\nconstructor: x"), /不认识「constructor」/);
   assert.match(err("round: 3\ncaption: x\ncolour: a\ncolour: b"), /不认识「colour」/);
-  assert.match(err("round: 9\ncaption: x"), /0 到 8 之间的整数/);
-  assert.match(err("round: 2.5\ncaption: x"), /0 到 8 之间的整数/);
+  assert.match(err("round: 10\ncaption: x"), /0 到 9 之间的整数/);
+  assert.match(err("round: 2.5\ncaption: x"), /0 到 9 之间的整数/);
   assert.match(err("round: 2"), /要写 caption/);
   assert.match(err("round: 2\ncaption: x\nspeed: 3"), /不认识「speed」/);
   assert.match(err("round: 2\ncaption: x\nmeasure: maybe"), /measure 写的是「maybe」/);

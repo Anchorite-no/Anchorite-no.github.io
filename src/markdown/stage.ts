@@ -8,14 +8,14 @@
 //   ```
 //
 // 一行一个设定，「名字: 值」，冒号用半角、全角都行（Typora 里打中文时容易打成全角）。
-// - round：第几轮的做法，0 到 8（date-stage.ts 的 ROUNDS）。必须写。
+// - round：第几轮的做法，0 到 9（date-stage.ts 的 ROUNDS）。必须写。
 // - caption：舞台下面那句图注。必须写。
 // - measure：舞台下面写出每一程量到的帧数。默认 false。
 // - quick：多一个「打开，第 5 帧就返回」。默认 false。
 // - play：自己放什么，cycle（默认）或 turn（打开第 5 帧就返回）。
 // - trace：轨迹默认开着；写 false 关掉。
 // - compare：能切到上一轮；第 0 轮以外默认开着。
-// 写错了（没有 round、round 不是 0 到 8、不认识的名字、值不对）就在原地说清楚：代码块原样留着，紧跟一句人话，
+// 写错了（没有 round、round 不是 0 到 9、不认识的名字、值不对）就在原地说清楚：代码块原样留着，紧跟一句人话，
 // 构建时终端里也提一句，带文件和行号（第 7 条：失败在原地说清楚）。
 //
 // 构建时换成舞台的 HTML（舞台的样子在 src/styles/date-stage.css，动起来的脚本由文章页加载）。没有 JS 时它就是一张
@@ -26,7 +26,7 @@ import { fromHtml } from "hast-util-from-html";
 import type { Code, Nodes, Paragraph, Root } from "mdast";
 
 /** 有几轮（round 的上限是这个减一）。和 date-stage.ts 的 ROUNDS 一样长。 */
-export const ROUND_COUNT = 9;
+export const ROUND_COUNT = 10;
 
 export interface StageOptions {
   round: number;
@@ -73,7 +73,7 @@ export function parseStage(source: string): { options: StageOptions } | { error:
   }
 
   // 空着（「round:」后面没填）也算没写：Number("") 是 0，不拦的话会悄悄放成第 0 轮。只认纯数字。
-  if (!raw.round) return { error: "这个舞台没放出来：要写 round，第几轮（0 到 8）。" };
+  if (!raw.round) return { error: `这个舞台没放出来：要写 round，第几轮（0 到 ${ROUND_COUNT - 1}）。` };
   const round = /^\d+$/.test(raw.round) ? Number(raw.round) : NaN;
   if (!Number.isInteger(round) || round < 0 || round >= ROUND_COUNT) {
     return { error: `这个舞台没放出来：round 写的是「${raw.round}」，要写 0 到 ${ROUND_COUNT - 1} 之间的整数。` };
