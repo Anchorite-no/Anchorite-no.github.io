@@ -428,6 +428,7 @@ export function initRouter(): void {
     backing = 0;
     const s = (e.state as State | null) ?? {};
     const left = entry;
+    const was = trail.depth ?? 0;
     entry = s.key ?? newKey();
     if (s.via) vias.set(entry, s.via);
     if (s.key) trail = trailOf(s);
@@ -450,7 +451,15 @@ export function initRouter(): void {
       } else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
       return;
     }
-    void go(url, { push: false, scroll: target ?? 0, leftBy: vias.get(left), cameBy: vias.get(entry) });
+    // 一程只走过一条边（从 A 点到 B），记录记在 A 上：前进（A → B）用离开 A 时从哪一处走的，后退（B → A）用回到 A 时落回哪一处。
+    // 另一头那一页记着的是它去别处的那一程，和这一程无关，不传。
+    const forward = (trail.depth ?? 0) > was;
+    void go(url, {
+      push: false,
+      scroll: target ?? 0,
+      leftBy: forward ? vias.get(left) : undefined,
+      cameBy: forward ? undefined : vias.get(entry),
+    });
   });
 }
 
