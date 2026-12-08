@@ -1,0 +1,186 @@
+/*
+ * 窄屏：贴在屏幕左边那条 20 像素的边里（正文的左边），吸在屏幕四分之一高处，平常淡着，滚动时、手指按在上面时、
+ * 键盘走进来时出来，停下一会儿淡掉；淡掉的半路还点得到（data-lit），淡完了才点不到，看得见就点得到。
+ * 什么时候算窄：栏左边放不下轴（离正文 24 + 那一列 48 = 72）就算。栏 800 + 两边各 72 + 滚动条约 17 = 961，
+ * 960 及以下用窄屏的样子（不然轴被裁到屏幕外，看不见也点不到）。媒体查询里用不了 --column，栏宽改了这里跟着改。
+ *
+ * 手指比一横粗得多，横上又没有字，点哪一横都是瞎点。所以窄屏上一节是一个小点（排紧，看得出这篇有几节、读到哪了），
+ * 整串是一个开关（44 宽，src/site/rail.ts）：点一下，每个点往下挪到自己那一行、旁边长出节名，底板从这串点那儿铺开；
+ * 每行 32～44 高、带字，点哪行跳哪行，同时收回成一串点。点、行、字都是同一组链接，开到几成是一根弹簧（--q），
+ * 行高、底板、字的深浅都按它算。只点不拖（左边缘是系统返回手势的地方），手指没有悬停，不鼓。
+ * --gap：收着时点和点的间距；--row：开着时一行多高（屏幕放得下就 44，节多了压一压，最矮 32）；--panel：开着时多宽。
+ */
+@media (max-width: 960px) {
+  .rail {
+    --gap: 9px;
+    --row: clamp(32px, calc((100vh - var(--head) - 48px) / var(--n, 1)), 44px);
+    --panel: min(280px, calc(100vw - 40px));
+    --step: calc(var(--gap) + (var(--row) - var(--gap)) * var(--q, 0));
+    --pad: calc(4px + 4px * var(--q, 0));
+    z-index: 1;
+    right: 100%;
+    width: 20px;
+    pointer-events: none;
+  }
+
+  /* 没有 JS、键盘走进来：没人开关，就直接按展开的样子排，焦点落在哪一节看得见。 */
+  .rail:not([data-foldable]):has(:focus-visible) {
+    --q: 1;
+  }
+
+  /* 吸在屏幕四分之一高处；它本来的位置比这还低（窗口矮、上面一组的目录开着）就吸在本来的位置，滚动时不动（见上），
+     收着的那一串点下面留得出 32。 */
+  .rail-inner {
+    top: max(25vh, min(var(--rail-top, 0px), calc(100vh - 32px - var(--n, 1) * var(--gap))));
+    /* 手机上浏览器底下的工具栏展开时，看得见的只有小视口那么高：按它留，那一串点不被盖住。 */
+    top: max(25vh, min(var(--rail-top, 0px), calc(100svh - 32px - var(--n, 1) * var(--gap))));
+    opacity: 0;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+  }
+
+  .rail:is([data-awake], [data-open]) .rail-inner,
+  .rail:has(:focus-visible) .rail-inner {
+    opacity: 1;
+  }
+
+  .rail:is([data-awake], [data-lit], [data-open], :has(:focus-visible)) .rail-inner {
+    pointer-events: auto;
+  }
+
+  /* 开关盖住整串点，比点宽一圈（44），至少 44 高。开着时让给下面的行。脚本接管了才有（data-foldable）：没有 JS 时
+     它按了没反应，键盘和读屏直接走一列锚点链接。 */
+  .rail[data-foldable] .rail-toggle {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    top: calc(4px + var(--n, 1) * var(--gap) / 2);
+    left: 0;
+    width: 44px;
+    height: max(44px, calc(var(--n, 1) * var(--gap) + 16px));
+    padding: 0;
+    border: 0;
+    background: none;
+    translate: 0 -50%;
+    cursor: pointer;
+  }
+
+  .rail[data-open] .rail-toggle {
+    pointer-events: none;
+  }
+
+  /*
+   * 底板就是这一块本身：从这一串点那么大铺开成目录那么大，跟着开到几成走。读到的那一节留在原来那个点旁边
+   * （--shift，rail.ts 算，出了屏幕就整体挪回来）。节多了屏幕放不下：最高到顶栏底下、屏幕底，里面自己滚，
+   * 滚到头不带着页面滚（页面一滚目录就收了）。
+   */
+  .rail-marks {
+    box-sizing: border-box;
+    width: calc(16px + (var(--panel) - 16px) * var(--q, 0));
+    max-height: calc(100vh - var(--head) - 16px);
+    max-height: calc(100dvh - var(--head) - 16px);
+    margin-left: 2px;
+    padding: var(--pad) 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--paper) calc(clamp(0, var(--q, 0) * 3, 1) * 100%), transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) calc(clamp(0, var(--q, 0) * 3, 1) * 100%), transparent);
+    translate: 0 var(--shift, 0px);
+  }
+
+  /* 字比收着时的一行高，裁在自己这一行里：不然收着时它探出这一块，整块平白能滚几像素，展开第一帧就跳一下。
+     字只在开到四分之一以后才看得见，那时一行已经比字高，裁不到字。 */
+  .rail [data-rail-tick] {
+    display: block;
+    overflow: hidden;
+    padding: 0;
+    pointer-events: none;
+  }
+
+  /* 展开以后按着一行：这一行底色浓一点（是目录里的一行，不是按钮，只浓不缩），同一帧就看得出。 */
+  .rail [data-rail-tick]::after {
+    content: "";
+    position: absolute;
+    inset: 2px 6px 2px 2px;
+    border-radius: 6px;
+    background: var(--hover-strong);
+    opacity: 0;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+    pointer-events: none;
+  }
+
+  .rail[data-open] [data-rail-tick][data-pressed]::after {
+    opacity: 1;
+    transition: opacity var(--ms-tap) var(--ease-tap);
+  }
+
+  .rail[data-open] [data-rail-tick] {
+    pointer-events: auto;
+  }
+
+  .rail .tick {
+    position: absolute;
+    top: 50%;
+    left: 8px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    translate: -50% -50%;
+  }
+
+  .rail [data-rail-tick][data-level="3"] .tick {
+    width: 3px;
+    height: 3px;
+  }
+
+  /* 按着开关：点浓一下（只浓不缩，data-flat），和全站按下一样走出手的那条曲线，按下的同一帧就看得出。有鼠标的窄窗口，手放上去也浓一点。 */
+  .rail:has(.rail-toggle[data-pressed]) .tick {
+    background: var(--ink);
+    transition: background-color var(--ms-tap) var(--ease-tap);
+  }
+
+  @media (hover: hover) {
+    .rail-toggle:hover ~ .rail-marks .tick {
+      background: var(--ink);
+    }
+  }
+
+  /* 节名：从点的右边长出来，开到四分之一以后才渐渐看得见，跟着往右挪到位。宽屏上那层底色和细框不要。 */
+  .rail .label,
+  .rail[data-tight] .label {
+    right: auto;
+    left: 20px;
+    /* 右边留出滚动条那么宽：节多了、半路长出滚动条时字不被裁。 */
+    max-width: calc(var(--panel) - 40px);
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 0.9375rem;
+    opacity: clamp(0, calc((var(--q, 0) - 0.25) * 4 / 3), 1);
+    translate: calc(-8px * (1 - var(--q, 0))) -50%;
+    transition: none;
+  }
+
+  .rail [data-rail-tick][data-level="3"] .label {
+    left: 32px;
+    max-width: calc(var(--panel) - 52px);
+    color: var(--muted);
+  }
+
+  .rail [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+    opacity: clamp(0, calc((var(--q, 0) - 0.25) * 4 / 3), 1);
+    translate: calc(-8px * (1 - var(--q, 0))) -50%;
+  }
+
+  /* 读到哪了：墨色的点，比别的点大一圈，跟着滚动在点和点之间连续地走。 */
+  .rail[data-placed] .here {
+    top: calc(var(--pad) + var(--at, 0) * var(--step));
+    right: auto;
+    left: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    translate: -50% -50%;
+  }
+}

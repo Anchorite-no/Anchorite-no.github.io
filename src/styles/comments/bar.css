@@ -1,0 +1,164 @@
+/* ---- 选字的小条 ---- */
+
+.cm-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: var(--panel-r);
+  background: var(--paper);
+  box-shadow: var(--shadow-lift);
+  visibility: hidden;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  /* 图标按钮多大（按钮和借走时留的空位共用）。 */
+  --act-w: 34px;
+  --act-h: 30px;
+  /* 浮在正文上的东西不当滚动锚点：里面新评论长出来时，浏览器会为了让下面写的框不动把整页往下滚（量到发一条滚 93 像素）。 */
+  overflow-anchor: none;
+}
+
+.cm-bar-in,
+.cm-bar-compose {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.cm-bar-in {
+  width: max-content;
+  padding: 4px;
+}
+
+.cm-row,
+.cm-fade {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/*
+ * 按钮那一排里淡入淡出的两组（评论按钮不在里面：它去评论框当标题、又飞回来，一路看得见）。写评论时（data-look）
+ * 心和菜单那一组原地淡掉；小条（data-menu off）没有分隔线、复制、搜索：它们在小条的宽外面被裁着，小条长成评论框、
+ * 右键菜单退回小条时也不露出来。看不见了（off）直接复原，下次出来不是半透明的。
+ */
+.cm-fade,
+.cm-bar-error {
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-bar[data-look="compose"] .cm-fade,
+.cm-bar[data-look="compose"] .cm-bar-error,
+.cm-bar[data-menu="off"] .cm-menu-only {
+  opacity: 0;
+}
+
+.cm-bar[data-state="off"] .cm-fade,
+.cm-bar[data-state="off"] .cm-bar-error {
+  transition: none;
+}
+
+/* 评论按钮借走时那一排里留的空位，和按钮一样大。 */
+.cm-act-slot {
+  flex: none;
+  width: var(--act-w);
+  height: var(--act-h);
+}
+
+/*
+ * 小条长成的评论框：左上角是从按钮那一排借过来的评论按钮（标题，同一个按钮，不淡入淡出），下面是这一句已有的评论和
+ * 写一条，淡进来。按钮那一排（心、复制、搜索）原地淡掉。
+ */
+.cm-bar-compose {
+  padding: 4px;
+  pointer-events: none;
+}
+
+.cm-bar-head {
+  display: flex;
+  height: 30px;
+}
+
+.cm-bar-head .cm-act {
+  pointer-events: none;
+}
+
+.cm-bar-body {
+  padding: 6px 12px 4px;
+  opacity: 0;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-bar[data-state="compose"] .cm-bar-in {
+  pointer-events: none;
+}
+
+.cm-bar[data-state="compose"] .cm-bar-compose {
+  pointer-events: auto;
+}
+
+/* 收起的路上还是评论框的样子（不让心那一排淡回来），换回按钮那一排时（data-look row）才淡掉。 */
+.cm-bar[data-look="compose"] .cm-bar-body {
+  opacity: 1;
+}
+
+.cm-bar .cm-compose {
+  padding: 8px 0 8px;
+}
+
+/* 小条、浮层里的框装在圆角 --panel-r 的面板里，离面板边左右 16、下边 12，做不到同心；里面的不比外面圆，和面板一样圆。
+   这里的「发送」就不和框严格同心（拐角的缝比直边宽一点；用户问过「如果不要同心呢」）。文末的框照旧按钮 + 缝。 */
+.cm-bar .cm-box,
+.cm-pop .cm-box {
+  --box-r: var(--panel-r);
+}
+
+/* 按钮全是图标，一样大。数是图标右上角外侧的角标：不压图标，没有数就什么都没有，点了按钮不变宽。 */
+.cm-act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--act-w);
+  height: var(--act-h);
+  padding: 0;
+  border-radius: var(--btn-r);
+  color: var(--ink);
+}
+
+.cm-act .cm-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+.cm-act[aria-pressed="true"] .cm-icon-heart {
+  fill: currentColor;
+}
+
+.cm-badge {
+  position: absolute;
+  top: 4px;
+  left: 26px;
+  color: var(--muted);
+  font: 600 10px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-act[aria-pressed="true"] .cm-badge {
+  color: var(--ink);
+}
+
+.cm-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.cm-bar-error {
+  max-width: 16em;
+  margin: 2px 6px 4px;
+}

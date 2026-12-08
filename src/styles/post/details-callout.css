@@ -1,0 +1,155 @@
+/*
+ * 能折叠的东西（<details>、折叠的提示块）：标题是能按的一整行，悬停时浓一点，按下更浓；右边一个箭头，打开时转下来。
+ * 正文里手写的 <details> 构建时插件碰不到，按下的标记由 src/site/main.ts 补上。
+ * 点标题时框从标题底下卷开、收回去（src/site/fold.ts），开收的过程中是下面 [data-folding] 那几条。
+ */
+.prose summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--ms-calm) var(--ease-calm);
+}
+
+.prose summary::-webkit-details-marker {
+  display: none;
+}
+
+.prose summary::after {
+  content: "";
+  flex: none;
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: auto;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5L10.5 8L6 12.5'/></svg>")
+    center / contain no-repeat;
+  transition: rotate var(--ms-settle) var(--ease-settle);
+}
+
+.prose details[open] > summary::after {
+  rotate: 90deg;
+}
+
+/*
+ * 正在开收（src/site/fold.ts）：高度锁在弹簧此刻的值上，里面的字照最后的样子排好不动，只在框的下沿裁掉，
+ * 框长到哪儿露到哪儿。上、左、右不裁（键盘聚焦时标题外面那圈框露在框外，不能被裁掉一截）。
+ * 用 clip-path 不用 overflow：overflow 会让框里第一段、最后一段的外边距不再穿出来，开始和落定那一下会跳。
+ * 箭头朝这一下要去的那一头转（data-fold-to），走自己的过渡：点下去同一帧就转，不等框慢慢起步（收到一半 open 还在，
+ * 不能看 [open]）。
+ */
+.prose details[data-folding] {
+  box-sizing: border-box;
+  clip-path: inset(-100vmax -100vmax 0 -100vmax);
+}
+
+.prose details[data-folding] > summary::after {
+  rotate: 0deg;
+}
+
+.prose details[data-folding][data-fold-to="open"] > summary::after {
+  rotate: 90deg;
+}
+
+@media (hover: hover) {
+  .prose summary:hover {
+    background-color: var(--hover);
+  }
+}
+
+.prose summary[data-pressed],
+html:not([data-press-ready]) .prose summary:active {
+  background-color: var(--hover-strong);
+}
+
+/* 写在正文里的 <details>：一个细线框。 */
+.prose details:not(.callout) {
+  margin: 1.6em 0;
+  padding: 0 16px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.prose details:not(.callout) > summary {
+  margin: 0 -16px;
+  padding: 8px 16px;
+}
+
+/* 展开以后上下留白对称：框到标题是标题的 8 像素内边距，最后一段到框也是 8，最后一段自己的段后距不要（不然底下多出一段空）。 */
+.prose details:not(.callout)[open] {
+  padding-bottom: 8px;
+}
+
+.prose details:not(.callout) > :last-child:not(summary) {
+  margin-bottom: 0;
+}
+
+.prose details:not(.callout)[open] > summary {
+  margin-bottom: 0.4em;
+}
+
+/*
+ * 提示块（src/markdown/callout.ts）：和引用一样是左边一道线，但线是墨色的、字不变淡，顶上一行图标和标签。
+ * 五种只靠图标和标签分，不上颜色（站点是黑白的）。
+ */
+.prose .callout {
+  margin: 1.6em 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--ink);
+}
+
+.prose .callout-title {
+  margin: 0 0 0.25em;
+  font-weight: 600;
+}
+
+.prose p.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 图标是标题里的一个 span（callout.ts），不用 ::before：那个留给按下时补的那圈看不见的边（global.css）。 */
+.prose .callout-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.prose details.callout > summary {
+  margin-left: -8px;
+  padding: 2px 8px;
+}
+
+.prose details.callout:not([open]) > summary {
+  margin-bottom: 0;
+}
+
+.prose .callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+.prose .callout[data-kind="note"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='6.25'/><path d='M8 7.25v3.75M8 4.9v.1'/></svg>");
+}
+
+.prose .callout[data-kind="tip"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M6.25 12.25h3.5M6.75 14.5h2.5M8 1.5a4.5 4.5 0 0 0-2.75 8.06c.47.36.75.92.75 1.51v.18h4v-.18c0-.59.28-1.15.75-1.51A4.5 4.5 0 0 0 8 1.5z'/></svg>");
+}
+
+.prose .callout[data-kind="important"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M2.25 3.5a1 1 0 0 1 1-1h9.5a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H7.5L4.5 13.75v-2.5H3.25a1 1 0 0 1-1-1z'/><path d='M8 4.75v3M8 9.4v.1'/></svg>");
+}
+
+.prose .callout[data-kind="warning"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M7.13 2.25a1 1 0 0 1 1.74 0l5.9 10.25a1 1 0 0 1-.87 1.5H2.1a1 1 0 0 1-.87-1.5z'/><path d='M8 6.25v3M8 11.4v.1'/></svg>");
+}
+
+.prose .callout[data-kind="caution"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.4 1.75h5.2l3.65 3.65v5.2l-3.65 3.65H5.4L1.75 10.6V5.4z'/><path d='M8 4.75v3.75M8 10.9v.1'/></svg>");
+}

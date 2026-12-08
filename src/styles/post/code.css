@@ -1,0 +1,277 @@
+/*
+ * 行内代码比正文小一点，底色算进排版。字体按 x 高和正文的英文对齐过（fonts.ts），所以字号的比例就是 x 高的比例：
+ * 原来 77% 看着小一号，88% 又有点大，取 82%。
+ */
+.prose :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--well);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+}
+
+/*
+ * 左右的空白放在每一行上（不放在 pre 上）：高亮、增删的那一行底色铺满整行，横着滚到头也是满的。
+ * 14 像素：和行内代码一样，x 高是正文英文的 82%；Consolas 一行放得下 80 多个字符。
+ */
+.prose pre {
+  margin: 1.6em 0;
+  padding: 16px 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+
+/* 代码和最长的那一行一样宽（至少和框一样宽），每一行再撑满它：每行一样长。 */
+.prose pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font: inherit;
+}
+
+.prose pre .line {
+  position: relative;
+  display: inline-block;
+  min-width: 100%;
+  padding: 0 18px;
+}
+
+/* 空行也要有一行高（高亮的空行底色才有地方画）。伪元素里的字复制不到。 */
+.prose pre .line:empty::before {
+  content: " ";
+}
+
+/* 行高亮：{2,4-5} 或者行尾写 // [!code highlight]。左边一道墨色。 */
+.prose pre .line.highlighted {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+/* 增删：// [!code ++] / [!code --]。代码块本来就是彩色的（主题配色），增删沿用大家熟悉的红绿，压得很淡；左边的符号复制不到。 */
+.prose pre .line.diff.add {
+  background: rgb(46 160 67 / 0.12);
+}
+
+.prose pre .line.diff.remove {
+  background: rgb(248 81 73 / 0.12);
+}
+
+.prose pre .line.diff::after {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  color: var(--muted);
+}
+
+.prose pre .line.diff.add::after {
+  content: "+";
+}
+
+.prose pre .line.diff.remove::after {
+  content: "−";
+}
+
+/* 词高亮：/词/ 或者 // [!code word:词]。 */
+.prose pre .highlighted-word {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/*
+ * 聚焦：// [!code focus]。别的行淡下去；手放到代码上、点一下代码（触屏）、键盘走进来（pre 本来就能聚焦），
+ * 就都回来（透明度走 CSS 曲线）。打印时不淡。
+ */
+.prose pre.has-focused .line:not(.focused) {
+  opacity: 0.35;
+  transition: opacity var(--ms-calm) var(--ease-calm);
+}
+
+.prose pre.has-focused:focus .line:not(.focused) {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .prose pre.has-focused:hover .line:not(.focused) {
+    opacity: 1;
+  }
+}
+
+/* 行号：showLineNumbers。计数器画的，复制代码时不会带上。 */
+.prose pre.line-numbers code {
+  counter-reset: line;
+}
+
+.prose pre.line-numbers .line::before {
+  content: counter(line);
+  counter-increment: line;
+  display: inline-block;
+  width: 2ch;
+  margin-right: 18px;
+  color: var(--muted);
+  text-align: right;
+  opacity: 0.7;
+}
+
+/* 带标题的代码块（title="…"）：标题和代码是一个整体，一个框。框用真的边（pre 自己的底色会盖住外面的内阴影）。 */
+.prose .code-block {
+  margin: 1.6em 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.prose .code-block > pre {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 是 figcaption，但不是图注：靠左、贴着代码。 */
+.prose .code-title {
+  margin: 0;
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-align: start;
+}
+
+/*
+ * 每个代码块最外面那一层（构建时套的，src/markdown/code.ts）：放「自动换行」的开关（src/site/code-wrap.ts）。
+ * 上下的空白挪到这一层上，开关按它的右上角摆。--code-bg / --code-bg-dark 是构建时从 pre 上抄来的代码底色。
+ */
+.prose code-block {
+  --code-bg-now: var(--code-bg, var(--paper));
+  position: relative;
+  display: block;
+  margin: 1.6em 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .prose code-block {
+    --code-bg-now: var(--code-bg-dark, var(--paper));
+  }
+}
+
+.prose code-block > pre,
+.prose code-block > .code-block {
+  margin: 0;
+}
+
+/*
+ * 开关：右上角一个小图标，平时淡，手放上去浓。盖在代码上，底色和代码一样：代码横着滚过时从它底下过，不和它叠在一起。
+ * 压在代码上的带一圈细边：是放在代码上面的一个小东西，不是代码里挖掉的一块（第一行有高亮、增删的底色时尤其）。
+ * 有标题的放在标题那一条的右边，底色是标题那一条的（页面的底色），不压着什么，不要边。折着的时候（aria-pressed）底色一直浓着。
+ */
+.prose .code-wrap {
+  --wrap-bg: var(--code-bg-now);
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--wrap-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  user-select: none;
+}
+
+.prose .code-wrap[hidden] {
+  display: none;
+}
+
+.prose code-block:has(> .code-block) > .code-wrap {
+  --wrap-bg: var(--paper);
+  top: 5px;
+  right: 5px;
+  box-shadow: none;
+}
+
+/* 标题长的，不伸到开关底下。 */
+.prose code-block .code-title {
+  padding-right: 44px;
+}
+
+@media (hover: hover) {
+  .prose .code-wrap:hover {
+    background: color-mix(in srgb, var(--wrap-bg), var(--ink) 6%);
+    color: var(--ink);
+  }
+}
+
+.prose .code-wrap[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--wrap-bg), var(--ink) 10%);
+  color: var(--ink);
+}
+
+.prose .code-wrap[data-pressed] {
+  background: color-mix(in srgb, var(--wrap-bg), var(--ink) 14%);
+}
+
+/*
+ * 没标题的，开关压在第一行的右头：第一行的右边多留出开关的宽，不折时滚到头、折着时折下来，最后几个字都不在它底下。
+ * 只在屏幕上（纸上没有开关）；量要不要横着滚时（data-measure）不算这一截。
+ */
+@media screen {
+  .prose code-block:has(> .code-wrap:not([hidden])):not([data-measure]) > pre .line:first-child {
+    padding-right: 46px;
+  }
+}
+
+/*
+ * 折着：每一行在框里折下来，折出来的接着的那几行往里缩两格（一眼看得出是同一行折下来的，不是新的一行）。
+ * 行号只在一行的开头；增删的符号留在一行的第一截上。整行的底色（高亮、增删）铺满折出来的每一截。
+ * 很长的词（网址）在哪都能断，不把框撑宽。
+ */
+.prose code-block[data-wrap] pre code {
+  width: auto;
+}
+
+.prose code-block[data-wrap] pre .line {
+  width: 100%;
+  padding-left: calc(18px + 2ch);
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prose code-block[data-wrap] pre.line-numbers .line {
+  padding-left: calc(36px + 4ch);
+  text-indent: calc(-18px - 4ch);
+}
+
+/* 行号、增删的符号自己是一个小盒子，缩进会传给它们（增删的符号会被推出框外）：它们不缩。 */
+.prose code-block[data-wrap] pre .line::before,
+.prose code-block[data-wrap] pre .line::after {
+  text-indent: 0;
+}
+
+/* 正在变高变矮：框的高度锁在弹簧上，底边以下的字裁掉（不出竖着的滚动条）。 */
+.prose code-block[data-wrapping] > pre,
+.prose code-block[data-wrapping] > .code-block > pre {
+  overflow-y: hidden;
+}
+
+/*
+ * Shiki 的明暗两套：暗色时用 --shiki-dark。底色只换 pre 自己的；每个字只换颜色，不碰底色
+ * （不然高亮行、增删行、词高亮的底色全被盖掉）。
+ */
+@media (prefers-color-scheme: dark) {
+  .prose .astro-code {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+  }
+
+  .prose .astro-code span[style*="--shiki-dark"] {
+    color: var(--shiki-dark) !important;
+  }
+}

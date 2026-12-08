@@ -1,0 +1,162 @@
+/*
+ * 侧边的轴（src/site/rail.ts）：放在正文左边。读文章从左往右，导航按习惯在左边；窄屏上正文左右各留 20 像素，
+ * 轴正好放进左边那条边里，不压字。轴是拿来快速跳的：一行一横、等距排紧（行高 --step，标题太多时压一压，
+ * 最矮也和字一样高），手挪一小段就能从头扫到尾；横线离正文 32 像素，和正文分得开。
+ */
+.post,
+.post-body {
+  position: relative;
+}
+
+/*
+ * 轴这一列就是能点的那一列：48 宽，右边离正文 24（横线再往里 8，离正文 32）。从大标题那一行一直到文章底
+ * （它在 .post-body 里：上面的日期、组名那几行是上一级，轴不比它们高）。
+ * --tick、--tick-small：大标题、小一级的横多长。最上面原来有回列表的 ‹，删掉了（和顶栏的「文章」重复），横从最上面排起。
+ *
+ * 吸在哪（--top）：页面在最顶上时它本来在哪，就一直吸在那儿（--rail-top，rail.ts 按排版量好，就是大标题那一行），
+ * 滚到哪都不动。原来吸在顶栏下面 32（118），比它本来的位置高（大标题在 146，组里的文章在 181）：滚到最顶的最后
+ * 那一段，它从停着一下子跟着页面往下走，页面停它也停，看着顿一下（用户：「拉到顶的时候，左边的侧边栏也会顿一下」）。
+ * 也不能吸得比本来的位置高：那样一打开它就比大标题、组名高了。
+ * 下面要放得下：行高按吸住的地方往下还剩多少来分（底下留 32），最矮 22；22 都放不下才往上挪（节特别多、窗口特别矮、
+ * 上面一组的目录又开着），那时滚到顶附近还是会跟着走一段。没有 JS 时照原来，吸在顶栏下面 32。
+ */
+.rail {
+  --tick: 20px;
+  --tick-small: 12px;
+  --here-more: 1px;
+  --want: max(calc(var(--head) + 32px), var(--rail-top, 0px));
+  --step: clamp(22px, calc((100vh - var(--want) - 32px) / var(--n, 1)), 28px);
+  --top: max(calc(var(--head) + 32px), min(var(--want), calc(100vh - 32px - var(--n, 1) * var(--step))));
+  position: absolute;
+  top: 0;
+  right: calc(100% + 24px);
+  /* 吸着的轴能走到的范围一直到页面最底下（文章底下还有 --page-end 的空）：只到文章底的话，节多、窗口矮时滚到最底的
+     最后那一段，轴被这一块的底推着跟页面走，页面停它也停，又是顿一下。 */
+  bottom: calc(0px - var(--page-end, 0px));
+  width: 48px;
+}
+
+/*
+ * 滚动时轴不动：吸在它本来的位置上（--top，见上），一打开就吸住了，滚多少都停在那儿，只有文章在动。
+ * 不用 fixed：换栏目时整页带着 translate 横着挪，fixed 的东西那一刻会改成跟着页面算位置、跳一下；
+ * 吸住的东西跟着整页一起挪。
+ */
+.rail-inner {
+  position: sticky;
+  top: var(--top);
+}
+
+.rail ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 窄屏那一串点上的开关：宽屏上一横一横本身就能点、悬停长字，用不着它。 */
+.rail-toggle {
+  display: none;
+}
+
+/* 横和读到哪了的那一横都按这一块的顶算位置（第 i 行的正中是 (i + 0.5) 行高）。 */
+.rail-marks {
+  position: relative;
+}
+
+/*
+ * 一行：整行都能点，比横线大一圈，也比旁边长出来的字高；行和行挨着，手从字挪到横线、从这一行挪到下一行，
+ * 中间没有点不到的缝。横线贴着右边（正文那一边），字从横线的左端往左长出来。
+ */
+.rail [data-rail-tick] {
+  --base: var(--tick);
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: var(--step);
+  padding-right: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rail [data-rail-tick][data-level="3"] {
+  --base: var(--tick-small);
+}
+
+.rail .tick {
+  flex: none;
+  width: calc(var(--base) + var(--grow, 0) * var(--rail-grow, 9px));
+  height: 2px;
+  border-radius: 1px;
+  background: var(--muted);
+  transition: background-color var(--ms-calm) var(--ease-calm);
+}
+
+/* 字：贴着横线的左端（横线鼓起来时跟着往左让），竖着在这一行正中，比这一行矮，不伸到别的行里去。 */
+.rail .label {
+  position: absolute;
+  top: 50%;
+  right: calc(8px + var(--base) + var(--grow, 0) * var(--rail-grow, 9px) + 6px);
+  overflow: hidden;
+  max-width: var(--room, 14em);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  translate: 4px -50%;
+  pointer-events: none;
+  transition:
+    opacity var(--ms-calm) var(--ease-calm),
+    translate var(--ms-settle) var(--ease-settle);
+}
+
+.rail [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+  opacity: 1;
+  translate: 0 -50%;
+  pointer-events: auto;
+}
+
+.rail [data-rail-tick]:is(:hover, :focus-visible, :active) .tick {
+  background: var(--ink);
+}
+
+/*
+ * 读到哪了：墨色、4 粗，比大标题那一横被手靠近、鼓满时（2 粗）长 --here-more：线越粗看着越短，一样长的话细的
+ * 看着反而更长；粗的多出一点，两条看着才差不多长、细的略短（同一组变量，改一处跟着变）。第 i 行的正中是 (i + 0.5) 行高。
+ */
+.rail .here {
+  display: none;
+}
+
+.rail[data-placed] .here {
+  display: block;
+  position: absolute;
+  top: calc(var(--at, 0) * var(--step));
+  right: 8px;
+  width: calc(var(--tick) + var(--rail-grow, 9px) + var(--here-more));
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+/*
+ * 左边空白不够长字（中等宽度的窗口，rail.ts 量了给 data-tight）：字往右长，盖在正文开头上，带纸色底和一圈细线，
+ * 手移开就收回。字紧挨着这一行的右边，手从横线挪到字上不会断。
+ */
+.rail[data-tight] .label {
+  right: auto;
+  left: 100%;
+  max-width: 16em;
+  translate: -4px -50%;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.rail[data-tight] [data-rail-tick]:is(:hover, :focus-visible, :active) .label {
+  translate: 0 -50%;
+}

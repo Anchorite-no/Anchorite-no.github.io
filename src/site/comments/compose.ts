@@ -847,7 +847,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     input.addEventListener("blur", () => {
       if (asking === self) unask(false, false);
     });
-    // 开着：点在图标、边上不让输入框失焦（一点就收了）。收回去的路上它不接指针（comments.css），手直接落在底下那个
+    // 开着：点在图标、边上不让输入框失焦（一点就收了）。收回去的路上它不接指针（comments/compose-foot.css），手直接落在底下那个
     // 按钮上：按下的样子、拖出去取消、点了从此刻长回去，都是按钮原来那一套。
     shell.addEventListener("mousedown", (e) => {
       if (!on || e.target !== input) e.preventDefault();

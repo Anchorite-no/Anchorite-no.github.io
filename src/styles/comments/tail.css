@@ -1,0 +1,29 @@
+/* 末尾零散的几条：打印时评论的东西都不印；心上字和数之间的间隔号；气泡里的数；气泡不能选。 */
+
+@media print {
+  .cm-layer,
+  .cm-bar,
+  .cm-pop,
+  .comments {
+    display: none;
+  }
+}
+
+/* 写着字的心：字和数之间一个间隔号（喜欢这一句 · 3）。 */
+.cm-heart-n {
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-heart span + .cm-heart-n:not(:empty)::before {
+  content: "· ";
+}
+
+/* 气泡里的数由 CSS 画：不是正文的字，复制、Ctrl F、阅读模式都碰不到。插槽整个不能选。 */
+.cm-pin-n::after {
+  content: attr(data-n);
+}
+
+.cm-pin {
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -60,7 +60,7 @@ export default defineConfig({
       },
     }),
     shikiConfig: {
-      // 明暗两套：亮色直接写进行内样式，暗色放在 --shiki-dark 变量里，由 prose.css 按系统主题切换。
+      // 明暗两套：亮色直接写进行内样式，暗色放在 --shiki-dark 变量里，由 post/code.css 按系统主题切换。
       themes: { light: "github-light", dark: "github-dark" },
       transformers: [
         transformerMetaHighlight(),

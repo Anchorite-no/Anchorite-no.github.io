@@ -1,0 +1,81 @@
+/*
+ * 文章页的排版。视觉还没定：先朴素、好读。文章铺满站点那一条栏（--column）：左边和站名对齐，右边和顶栏的最后一项对齐。
+ * 17 像素的字，一行约 47 个字。
+ */
+
+/* 字重、字距和首页列表里的标题一样：变过去的时候只变大小和位置。 */
+.post-title {
+  margin: 0 0 40px;
+  font-size: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* 日期在标题上面，离标题近、离正文远：它属于标题这一块。 */
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 日期不从中间断开；换页时月日从列表飞来、字号还小一点时也一样是一行。 */
+.post-meta time {
+  white-space: nowrap;
+}
+
+.post-meta .draft {
+  padding: 0 8px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/*
+ * 组里的下一篇：正文后面一条细线，底下「下一篇」和它的标题，整块能点。标题和列表上一行的标题一样大、一样的字重：
+ * 点下去它飞上去当大标题，只变大小和位置。
+ */
+.next {
+  margin-top: 72px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.next-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.next-label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.next-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@media (hover: hover) {
+  .next-link:hover {
+    background: var(--hover);
+  }
+}
+
+.next-link[data-pressed],
+.next-link[data-pending] {
+  background: var(--hover-strong);
+}
+
+.next-link[data-pending] {
+  cursor: progress;
+}

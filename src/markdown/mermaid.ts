@@ -3,7 +3,7 @@
 // 只认流程图、状态图、时序图、类图、ER 图和 xychart；别的（pie、gantt……）画不了，原样留下代码，下面用一句话说清楚。
 //
 // 它吐出来的 SVG 要收拾三件事：
-// - 开头 @import 了 Google Fonts：去掉，字用站点自己的（prose.css 里给 .diagram text 设字体），不向外网要东西。
+// - 开头 @import 了 Google Fonts：去掉，字用站点自己的（post/blocks.css 里给 .diagram text 设字体），不向外网要东西。
 // - 内嵌的 <style> 对整页生效（`svg { … }`、`text { … }`）：选择器全部限定到这张图自己身上。
 // - 一页里几张图的 id 会撞（都叫 arrowhead）：id 和引用它的地方都加上这张图的前缀。
 
@@ -90,7 +90,7 @@ export function remarkMermaid() {
       const drawn = drawMermaid(code.value, `diagram-${++n}`);
       if ("error" in drawn) return drawn;
       const hChildren = fromHtml(drawn.svg, { fragment: true }).children as ElementContent[];
-      // 图本来多宽交给 CSS（--w）：按这个宽放大一点、比栏宽就缩，见 prose.css 的 .diagram。
+      // 图本来多宽交给 CSS（--w）：按这个宽放大一点、比栏宽就缩，见 post/blocks.css 的 .diagram。
       const w = naturalWidth(drawn.svg);
       const hProperties = { className: ["diagram"], ...(w ? { style: `--w: ${w}px` } : {}) };
       return { type: "diagram", data: { hName: "figure", hProperties, hChildren } };

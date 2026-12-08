@@ -1,0 +1,99 @@
+/*
+ * Markdown 的样子：写的时候（编辑器）和发出去以后（一条评论）一样，和正文一个说法，小一号。
+ */
+.cm-md > :first-child {
+  margin-top: 0;
+}
+
+.cm-md > :last-child {
+  margin-bottom: 0;
+}
+
+.cm-md p {
+  margin: 0 0 0.6em;
+}
+
+.cm-md h1,
+.cm-md h2,
+.cm-md h3,
+.cm-md h4 {
+  margin: 0.8em 0 0.4em;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.cm-md ul,
+.cm-md ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.4em;
+}
+
+.cm-md li > p {
+  margin: 0;
+}
+
+.cm-md blockquote {
+  margin: 0 0 0.6em;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.cm-md code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.cm-md pre {
+  margin: 0 0 0.6em;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.875em;
+  line-height: 1.55;
+}
+
+.cm-md pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+
+.cm-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.cm-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.cm-md img {
+  max-width: 100%;
+  height: auto;
+}
+
+.cm-md .cm-math-block,
+.cm-md [data-type="block-math"] {
+  margin: 0 0 0.6em;
+  overflow-x: auto;
+}
+
+/* 编辑器里的公式：点一下改它。 */
+.cm-editor [data-type="inline-math"],
+.cm-editor [data-type="block-math"] {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cm-editor [data-type="inline-math"]:hover,
+.cm-editor [data-type="block-math"]:hover {
+  background: var(--hover);
+}

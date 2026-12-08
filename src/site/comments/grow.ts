@@ -6,7 +6,7 @@
 // 正看着的东西挪走了。
 //
 // 长的东西自己上下不能有内边距、边框：高设成 0 也还剩那一截，新的一条第一帧就冒出来（一条评论原来上下各 12、顶上一条线，
-// 冒出 25 像素，停十来帧才开始长）。要留白、分隔线，画在里面（comments.css 里 .cm-item、.comments-thread 的 ::before、::after）。
+// 冒出 25 像素，停十来帧才开始长）。要留白、分隔线，画在里面（comments/item.css 里 .cm-item、.comments-thread 的 ::before、::after）。
 // 不改用「全高 + clip-path 裁 + 负外边距」：被裁掉的那一截照样算进滚动范围，浮层里会冒出一根滚动条、评论跟着重新折行。
 
 import { moveAim, moveFreq } from "../../motion/feel.ts";

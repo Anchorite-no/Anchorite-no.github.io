@@ -1,0 +1,99 @@
+/* ---- 文末 ---- */
+
+.comments {
+  margin-top: 72px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.comments-title {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  /* 和后面「喜欢这一篇」的按钮一样高：两个都靠上排，中线自然对齐；心旁边的话折行变高时只往下长，不推动标题。
+     没有 JS 时也是这个行高，脚本接管那一下标题不挪。 */
+  line-height: var(--row-h);
+}
+
+/* 标题那一行：「评论」、评论数（没有就不显示），隔开一段是「喜欢这一篇」（section.ts 挂的 .comments-like）。别的都
+   整行排。用户：「喜欢这一篇，可以放到跟那个标题的评论同级」「不用放在最右边，就放在评论后面，多一点就行」。
+   隔开 12，加上按钮自己的内边距，心离标题的字约 20。下外边距一样，竖着按中线对齐。 */
+.comments[data-ready] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+
+.comments[data-ready] > * {
+  grid-column: 1 / -1;
+}
+
+.comments[data-ready] > .comments-title {
+  grid-column: 1;
+}
+
+.comments[data-ready] > .comments-like {
+  grid-row: 1;
+  grid-column: 2;
+  margin-bottom: 8px;
+}
+
+/* 「没点上：…」在心的右边：窄屏上放不下就折行往下长，第一行的字对着按钮的中线；按钮不被挤得折字。 */
+.comments-like .cm-heart-wrap {
+  align-items: flex-start;
+}
+
+.comments-like .cm-heart {
+  flex-shrink: 0;
+}
+
+.comments-like .cm-error {
+  padding-top: calc((var(--row-h) - 1.5em) / 2);
+}
+
+.comments-count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.comments[data-ready] .comments-nojs {
+  display: none;
+}
+
+.comments-nojs,
+.comments-status {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.comments-status:empty {
+  display: none;
+}
+
+.comments-head {
+  display: grid;
+  justify-items: start;
+}
+
+
+.comments-head .cm-compose {
+  width: 100%;
+  padding: 8px 0 4px;
+}
+
+.comments-sub {
+  margin: 40px 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.comments-thread .cm-list {
+  margin-left: 12px;
+}
+
+.next + .comments,
+.comments + .next {
+  margin-top: 56px;
+}

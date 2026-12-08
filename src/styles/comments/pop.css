@@ -1,0 +1,78 @@
+/* ---- 评论框：句尾的标记自己长成的（src/site/comments/pop.ts） ---- */
+
+/*
+ * 位置、大小由弹簧画；--look 是样子那根弹簧（0 是标记，1 是评论框）：白底和阴影画在 ::before 上、透明度跟着它，
+ * 圆角从标记的 3 长到面板的圆角（--panel-r）。里面的东西在 .cm-pop-clip 里，按框此刻的大小裁着（阴影在框外，不能一起裁掉）。
+ */
+.cm-pop {
+  --look: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  /* 从句子上的标记（圆角 3）长成浮层，和小条同类，开足时一样圆。 */
+  border-radius: calc(3px + (var(--panel-r) - 3px) * var(--look));
+  visibility: hidden;
+  font-size: 0.9375rem;
+  overflow-anchor: none;
+}
+
+.cm-pop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--paper);
+  box-shadow: var(--shadow-lift);
+  opacity: var(--look);
+}
+
+.cm-pop-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* 开足、停住以后高度是 auto：clip 那一层回到流里，框跟着内容长（评论多了、写的框长高）。 */
+.cm-pop[data-rest] .cm-pop-clip {
+  position: relative;
+}
+
+.cm-pop-in {
+  max-height: min(70vh, 640px);
+  overflow: auto;
+}
+
+.cm-pop:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/*
+ * 标题：借来的标记的图标和条数，和标记里一样大（同一个东西，不在路上变样子）。一路贴着框的左上角：内边距跟着样子
+ * 从标记的紧贴（上 0、左右 2，和标记一样）变到框的（上 12、左右 14），借来的图标和数不跳。
+ */
+.cm-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 12px;
+  padding: calc(12px * var(--look)) calc(2px + 12px * var(--look)) 0;
+  box-sizing: content-box;
+  color: var(--muted);
+  font: 600 10px/12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-pop-head .cm-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.cm-pop-body {
+  padding: 10px 16px 0;
+}
+
+.cm-pop .cm-compose {
+  padding: 8px 0 12px;
+}

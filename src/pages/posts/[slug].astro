@@ -7,10 +7,10 @@ import Site from "../../layouts/Site.astro";
 import { monthDay, ymd } from "../../lib/date.ts";
 import { nextIn } from "../../lib/groups.ts";
 import { dateMorph, getCatalog, postUrl, titleMorph, yearMorphOf, type Group, type Post } from "../../lib/posts.ts";
-import "../../styles/prose.css";
+import "../../styles/post/index.css";
 // 文章里 ```stage 代码块换成的日期舞台（src/markdown/stage.ts）：样子和动起来的脚本。
 import "../../styles/date-stage.css";
-import "../../styles/comments.css";
+import "../../styles/comments/index.css";
 import { COMMENTS_ON, REPO } from "../../config.ts";
 
 export async function getStaticPaths() {
@@ -157,7 +157,7 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       )
     }
     {/*
-      轴吸在哪（--rail-top，prose.css）要在第一次画出来之前定好：src/site/rail.ts 是模块脚本，页面画出来以后才跑，
+      轴吸在哪（--rail-top，post/rail.css）要在第一次画出来之前定好：src/site/rail.ts 是模块脚本，页面画出来以后才跑，
       刷新、后退回到文章中间时，头一帧轴会先画在顶栏下面 32，再跳到大标题那一行（量到 118 → 146）。
       解析到这里时上面的东西都在了，量法和 rail.ts 的 settle 一样，之后上面变高变矮由它接着管。
       这一条历史记着组的目录开着（刷新、后退回来，src/site/groups.ts 的 KEY）：先照着打开再量。不然模块脚本晚一步

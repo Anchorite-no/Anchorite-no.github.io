@@ -1,0 +1,111 @@
+/* ---- 正文上面那一层：线和宽屏的气泡 ---- */
+
+.cm-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/*
+ * 一行一道线，画在字框底下（离字底几像素，不贴着字）。有人喜欢、有人评论都是这一种淡虚线（实线是链接的样子）。
+ * 手放上去（data-hot）深一点：这一句能点。
+ */
+.cm-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent);
+  transition:
+    border-color var(--ms-calm) var(--ease-calm),
+    opacity var(--ms-calm) var(--ease-calm);
+}
+
+.cm-line[data-hot] {
+  border-bottom-color: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.cm-line[data-enter],
+.cm-pin[data-enter] {
+  opacity: 0;
+}
+
+/* ---- 评论的标记：句末右下，挂在行和行之间的空隙里（知乎那样），不占位置 ---- */
+
+.cm-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--muted);
+  font: 600 10px/12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: auto;
+  transform-origin: 0 0;
+  transition:
+    color var(--ms-calm) var(--ease-calm),
+    background-color var(--ms-calm) var(--ease-calm),
+    opacity var(--ms-calm) var(--ease-calm);
+}
+
+/*
+ * 往外补一圈看不见的边（不改排版）。标记的顶在字底下 1 像素、底离下一行的字 1.5 像素：鼠标下上下只补 1 像素，
+ * 不盖住上下两行的字（在那儿按下拖选、双击选词照常是选字）；多补的放在右边。手指点不准，触屏上补大一圈
+ * （触屏点一下字不是选字）。
+ */
+.cm-pin::before {
+  content: "";
+  position: absolute;
+  inset: -1px -8px -1px -3px;
+}
+
+@media (pointer: coarse) {
+  .cm-pin::before {
+    inset: -6px -8px -6px -4px;
+  }
+}
+
+.cm-pin .cm-icon {
+  width: 11px;
+  height: 11px;
+}
+
+.cm-pin[data-hot] {
+  color: var(--ink);
+}
+
+.cm-pin[data-growing] {
+  transition: none;
+}
+
+@media (hover: hover) {
+  .cm-pin:hover {
+    background: var(--hover);
+  }
+}
+
+.cm-pin[data-pressed] {
+  background: var(--hover-strong);
+}
+
+.cm-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+/* 正在写的那一句：焦点进了输入框、选区没了，还标着。 */
+::highlight(cm-pending) {
+  background-color: color-mix(in srgb, var(--ink) 16%, transparent);
+}

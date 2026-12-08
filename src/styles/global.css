@@ -1,6 +1,6 @@
 /*
  * 视觉还没定：先用中性、朴素的黑白灰和系统字体，不带任何色相。
- * 以后定了方向，只改这一块变量（和 prose.css 里的排版）。
+ * 以后定了方向，只改这一块变量（和 post/ 里的排版）。
  */
 :root {
   color-scheme: light dark;
@@ -16,7 +16,7 @@
   --accent-soft: rgb(0 0 0 / 0.06);
   --hover: rgb(0 0 0 / 0.04);
   --hover-strong: rgb(0 0 0 / 0.08);
-  /* ==高亮==：一道灰色的笔，压在字的下半截（prose.css）。 */
+  /* ==高亮==：一道灰色的笔，压在字的下半截（post/typography-more.css）。 */
   --mark: rgb(0 0 0 / 0.12);
   /* 按下去的东西：往里沉，底色浓一点。暗色下 --object、--ink 跟着换，这一条不用重写。 */
   --object-pressed: color-mix(in srgb, var(--object), var(--ink) 4%);
@@ -38,7 +38,7 @@
 
   /* 顶栏的高：它吸在最上面，跳到锚点、吸顶的东西都要让开它（src/layouts/Site.astro）。 */
   --head: 86px;
-  /* 每一页内容底下留多少空（src/layouts/Site.astro）：文章左边的轴吸着走到这里为止（prose.css 的 .rail）。 */
+  /* 每一页内容底下留多少空（src/layouts/Site.astro）：文章左边的轴吸着走到这里为止（post/rail.css 的 .rail）。 */
   --page-end: 120px;
   /* 站点那一条栏最宽多少：顶栏和每一页的内容都在这条栏里，文章的左右边和站名、顶栏最后一项对齐。 */
   --column: 800px;

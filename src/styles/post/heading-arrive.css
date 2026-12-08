@@ -1,0 +1,12 @@
+/* 小标题：从侧边的轴跳过来时停在离顶上一点的地方，到了亮一下再退（颜色的变化走 CSS 曲线）。 */
+.prose :is(h2, h3) {
+  scroll-margin-top: 32px;
+  margin-inline: -6px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  transition: background-color var(--ms-calm) var(--ease-calm);
+}
+
+.prose :is(h2, h3)[data-arrived] {
+  background-color: var(--accent-soft);
+}

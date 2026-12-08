@@ -1,0 +1,56 @@
+/* 打印：收着的也印出来（有 JS 时打印前全打开，src/site/main.ts；这里是没有 JS 时的后备），聚焦的代码不淡。 */
+@media print {
+  .prose details::details-content {
+    content-visibility: visible;
+  }
+
+  /* 正在开收的也印全：不按此刻锁住的高度裁。 */
+  .prose details[data-folding] {
+    height: auto !important;
+    clip-path: none;
+  }
+
+  .prose pre.has-focused .line:not(.focused) {
+    opacity: 1;
+  }
+
+  /* 纸上不能横着滚：代码一律折行（和点了「自动换行」一样），开关不印。正在变高变矮的也印全。 */
+  .prose .code-wrap {
+    display: none;
+  }
+
+  .prose pre {
+    height: auto !important;
+  }
+
+  .prose pre code {
+    width: auto;
+  }
+
+  .prose pre .line {
+    width: 100%;
+    padding-left: calc(18px + 2ch);
+    text-indent: -2ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .prose pre.line-numbers .line {
+    padding-left: calc(36px + 4ch);
+    text-indent: calc(-18px - 4ch);
+  }
+
+  .prose pre .line::before,
+  .prose pre .line::after {
+    text-indent: 0;
+  }
+
+  /* 图也一样：纸上滚不了，比栏宽的整张缩到栏宽（屏幕上最多缩到 0.85、再窄就横着滚的那条下限，纸上不要）。 */
+  .prose .diagram {
+    overflow: visible;
+  }
+
+  .prose .diagram svg {
+    min-width: 0;
+  }
+}

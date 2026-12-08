@@ -10,7 +10,7 @@
 //
 // 只接管点标题（鼠标、触屏、键盘的回车和空格都是 click）。别的方式打开的（Ctrl F 搜到收着的字、跳到里面的锚点、
 // 打印前全打开）由浏览器一下打开：它要马上滚到那段字上，不能等框慢慢长。没有 JS 时就是浏览器原生的一下打开。
-// 框外的样子（只在下沿裁、箭头朝要去的那一头）在 prose.css 和 GroupList.astro 的 [data-folding] 里。
+// 框外的样子（只在下沿裁、箭头朝要去的那一头）在 post/details-callout.css 和 GroupList.astro 的 [data-folding] 里。
 // 每点一下，在这个框上发一个 fold 事件（冒泡），detail 是要去的那一头：1 打开，0 收起。一组文章开没开记在历史里，靠它。
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
@@ -44,7 +44,7 @@ export function goalOf(d: HTMLDetailsElement): boolean {
 
 /**
  * 量收着、打开时各多高：拿掉锁着的高度，打开量一次、收起量一次，再打开。在同一个任务里做完，画不出中间的样子。
- * 收着和打开时框自己的留白不一样（prose.css 的 [open]），所以两头都按真的排版量，落定拿掉锁时不跳。
+ * 收着和打开时框自己的留白不一样（post/details-callout.css 的 [open]），所以两头都按真的排版量，落定拿掉锁时不跳。
  */
 function measure(d: HTMLDetailsElement, s: Fold): void {
   const locked = d.style.height;

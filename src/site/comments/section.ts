@@ -37,7 +37,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   title?.append(count);
   const status = h("p", { class: "comments-status", role: "status", "aria-live": "polite" });
   // 「喜欢这一篇」和「评论」同一行，跟在标题、评论数后面隔开一段（用户：「喜欢这一篇，可以放到跟那个标题的评论同级」
-  // 「就放在评论后面，多一点就行」）。挂在 .comments 下面，网格把它放到标题那一行（comments.css）。
+  // 「就放在评论后面，多一点就行」）。挂在 .comments 下面，网格把它放到标题那一行（comments/end.css）。
   const like = h("div", { class: "comments-like" });
   title?.after(like);
   const head = h("div", { class: "comments-head" });

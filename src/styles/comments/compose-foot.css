@@ -1,0 +1,287 @@
+/* 下面那一行：左边工具栏（链接、公式时换成一个输入框），右边发送。和输入的地方隔开一截。 */
+.cm-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* 左边少留 2，有理由：工具按钮是透明的，图标在 30 的格子里两边各留 7，左边留 6，图标（6 + 7）
+     正好和上面编辑器里那行字的左端（左内边距 12）对齐。带描边的链接、公式输入框用不上这个理由，见 .cm-field-row。 */
+  --foot-pad-left: 6px;
+  padding: 6px var(--foot-pad) var(--foot-pad) var(--foot-pad-left);
+}
+
+.cm-foot-left {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+}
+
+.cm-tools {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+/* 链接、公式的输入框开着：工具让给它，不让点。透明度由 compose.ts 按输入框的边沿走到哪画。 */
+.cm-tools.off {
+  pointer-events: none;
+}
+
+/* 链接、公式的输入框那一层：输入框从被点的按钮长出来（左右边沿由 compose.ts 的弹簧画），停在这一层的整行。
+   只给这一层补左边：输入框有描边，边缘看得见，左边的缝补到和右边、下边一样（--foot-pad）。工具栏不补，图标要和上面
+   那行字的左端对齐（见 .cm-foot）。超出这一行的裁掉，和工具栏一样（窄屏上排不下的工具藏在右边，从那儿长出来的也从
+   那儿进来）。 */
+.cm-field-row {
+  position: absolute;
+  inset: 0;
+  left: calc(var(--foot-pad) - var(--foot-pad-left));
+  overflow: clip;
+  pointer-events: none;
+}
+
+.cm-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .cm-tool:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.cm-tool[data-pressed] {
+  background: var(--hover-strong);
+}
+
+.cm-tool[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--hover-strong);
+}
+
+.cm-icon-tool {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* 输入框的外形（底色、描边、圆角），里面是按钮挪过来的图标和真正打字的 input。开着停在整行（这里的 left、width），
+   开收的路上 left、width 由 compose.ts 每帧写。
+   收着的样子就是那个按钮本身：透明、没有描边，按钮按下、悬停的底色从底下透上来；开着是白底加一圈描边，由这里的过渡
+   长出来、褪回去（颜色是状态）。 */
+.cm-field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  overflow: clip;
+  /* 和工具、「发送」一样的圆角：一开始和按钮的方块完全重合；文末的框按它定了框的圆角，贴着左下角也同心。 */
+  border-radius: var(--btn-r);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  /* 前缀的图标是在用的那个工具：墨色，和按下了的工具（aria-pressed）一样。 */
+  color: var(--ink);
+  visibility: hidden;
+  transition:
+    background-color var(--ms-calm) var(--ease-calm),
+    box-shadow var(--ms-calm) var(--ease-calm);
+}
+
+.cm-field[data-live] {
+  visibility: visible;
+}
+
+/* 只有开着的接指针（收回去的路上手落到底下的按钮上），并且在上层（一个在收、另一个在开时盖住在收的那个）。 */
+.cm-field[data-on] {
+  z-index: 1;
+  pointer-events: auto;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.cm-field[data-on]:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+/* 和在按钮里一样：30 的方块里居中，离左边 (30 − 16) / 2。 */
+.cm-field .cm-icon-tool {
+  margin-left: 7px;
+}
+
+.cm-field-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  /* 左边接着图标，空 4（和「发送」里气泡和字之间一样）；右边照旧 10。 */
+  padding: 0 10px 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.cm-field-input:focus {
+  outline: none;
+}
+
+/* 发送按钮里带着气泡的图标；按钮本身贴着框的右下角。圆角和工具按钮一样（原来按框 10 − 缝 8 算成 2，同一排一个 2、
+   一堆 7，用户：「为什么发送按钮看上去这么方」）；同心改由框的圆角来凑（--box-r = 按钮 + 缝）。 */
+.cm-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 14px 0 11px;
+  border-radius: var(--btn-r);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  /* 透明度、位移由 compose.ts 按框展开的进度每帧画，不加过渡（不然「发送」比工具们慢半拍）。 */
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm);
+}
+
+/* 「发送」和「登录」是同一个按钮（没登录时是后者，compose.ts 的 Auth）：字的宽不一样时由弹簧画过去，多出来的
+   地方收进去。GitHub 的标是填色的。 */
+.cm-send {
+  overflow: clip;
+}
+
+.cm-icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 「发送」和它左边的头像一组：头像那一层的宽由弹簧画（没登录是 0，登录了长出来）。 */
+.cm-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* 头像那一层：「退出登录」排在头像左边，靠右排、超出的从左边裁掉，宽变大时它从头像左边露出来，头像不挪。
+   收着时宽是头像 30 + 和「发送」的缝 6；展开是全部。 */
+.cm-me-wrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 0;
+  overflow: clip;
+}
+
+.cm-me-wrap[data-on] {
+  width: 36px;
+}
+
+.cm-me-wrap[data-on][data-open] {
+  width: auto;
+}
+
+/* 头像：和工具按钮一样大、一样的圆角，悬停有底色；点它展开、收回「退出登录」。 */
+.cm-me,
+.cm-out {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  transition:
+    scale var(--ms-release) var(--ease-release),
+    background-color var(--ms-calm) var(--ease-calm),
+    color var(--ms-calm) var(--ease-calm);
+}
+
+/* 和「发送」隔开的缝在头像自己身上（在被裁的那一层里面）：没登录时整层是 0，不剩一条缝。 */
+.cm-me {
+  width: 30px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.cm-out {
+  padding: 0 10px;
+}
+
+@media (hover: hover) {
+  .cm-me:hover,
+  .cm-out:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.cm-me[data-pressed],
+.cm-me[aria-expanded="true"],
+.cm-out[data-pressed] {
+  background: var(--hover-strong);
+  color: var(--ink);
+}
+
+.cm-me-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+/* 空着：淡一点（还能点，点了轻摇，见 press.ts）。发送中：淡、光标转圈。 */
+.cm-send[aria-disabled="true"] {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.cm-send[aria-busy] {
+  cursor: progress;
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.cm-send .cm-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* 没发出去的那句话：框里输入的地方下面一行。 */
+/* 从 0 高长出来（compose.ts 用 grow.ts）：上下不留内边距，不然收起时还剩一条缝。 */
+.cm-box > .cm-error {
+  margin: 0;
+  padding: 0 var(--well-pad);
+}
+
+.cm-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.cm-error:empty {
+  display: none;
+}

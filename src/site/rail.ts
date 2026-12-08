@@ -39,7 +39,7 @@ function init(): void {
   const on = { signal: ac.signal, passive: true };
   rail.style.setProperty("--rail-grow", `${RAIL.grow}px`);
 
-  // 这一列在页面最顶上时离页面顶多远：轴就吸在这个高度（prose.css 的 --rail-top），滚到哪都不动。
+  // 这一列在页面最顶上时离页面顶多远：轴就吸在这个高度（post/rail.css 的 --rail-top），滚到哪都不动。
   // 按排版一层层加 offsetTop，不按屏幕上的位置：换页时这一列和整页带着 translate 浮上来，屏幕上的位置差着那一截。
   // 上面的东西变高变矮（一组的目录开收、字体晚到、窗口变了）页面也跟着变高变矮，下面的 ResizeObserver 会重量。
   let top = NaN;

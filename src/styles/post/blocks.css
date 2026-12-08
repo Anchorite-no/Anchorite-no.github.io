@@ -1,0 +1,160 @@
+/* 表格：只有横线，左右和正文对齐；窄屏比栏宽时在外面那层盒子里横着滚（src/markdown/figure.ts）。 */
+.prose .table-wrap {
+  margin: 1.6em 0;
+  overflow-x: auto;
+}
+
+.prose table {
+  border-collapse: collapse;
+  font-size: 0.9375em;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose :is(th, td) {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.prose :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.prose :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* 表头的线重一点。对齐按表格里写的冒号（align 属性），没写就靠左。 */
+.prose th {
+  border-bottom-color: var(--muted);
+  font-weight: 600;
+}
+
+.prose th:not([align]) {
+  text-align: start;
+}
+
+/* 任务列表：方框放在圆点原来的位置；勾上的是墨色实心带勾。只是显示，点不动。 */
+.prose .task-list-item {
+  list-style: none;
+}
+
+.prose .task-list-item > input {
+  appearance: none;
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0 0.45em 0 -1.4em;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  vertical-align: -0.12em;
+}
+
+.prose .task-list-item > input:checked {
+  background: var(--ink)
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 8.5l2.6 2.5L12 5.5'/></svg>")
+    center / 100% no-repeat;
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .prose .task-list-item > input:checked {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23181818' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 8.5l2.6 2.5L12 5.5'/></svg>");
+  }
+}
+
+/* 定义列表：术语一行，解释缩进在下面。 */
+.prose dl {
+  margin: 0 0 1.2em;
+}
+
+.prose dt {
+  font-weight: 600;
+}
+
+.prose dd {
+  margin: 0.1em 0 0.6em 1.4em;
+}
+
+/* 脚注：正文里是上标的数字；页底一条线隔开，小一号、淡一点。那一节的标题只给读屏（astro.config.mjs）。 */
+.prose [data-footnote-ref] {
+  padding: 0 0.15em;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .prose [data-footnote-ref]:hover {
+    text-decoration: underline;
+  }
+}
+
+.prose .footnotes {
+  margin-top: 3em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375em;
+}
+
+.prose .footnotes p {
+  margin: 0 0 0.4em;
+}
+
+.prose [data-footnote-backref] {
+  text-decoration: none;
+}
+
+/* 图片和图：单独一段的图片（src/markdown/figure.ts）、mermaid 画的图（src/markdown/mermaid.ts）居中，图注在下面。 */
+.prose .figure {
+  margin: 1.8em 0;
+}
+
+.prose .figure img {
+  display: block;
+  margin: 0 auto;
+}
+
+.prose figcaption {
+  margin-top: 0.7em;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.prose .diagram {
+  --diagram-scale: 1.15;
+  margin: 1.8em 0;
+  overflow-x: auto;
+}
+
+/*
+ * 图里的颜色从 --paper、--ink 调出来，明暗主题跟着变。它会先看 --line、--muted 这些名字有没有给，站点正好也用这几个名字：
+ * --line 是站点很淡的分隔线色，拿来画连线就看不清了，这里清掉，让它用自己从前景色调出来的灰。
+ */
+/*
+ * 大小：图里节点的字是 13、连线上的是 11，正文是 17。整张放大 --diagram-scale（节点的字到 15 左右）；比栏宽就缩到栏宽，
+ * 但最多缩到原大的 0.85（字不小于 11），再窄（手机）就在这一格里横着滚，不把字缩到看不清。--w 是图本来的宽（mermaid.ts）。
+ */
+.prose .diagram svg {
+  --line: initial;
+  display: block;
+  width: calc(var(--w, 100%) * var(--diagram-scale));
+  max-width: 100%;
+  min-width: calc(var(--w, 0px) * 0.85);
+  height: auto;
+  margin: 0 auto;
+}
+
+/* 图里的字跟着正文的字体（内嵌样式里的字体声明已经去掉了，mermaid.ts）；类图、ER 图里的类型名用等宽。 */
+.prose .diagram .mono {
+  font-family: var(--font-mono);
+}
+
+/* 画不出来的图：代码原样留着，紧跟一句话说为什么。 */
+.prose .diagram-failed,
+.prose .stage-failed {
+  margin-top: -0.8em;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
