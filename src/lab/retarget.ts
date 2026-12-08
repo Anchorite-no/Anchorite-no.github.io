@@ -1,7 +1,7 @@
 // 掉头：在轨道上点哪儿，小球就去哪儿；半路再点，它从此刻的位置和速度掉头。
 // 三种走法对比：弹簧、出手（从静止起步时一起步最快）、CSS 过渡（半路换目标时速度断开）。
 
-import { boost, feel, NUDGE } from "../motion/feel.ts";
+import { boost, feel, moveAim, moveFreq, NUDGE, REST } from "../motion/feel.ts";
 import { Follower } from "../motion/follow.ts";
 import { run, stop } from "../motion/loop.ts";
 import { Spring } from "../motion/spring.ts";
@@ -38,8 +38,7 @@ export function initRetarget(lab: ParentNode): void {
   };
 
   const tick = (dt: number): boolean => {
-    const f = feel();
-    s.step(goal, f.move * boost(), dt, { aim: f.aim });
+    s.step(goal, moveFreq(), dt, moveAim());
     render();
     trace.push(dt, s.x, s.v, goal);
     return !s.settled(goal, 0.05);
@@ -91,7 +90,7 @@ export function initRetarget(lab: ParentNode): void {
     if (mode === "css") return toCss();
     if (css) fromCss();
     // 出手只在静止时用：正在动的时候改目标，要保留此刻的速度。
-    const resting = Math.abs(s.v) < 5 && Math.abs(s.x - s.aim) < 0.5;
+    const resting = Math.abs(s.v) < REST.speed && Math.abs(s.x - s.aim) < REST.lead;
     if (mode === "launch" && resting) s.launch(goal, feel().move * boost());
     run(tick);
   };

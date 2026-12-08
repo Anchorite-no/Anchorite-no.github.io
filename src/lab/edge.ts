@@ -2,7 +2,7 @@
 // 锁住的方块：拖它会被拉出一点、越拉越沉，松手带着（打过折扣的）手速弹回原位。
 // 代码块：横着滚到头再接着滚，内容被拉开一点再弹回。只补没有原生回弹的环境（Windows 的滚轮和触控板）。
 
-import { feel, NUDGE, ROOM, WHEEL } from "../motion/feel.ts";
+import { feel, moveAim, moveFreq, NUDGE, ROOM, WHEEL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { rubber, unrubber } from "../motion/rubber.ts";
 import { Spring } from "../motion/spring.ts";
@@ -20,9 +20,8 @@ export function initLocked(root: ParentNode): void {
     tile.style.translate = `${sx.x.toFixed(2)}px ${sy.x.toFixed(2)}px`;
   };
   const tick = (dt: number): boolean => {
-    const f = feel();
-    sx.step(0, f.move, dt, { aim: f.aim });
-    sy.step(0, f.move, dt, { aim: f.aim });
+    sx.step(0, moveFreq(), dt, moveAim());
+    sy.step(0, moveFreq(), dt, moveAim());
     render();
     return !(sx.settled(0, 0.05) && sy.settled(0, 0.05));
   };
@@ -75,7 +74,7 @@ export function initEdge(root: ParentNode): void {
       const goal = -Math.sign(pull) * rubber(Math.abs(pull), d(), f.rubber);
       s.step(goal, WHEEL.follow, dt, { aim: 0 });
     } else {
-      s.step(0, f.move, dt, { aim: f.aim });
+      s.step(0, moveFreq(), dt, moveAim());
     }
     render();
     if (!held && s.settled(0, 0.05)) {

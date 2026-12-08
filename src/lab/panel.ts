@@ -2,7 +2,7 @@
 // 调好了复制出来。
 
 import { applyFeelCss } from "../motion/css.ts";
-import { DEFAULTS, feel, setFeel, type Feel } from "../motion/feel.ts";
+import { DEFAULTS, feel, moveAim, moveFreq, setFeel, type Feel } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { shake } from "../motion/press.ts";
 import { Spring } from "../motion/spring.ts";
@@ -45,9 +45,8 @@ export function initPanel(root: ParentNode): void {
     else window.scrollBy(0, over);
   };
   const exportTick = (dt: number): boolean => {
-    const f = feel();
     const goal = open ? exportInner.offsetHeight : 0;
-    height.step(goal, f.move, dt, { aim: f.aim });
+    height.step(goal, moveFreq(), dt, moveAim());
     exportWrap.style.height = `${Math.max(height.x, 0).toFixed(2)}px`;
     if (open) keepInView();
     return !height.settled(goal, 0.05);

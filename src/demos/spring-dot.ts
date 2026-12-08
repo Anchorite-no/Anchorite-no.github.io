@@ -3,7 +3,7 @@
 // 实验室「掉头」那个演示的简化版（src/lab/retarget.ts），触屏、撞墙的处理照它来。
 
 import { run, stop, type Tick } from "../motion/loop.ts";
-import { boost, feel, NUDGE } from "../motion/feel.ts";
+import { boost, feel, moveAim, moveFreq, NUDGE } from "../motion/feel.ts";
 import { Spring } from "../motion/spring.ts";
 import { LiveElement, defineElement } from "../site/live-element.ts";
 
@@ -113,8 +113,7 @@ class SpringDot extends LiveElement {
   }
 
   #frame(dt: number): boolean {
-    const f = feel();
-    this.#spring.step(this.#target, f.move * boost(), dt, { aim: f.aim });
+    this.#spring.step(this.#target, moveFreq(), dt, moveAim());
     const done = !this.#moving();
     if (done) {
       this.#spring.x = this.#target;

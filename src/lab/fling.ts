@@ -1,7 +1,7 @@
 // 甩出去：方块一比一跟手；松手时按速度投影出它会停在哪，落到最近的角，带着手的速度飞过去。
 // 拖出房间有橡皮筋；飞的时候伸手抓住，它就停在手里，不跳。拖着的时候，它要去的那个角先亮起来。
 
-import { boost, feel, NUDGE, ROOM } from "../motion/feel.ts";
+import { boost, feel, moveAim, moveFreq, NUDGE, REST, ROOM } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { project } from "../motion/rubber.ts";
 import { Spring } from "../motion/spring.ts";
@@ -33,10 +33,9 @@ export function initFling(root: ParentNode): void {
   };
 
   const tick = (dt: number): boolean => {
-    const f = feel();
     const [tx, ty] = corners[corner];
-    sx.step(tx, f.move * boost(), dt, { aim: f.aim });
-    sy.step(ty, f.move * boost(), dt, { aim: f.aim });
+    sx.step(tx, moveFreq(), dt, moveAim());
+    sy.step(ty, moveFreq(), dt, moveAim());
     render();
     return !(sx.settled(tx, 0.05) && sy.settled(ty, 0.05));
   };
@@ -136,7 +135,7 @@ export function initFling(root: ParentNode): void {
       return;
     }
     corner = next[e.key];
-    const resting = Math.abs(sx.v) + Math.abs(sy.v) < 5;
+    const resting = Math.abs(sx.v) + Math.abs(sy.v) < REST.speed;
     if (resting) {
       const fr = feel().move * boost();
       sx.launch(corners[corner][0], fr);
