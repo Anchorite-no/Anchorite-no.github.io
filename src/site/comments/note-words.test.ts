@@ -62,7 +62,7 @@ test("选得太长时说什么：一句一句量，说的办法要做得到", ()
   const long = (n: number) => "字".repeat(n);
   // 只有一句（句末连着的「……」不另算一句）：选短没有用，不叫人选短。
   const one = long(600) + "……";
-  assert.equal(longWords(one, 0, one.length, "评论"), "这一句有 602 字，最多 500 字，不能评论。");
+  assert.equal(longWords(one, 0, one.length, "评论"), "这一句有 601 字，最多 500 字，不能评论。");
   // 几句里有一句自己就超了：少选别的也没用。
   const mixed = long(520) + "。" + long(9) + "。";
   assert.equal(longWords(mixed, 0, mixed.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它再评论。");
@@ -87,10 +87,20 @@ test("选得太长时说什么：每一句从哪到哪和选字时一样", () =>
   assert.equal(longWords(quoted, 0, quoted.length, "评论"), "其中一句自己就有 501 字，最多 500 字，去掉它再评论。");
   // 开头的「……」不是一句：读者看到的只有一句。
   const led = "……" + long(520) + "。";
-  assert.equal(longWords(led, 0, led.length, "评论"), "这一句有 523 字，最多 500 字，不能评论。");
-  // 这一句自己正好不超，连上前面多选的标点才超：少选一点就行，不说「不能」。
-  const edge = "……" + long(499) + "。";
-  assert.equal(longWords(edge, 0, edge.length, "评论"), "选到的一共 502 字，最多 500 字，少选一点再评论。");
+  assert.equal(longWords(led, 0, led.length, "评论"), "这一句有 521 字，最多 500 字，不能评论。");
+  // 同一句话，单选和跟别的句子一起选，报的是同一个数。
+  const ledToo = "好。" + led;
+  assert.equal(longWords(ledToo, 0, ledToo.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它再评论。");
+  // 这一句自己正好不超，连上不归它的标点才超：说是哪一头的标点别选，不说「不能」。
+  const head = "……" + long(499) + "。";
+  assert.equal(longWords(head, 0, head.length, "评论"), "连开头的标点一共 502 字，最多 500 字，别选开头的标点再评论。");
+  const tail = long(499) + "……";
+  assert.equal(longWords(tail, 0, tail.length, "评论"), "连结尾的标点一共 501 字，最多 500 字，别选结尾的标点再评论。");
+  const both = "……" + long(498) + "……";
+  assert.equal(longWords(both, 0, both.length, "评论"), "连两头的标点一共 502 字，最多 500 字，别选两头的标点再评论。");
+  // 里面一个字都没有：怎么选都扩回这一整句，说不能。
+  const dashes = "—".repeat(600) + "。";
+  assert.equal(longWords(dashes, 0, dashes.length, "评论"), "这一句有 601 字，最多 500 字，不能评论。");
   // 句子之间的问号叹号、空白不另算一句。
   const marks = long(300) + "？！ " + long(300) + "。";
   assert.equal(longWords(marks, 0, marks.length, "评论"), "选到的这几句一共 604 字，最多 500 字，少选几句再评论。");

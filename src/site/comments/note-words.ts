@@ -79,7 +79,7 @@ export function signinPlan(e: Why, loadSaid: string | null): SigninPlan | null {
 
 /**
  * 选到的 [start, end)（已经扩成整句）太长、不收时说什么。一句一句量了再说，说的办法照做了就行：
- * - 只有一句：选短没有用，照实说不能；
+ * - 只有一句：选短没有用，照实说不能。这一句自己不超、连上多选的标点才超：说是哪一头的标点别选；
  * - 每一句自己都超了：也是不能；
  * - 有几句自己就超了：去掉它们。去掉以后剩下的哪一段还是太长，就连「再少选几句」一起说；
  * - 几句加起来才超：少选几句。
@@ -102,10 +102,16 @@ export function longWords(text: string, start: number, end: number, what: string
     at = Math.max(s[1], at + 1);
   }
   const over = each.filter((s) => s.n > max);
-  if (each.length <= 1) {
-    // 这一句自己不超、连上前后多选的标点才超：少选一点就行。
-    if (!over.length) return `选到的一共 ${total} 字，最多 ${max} 字，少选一点再${what}。`;
-    return `这一句有 ${total} 字，最多 ${max} 字，不能${what}。`;
+  // 里面一个字都没有（一长串符号）：怎么选都扩回这一整句。
+  if (!each.length) return `这一句有 ${total} 字，最多 ${max} 字，不能${what}。`;
+  if (each.length === 1) {
+    const [one] = each;
+    // 字数报这一句自己的：和别的句子一起选上时报的也是它，同一句话不出两个数。
+    if (over.length) return `这一句有 ${one.n} 字，最多 ${max} 字，不能${what}。`;
+    // 这一句自己不超，连上不归它的标点（开头的「……」、句末连着的第二个标点）才超：说清是哪一头，光「少选一点」
+    // 读者不知道该少选哪儿，收短另一头又会扩回整句。
+    const where = start < one.from && end > one.to ? "两头" : start < one.from ? "开头" : "结尾";
+    return `连${where}的标点一共 ${total} 字，最多 ${max} 字，别选${where}的标点再${what}。`;
   }
   if (!over.length) return `选到的这几句一共 ${total} 字，最多 ${max} 字，少选几句再${what}。`;
   if (over.length === each.length) return `选到的每一句都超过 ${max} 字，不能${what}。`;
