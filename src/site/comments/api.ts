@@ -427,10 +427,11 @@ class Real implements Api {
   }
 
   async ensure(ref: ThreadRef): Promise<Thread> {
-    const t = await this.token();
     // 登录服务收下之前按同一条规则查（选了一大段、原文太长）：不像样的不用去问，同一句话当场说。
+    // 查在取令牌之前：登录过期的人不用先重新登录一趟、回来才被告知这一段太长。
     const bad = checkRef(ref);
     if (typeof bad === "string") throw new ApiError(bad, "refused");
+    const t = await this.token();
     const r = (await this.call("/threads", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${t}` },
