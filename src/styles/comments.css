@@ -10,12 +10,14 @@
      放大；换成连续曲率以后 10 看着只像圆弧 5.4（「为什么发送按钮还是有点方」），看了并排的几组选了按钮 15、同心
      （看着像圆弧 8.1；框 23，收着的框只有 40 高、顶到 20；小条、浮层 19）。 */
   --btn-r: 15px;
+  /* 心、回复这类文字按钮一行多高；文末「评论」标题的行高跟它一样，两个在同一行里中线对齐。 */
+  --row-h: 28px;
   --panel-r: calc(var(--btn-r) + 4px);
   /* 心的图标（14 像素）左边自带的空白：路径最左在 2.19/16，减去半个描边 0.7，约 1.3 像素。对齐时按画出来的那一笔算。 */
   --heart-inset: calc(14px * (2.19 - 0.7) / 16);
-  /* 评论框里的字离框左右边多远（编辑区、出错那一行的左右内边距）。正文那一栏里排着的框（文末的、文末评论下面的回复框）
-     往两边各溢出这么多，框里的字就和「评论」、心、评论正文对在同一条线上，浅灰底往外溢（用户看了说框比心往里缩：
-     灰底对比弱、又是圆角，眼睛把框里的字当成框的边）。小条、浮层里的框不溢出，面板自己的内边距管着。 */
+  /* 评论框里的字离框左右边多远（编辑区、出错那一行的左右内边距）。框的外边和栏对齐（和分隔线一样长），字在框里缩进
+     这么多：框有底色、有圆角，眼睛把它当成一个整体，按外边对齐。试过往两边各溢出 12、让框里的字和「评论」、心对齐，
+     用户画竖线看了：框比分隔线长，「评论」「喜欢这一篇」像往右缩了一截。 */
   --well-pad: 12px;
 }
 
@@ -746,7 +748,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: var(--row-h);
   padding: 0 8px;
   border-radius: var(--btn-r);
   color: var(--muted);
@@ -813,12 +815,6 @@
 
 .cm-reply-box .cm-compose {
   padding-top: 8px;
-}
-
-/* 文末评论下面的回复框和文末的框一样往两边溢出（见 --well-pad）。溢出写在长高、收起的这一层（grow.ts 在路上给它
-   overflow: clip）：写在里面一层的话，开收的路上两边各被裁掉 12，停稳那一帧一下变宽。 */
-.comments .cm-reply-box {
-  margin-inline: calc(-1 * var(--well-pad));
 }
 
 .cm-more {
@@ -950,6 +946,46 @@
   margin: 0 0 8px;
   font-size: 1.125rem;
   font-weight: 600;
+  /* 和后面「喜欢这一篇」的按钮一样高：两个都靠上排，中线自然对齐；心旁边的话折行变高时只往下长，不推动标题。
+     没有 JS 时也是这个行高，脚本接管那一下标题不挪。 */
+  line-height: var(--row-h);
+}
+
+/* 标题那一行：「评论」、评论数（没有就不显示），隔开一段是「喜欢这一篇」（section.ts 挂的 .comments-like）。别的都
+   整行排。用户：「喜欢这一篇，可以放到跟那个标题的评论同级」「不用放在最右边，就放在评论后面，多一点就行」。
+   隔开 12，加上按钮自己的内边距，心离标题的字约 20。下外边距一样，竖着按中线对齐。 */
+.comments[data-ready] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+
+.comments[data-ready] > * {
+  grid-column: 1 / -1;
+}
+
+.comments[data-ready] > .comments-title {
+  grid-column: 1;
+}
+
+.comments[data-ready] > .comments-like {
+  grid-row: 1;
+  grid-column: 2;
+  margin-bottom: 8px;
+}
+
+/* 「没点上：…」在心的右边：窄屏上放不下就折行往下长，第一行的字对着按钮的中线；按钮不被挤得折字。 */
+.comments-like .cm-heart-wrap {
+  align-items: flex-start;
+}
+
+.comments-like .cm-heart {
+  flex-shrink: 0;
+}
+
+.comments-like .cm-error {
+  padding-top: calc((var(--row-h) - 1.5em) / 2);
 }
 
 .comments-count {
@@ -977,14 +1013,9 @@
   justify-items: start;
 }
 
-.comments-head .cm-heart-wrap {
-  /* 心画出来的那一笔和「评论」、框里的字对在一条线上：按钮的左内边距 8 加图标里的空白。 */
-  margin-left: calc(-8px - var(--heart-inset));
-}
 
 .comments-head .cm-compose {
-  width: calc(100% + 2 * var(--well-pad));
-  margin-inline: calc(-1 * var(--well-pad));
+  width: 100%;
   padding: 8px 0 4px;
 }
 

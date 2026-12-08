@@ -4,8 +4,11 @@
 // 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，第 9 条）；脚本接管以后换成下面这些。
 // 读评论时一句「正在读评论……」；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
 
+import { feel } from "../../motion/feel.ts";
+import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { yieldScroll } from "../../motion/raise.ts";
+import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
@@ -30,6 +33,10 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   const count = h("span", { class: "comments-count" });
   title?.append(count);
   const status = h("p", { class: "comments-status", role: "status", "aria-live": "polite" });
+  // 「喜欢这一篇」和「评论」同一行，跟在标题、评论数后面隔开一段（用户：「喜欢这一篇，可以放到跟那个标题的评论同级」
+  // 「就放在评论后面，多一点就行」）。挂在 .comments 下面，网格把它放到标题那一行（comments.css）。
+  const like = h("div", { class: "comments-like" });
+  title?.after(like);
   const head = h("div", { class: "comments-head" });
   const list = h("div", { class: "comments-main" });
   const quotes = h("div", { class: "comments-quotes" });
@@ -37,9 +44,43 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   el.dataset.ready = "";
   let composer: Composer | null = null;
 
+  /**
+   * 「喜欢这一篇」跟在评论数后面：数变了（发出第一条、9 条变 10 条），它从原地走到新位置，不一帧跳过去（第 5 条）。
+   * 画出来的位置先不变（平移补上排版的变化），再由弹簧走回 0；连着变几次，从此刻的位置和速度接着走。
+   * 第一次画（读进来）不走：心和数是一起出现的。
+   */
+  const slide = new Spring(0);
+  let sliding = false;
+  let counted = false;
+  const glide = (dt: number) => {
+    slide.step(0, feel().move, dt);
+    if (!like.isConnected || slide.settled(0, 0.05)) {
+      slide.hold(0);
+      like.style.translate = "";
+      sliding = false;
+      return false;
+    }
+    like.style.translate = `${slide.x.toFixed(2)}px 0`;
+    return true;
+  };
   const paintCount = () => {
     const n = (p.data.post?.commentCount ?? 0) + p.data.quotes.reduce((s, t) => s + t.commentCount, 0);
-    count.textContent = n ? ` ${n}` : "";
+    const text = n ? ` ${n}` : "";
+    const first = !counted;
+    counted = true;
+    if (count.textContent === text) return;
+    const moves = !first && like.isConnected && like.firstChild;
+    const before = moves ? like.getBoundingClientRect().left : 0;
+    count.textContent = text;
+    if (!moves) return;
+    const dx = like.getBoundingClientRect().left - before;
+    if (Math.abs(dx) < 0.5) return;
+    slide.shift(-dx);
+    like.style.translate = `${slide.x.toFixed(2)}px 0`;
+    if (!sliding) {
+      sliding = true;
+      run(glide);
+    }
   };
 
   /** 回到正文里那一句：滚过去，线和气泡深一下。 */
@@ -98,7 +139,8 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     status.textContent = "";
     head.replaceChildren();
     const t = p.data.post;
-    head.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
+    // 心只建一次：重画这一块（整页登录回来接着写）时不换掉它，旁边「没点上」的话、正在溅的墨点都留着（第 1 条）。
+    if (!like.firstChild) like.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
       // 读到底点开：框的底边不动，往上长（用户选的「读到底往上长」，src/motion/raise.ts）。
@@ -189,7 +231,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     stop() {
       p.listeners.delete(off);
       count.remove();
-      for (const c of [head, status, list, quotes]) c.remove();
+      for (const c of [like, head, status, list, quotes]) c.remove();
       delete el.dataset.ready;
     },
   };
