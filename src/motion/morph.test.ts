@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLY, flyAim, ROUTE } from "./feel.ts";
-import { arcOf, backward, inView, rollEdge, matchPart, paceTo, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
+import { arcOf, backward, inView, nthSame, rollEdge, matchPart, paceTo, settleTime, startTime, controls, corner, curveBend, curveSlope, offsetFor, onCurve, paramAt, placeOn, pointAt, rest, segOf, shifted, split, type Pt } from "./morph.ts";
 import { Spring } from "./spring.ts";
 
 test("换页交接：离开的淡出加上进来的淡入，任何时刻都不少于 1（页面不会空一下）", () => {
@@ -359,4 +359,12 @@ test("露出一半正好算，差一点不算", () => {
 
 test("没有高度的算看不见", () => {
   assert.equal(inView(300, 300, 86, 768, ROUTE.seen), false);
+});
+
+test("从哪一处走的按「同一个地址的第几个链接」记：文章页上组目录里的下一篇是第 0 个，文末的「下一篇」是第 1 个", () => {
+  const hrefs = ["/posts/a/", "/posts/c/", "/posts/d/", "#x", "/posts/c/", "/"];
+  assert.equal(nthSame(hrefs, 1), 0);
+  assert.equal(nthSame(hrefs, 4), 1);
+  assert.equal(nthSame(hrefs, 0), 0);
+  assert.equal(nthSame(hrefs, 5), 0);
 });

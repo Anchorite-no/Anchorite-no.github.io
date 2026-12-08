@@ -923,10 +923,44 @@ if (typeof window !== "undefined") {
   document.fonts?.addEventListener?.("loadingdone", relayout);
 }
 
+/**
+ * 离开一页时是从哪一处走的：被点的那个链接，按「这一页上同一个地址的第几个链接」记。同一页重新排出来，链接的先后不变，
+ * 后退回来时照它找回同一处。同一个东西在一页上有两处时（文章页上组目录里的下一篇、文末的「下一篇」），用户点的那一处飞，
+ * 回来也落回那一处（来去同路）。
+ */
+export interface Via {
+  href: string;
+  nth: number;
+}
+
+/** `hrefs` 里第 `i` 个是同一个地址的第几个（从 0 数）。纯函数，测试用。 */
+export function nthSame(hrefs: string[], i: number): number {
+  let n = 0;
+  for (let j = 0; j < i; j++) if (hrefs[j] === hrefs[i]) n++;
+  return n;
+}
+
+/** 这一页内容里被点的链接 `a` 记成 Via；不在内容里的（顶栏上的）不记。 */
+export function viaOf(main: HTMLElement, a: HTMLAnchorElement): Via | undefined {
+  const links = [...main.querySelectorAll<HTMLAnchorElement>("a[href]")];
+  const i = links.indexOf(a);
+  return i < 0 ? undefined : { href: a.href, nth: nthSame(links.map((l) => l.href), i) };
+}
+
+/** 照 Via 在这一页内容里找回那个链接。 */
+function viaIn(main: HTMLElement, via: Via | undefined): HTMLAnchorElement | null {
+  if (!via) return null;
+  return [...main.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((l) => l.href === via.href)[via.nth] ?? null;
+}
+
 export interface SwapOptions {
   /** 正在离开的这一页、要去的那一页（pageKey）。 */
   leaving: string;
   coming: string;
+  /** 离开的这一页是从哪一处走的（这一下点的，或者前进后退时那一条历史记着的）：同一个东西有好几处时，先挑它。 */
+  leftBy?: Via;
+  /** 要去的那一页当初是从哪一处离开的（后退回去时那一条历史记着的）：同一个东西有好几处时，先落回它。 */
+  cameBy?: Via;
   /** 新页面该滚到哪（换好内容的同一帧里滚过去）。拿回来的页面不用它：放回它原来在屏幕上的位置。 */
   scroll: () => number;
   /**
@@ -1145,8 +1179,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   //    停着的东西此刻不在画面上（读到一半回列表，标题早滚出屏幕了）就不飞，当没配上对：旧的随旧页面淡掉，新的随新页面
   //    升上来。用户没看见它，它就不是「已经显示着的」；从屏幕外飞进来，看到的是凭空冒出来的东西。正在飞的接着飞（正看着它）。
   //    同一个东西在一页上可能出现在两处（文章页上一组的目录里有下一篇，文末的「下一篇」也是它）：一程只飞一个。
-  //    旧页面上挑正在飞的那一处，不然挑看得见的那一处。新页面上先给收着的 <details> 外面的那一处（收着的看不见），
-  //    排好以后它不在画面上、另一处在，就换到那一处（4½）。没轮上的那几处当没配上对。
+  //    旧页面上挑正在飞的那一处（正看着它），不然挑用户从那儿走的那一处（leftBy：点的就是它，它变成大标题，因果看得见），
+  //    它看不见再挑别的看得见的。新页面上先给当初从那儿离开的那一处（cameBy：后退回来落回原处，来去同路），再给收着的
+  //    <details> 外面的那一处（收着的看不见），排好以后它不在画面上、另一处在，就换到那一处（4½）。没轮上的那几处当没配上对。
+  const leftAt = viaIn(oldMain, opts.leftBy);
   const olds = new Map<string, HTMLElement[]>();
   for (const el of oldMain.querySelectorAll<HTMLElement>("[data-morph]:not([data-ghost])")) {
     const id = el.dataset.morph ?? "";
@@ -1154,6 +1190,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     if (list) list.push(el);
     else olds.set(id, [el]);
   }
+  for (const list of olds.values()) list.sort((a, b) => Number(!!leftAt?.contains(b)) - Number(!!leftAt?.contains(a)));
   if (lent && performance.now() - lent.at < 10_000) {
     for (const el of lent.els) {
       if (!el.isConnected || oldMain.contains(el)) continue;
@@ -1179,7 +1216,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const arriving: { el: HTMLElement; parts: HTMLElement[] }[] = [];
   // 新页面上同一个东西的另外几处（见上面）：4½ 里第一处不在画面上时换过去。
   const spare = new Map<string, HTMLElement[]>();
-  const slots = [...newMain.querySelectorAll<HTMLElement>("[data-morph]")];
+  const cameAt = viaIn(newMain, opts.cameBy);
+  const slots = [...newMain.querySelectorAll<HTMLElement>("[data-morph]")].sort(
+    (a, b) => Number(!!cameAt?.contains(b)) - Number(!!cameAt?.contains(a)),
+  );
   const hidden = new Set(slots.filter(folded));
   // 一个整体里的一部分（data-whole，比如一串日期里的年份）在一页上可能有好几处同名的（按文件夹的列表上，同一年的
   // 每一行都写着「2026 年」）：只认和同伴排在一处的那一个，也就是旧的那个所在的那一串里，有新这一个身边的同伴

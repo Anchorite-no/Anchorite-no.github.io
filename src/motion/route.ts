@@ -8,7 +8,7 @@
 // 文章。中间在同一篇里跳过的锚点一起跳过。身后没有列表（从搜索、分享的链接直接打开的文章）才往前开，滚到让这一篇
 // 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
-import { morphSwap, relayout } from "./morph.ts";
+import { morphSwap, relayout, viaOf, type Via } from "./morph.ts";
 import { release, yieldScroll } from "./raise.ts";
 
 export interface ClickInfo {
@@ -234,10 +234,17 @@ async function loadScripts(doc: Document, key: string): Promise<boolean> {
 interface State extends Trail {
   key?: string;
   scroll?: number;
+  /** 离开这一页时是从哪一处走的（见 morph.ts 的 Via）。 */
+  via?: Via;
 }
 
 /** 每一条历史各有一个键，滚动位置按键记（每次滚动都记，离开时不用赶）。 */
 const positions = new Map<string, number>();
+/**
+ * 每一条历史离开时是从哪一处走的，按键记（也写进那一条的 state，刷新以后还在）。前进后退走的是当初那一程：
+ * 离开一页时按它挑飞的那一处，回到一页时按它落回那一处。
+ */
+const vias = new Map<string, Via>();
 let entry = "";
 /** 此刻显示的是哪一页。 */
 let shown = "";
@@ -341,6 +348,7 @@ export function initRouter(): void {
   trail = { ...trailOf(st), depth: st.depth ?? 0 };
   address = location.href;
   positions.set(entry, scrollY);
+  if (st.via) vias.set(entry, st.via);
   history.replaceState({ ...st, key: entry, ...trail } satisfies State, "");
 
   let saving = 0;
@@ -419,7 +427,9 @@ export function initRouter(): void {
     clearTimeout(backing);
     backing = 0;
     const s = (e.state as State | null) ?? {};
+    const left = entry;
     entry = s.key ?? newKey();
+    if (s.via) vias.set(entry, s.via);
     if (s.key) trail = trailOf(s);
     else {
       // 没有键的是浏览器自己跳锚点（正文里的脚注、手写的 # 链接）刚开的一条：照往前走一步记。
@@ -440,11 +450,14 @@ export function initRouter(): void {
       } else document.getElementById(hashId(url.hash))?.scrollIntoView({ behavior: "smooth" });
       return;
     }
-    void go(url, { push: false, scroll: target ?? 0 });
+    void go(url, { push: false, scroll: target ?? 0, leftBy: vias.get(left), cameBy: vias.get(entry) });
   });
 }
 
-async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAnchorElement }): Promise<void> {
+async function go(
+  url: URL,
+  how: { push: boolean; scroll?: number; from?: HTMLAnchorElement; leftBy?: Via; cameBy?: Via },
+): Promise<void> {
   cancelWaiting();
   const id = seq;
   // 点下去了、数据还没到：这个链接保持一个「在等」的样子。只有自己还是当前的导航时才撤掉它。
@@ -475,9 +488,14 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
 
   history.scrollRestoration = "manual";
   snapshot?.();
+  // 往前点开的：记下这一页是从哪一处走的（点的那个链接），这一程按它挑飞的那一处，后退回来按它落回去。
+  let leftBy = how.leftBy;
   if (how.push) {
+    leftBy = from ? viaOf(main, from) : undefined;
+    if (leftBy) vias.set(entry, leftBy);
+    else vias.delete(entry);
     positions.set(entry, scrollY);
-    history.replaceState({ ...state(), scroll: scrollY }, "");
+    history.replaceState({ ...state(), scroll: scrollY, via: leftBy }, "");
     entry = newKey();
     trail = stepTrail(trail, shown, onList());
     history.pushState({ key: entry, scroll: 0, ...trail } satisfies State, "", url.href);
@@ -495,6 +513,8 @@ async function go(url: URL, how: { push: boolean; scroll?: number; from?: HTMLAn
   const moved = morphSwap(main, () => document.importNode(next, true), {
     leaving,
     coming: shown,
+    leftBy,
+    cameBy: how.cameBy,
     side: sideOf(order, main.dataset.section, next.dataset.section),
     scroll: () => {
       const anchor = how.push && url.hash ? document.getElementById(hashId(url.hash)) : null;
