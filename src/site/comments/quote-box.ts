@@ -74,12 +74,13 @@ export function sayFailed(p: Page, key: string, k: Composer): void {
 }
 
 /**
- * 关掉这一句的框：写着的字记成草稿，再打开这一句时放回去。正在发的那个框不记（写着的就是正在发的）；dropSent：这时
- * 草稿里要是正好是同一段，也删掉。收起了就不算开着：这一句早先发的没发出去，记进草稿、下次打开时说。
+ * 关掉这一句的框：写着的字记成草稿，再打开这一句时放回去。正在发的那个框不记（写着的就是正在发的）；这时草稿里
+ * 要是正好留着同一段，也删掉：不然发出去了，下次打开这一句框里又是已经发过的字。没发出去的话 keepFailed 会把它记回来，
+ * 不会丢。收起了就不算开着：这一句早先发的没发出去，记进草稿、下次打开时说。
  */
-export function releaseBox(p: Page, key: string, k: Composer, dropSent: boolean): void {
+export function releaseBox(p: Page, key: string, k: Composer): void {
   if (p.sending.has(k)) {
-    if (dropSent && p.drafts.get(key) === k.value()) p.drafts.delete(key);
+    if (p.drafts.get(key) === k.value()) p.drafts.delete(key);
   } else putDraft(p, key, k.value());
   if (p.boxes.get(key) === k) p.boxes.delete(key);
 }

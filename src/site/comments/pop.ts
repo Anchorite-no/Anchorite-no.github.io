@@ -255,7 +255,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     // 收起时写着的字记成草稿，再打开这一句（评论框、小条）时放回去；正在发的那个框不记（写着的就是正在发的）。
     // 收起了就不算开着：这时这一句早先发的没发出去，记进草稿、下次打开时说（不说给正在缩回去的框）。
     const c = composers.get(o.key);
-    if (c) releaseBox(p, o.key, c, false);
+    if (c) releaseBox(p, o.key, c);
     if (o.rest) {
       // 开足时高度是 auto：从此刻量到的高度起步。
       o.h.hold(o.el.getBoundingClientRect().height);
