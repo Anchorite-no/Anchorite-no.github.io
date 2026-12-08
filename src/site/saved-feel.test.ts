@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pick, RANGES } from "./saved-feel.ts";
+import { RANGES } from "../motion/feel-ranges.ts";
+import { pick } from "./saved-feel.ts";
 
 test("存着的手感：只要认识的键和有限的数字", () => {
   assert.deepEqual(pick({ move: 4, nope: 1, calm: "3", tap: Number.NaN }, RANGES), { move: 4 });

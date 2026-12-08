@@ -3,7 +3,7 @@
 
 import { applyFeelCss } from "../motion/css.ts";
 import { DEFAULTS, setFeel, type Feel } from "../motion/feel.ts";
-import { GROUPS } from "../lab/params.ts";
+import { RANGES, type Ranges } from "../motion/feel-ranges.ts";
 
 const KEY = "lab-feel";
 
@@ -32,13 +32,8 @@ export const store = {
   },
 };
 
-export type Ranges = Partial<Record<keyof Feel, { min: number; max: number }>>;
-
-/** 实验室滑块的范围。 */
-export const RANGES: Ranges = Object.fromEntries(GROUPS.flatMap((g) => g.params).map((p) => [p.key, { min: p.min, max: p.max }]));
-
 /**
- * 只认识的键、只要有限的数字，并且夹在滑块的范围里：本机存的东西可能是旧版本留下的，也可能被改坏了。
+ * 只认识的键、只要有限的数字，并且夹在滑块的范围里（src/motion/feel-ranges.ts）：本机存的东西可能是旧版本留下的，也可能被改坏了。
  * 纯函数，测试用。
  */
 export function pick(saved: unknown, ranges: Ranges): Partial<Feel> {
