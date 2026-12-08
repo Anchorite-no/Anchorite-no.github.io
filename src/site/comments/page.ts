@@ -72,6 +72,8 @@ export interface Page {
   failed: Map<string, unknown>;
   /** 每一句此刻开着的写评论的框（小条、浮层登记）：早先往这一句发的没发出去，直接回到这个框里、当场说。 */
   boxes: Map<string, Composer>;
+  /** n 在一个正在缩回去的评论框（pop.ts）里：读者已经不看它了，那里出的错不当场说。 */
+  inClosingPop(n: Node): boolean;
 }
 
 export function changed(p: Page, c: Change): void {

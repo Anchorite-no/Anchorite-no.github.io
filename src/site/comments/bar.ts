@@ -23,14 +23,16 @@ import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
-import { makeComposer, preloadEditor, type Composer } from "./compose.ts";
+import { preloadEditor, type Composer } from "./compose.ts";
 import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
-import { grow } from "./grow.ts";
-import { appendMissing, renderComment, renderList } from "./list.ts";
+import { renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { keepFailed, putDraft, saveKept, takeDraft } from "./drafts.ts";
+import { saveKept } from "./drafts.ts";
 import { flipHeart, shownCount, wantedOn } from "./likes.ts";
-import { authFor, changed, post, sentence, type Change, type Page } from "./page.ts";
+import { changed, sentence, type Change, type Page } from "./page.ts";
+import { clampAcross, goesUp } from "./place.ts";
+import type { Pop } from "./pop.ts";
+import { followQuote, holdBox, quoteBox, releaseBox } from "./quote-box.ts";
 import { splash, type Splash } from "./splash.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
@@ -51,7 +53,7 @@ export interface Bar {
   stop(): void;
 }
 
-export function makeBar(p: Page, marks: Marks): Bar {
+export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
   /** 图标按钮：读屏念 label，手放上去浏览器出字（title）。badge：右上角外侧的角标，没有数就是空的、不占地方。 */
   const iconBtn = (ic: SVGElement, label: string, badge: boolean) =>
     h("button", { type: "button", class: "cm-act", "data-press": true, "aria-label": label, title: label }, [ic, badge ? h("span", { class: "cm-badge", "aria-hidden": "true" }) : null]);
@@ -110,8 +112,6 @@ export function makeBar(p: Page, marks: Marks): Bar {
   let settle = 0;
   /** 「已复制」停一会儿再收起的计时。 */
   let copyTimer = 0;
-  /** 没发出去就关掉的，按句子记着，再点「评论」接着写（和浮层共用）。 */
-  const drafts = p.drafts;
   /**
    * 评论按钮长成评论框时被借到框的左上角当标题（同一个按钮，不另画一个）；它离该在的地方还差多少（从原来的位置飞过去，
    * 不是一帧放过去）。收掉、换回按钮那一排时还回去。
@@ -194,7 +194,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const bw = p.body.clientWidth;
     const vw = document.documentElement.clientWidth;
     const box = p.body.getBoundingClientRect();
-    return Math.min(Math.max(x, 8 - box.left), Math.min(bw, vw - box.left - 8) - w);
+    return clampAcross(x, w, { left: box.left, body: bw, view: vw, margin: 8 });
   };
 
   /** 停住了（框不在动）。 */
@@ -242,7 +242,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     const box = p.body.getBoundingClientRect();
     const head = headOf();
     const under = line.y + line.h + COMMENT.below;
-    return box.top + under + hh > innerHeight - 8 && box.top + line.y - COMMENT.below - hh > head ? line.y - COMMENT.below - hh : under;
+    const over = line.y - COMMENT.below - hh;
+    return goesUp({ down: under, up: over, h: hh, top: box.top, floor: innerHeight - 8, ceiling: head }) ? over : under;
   };
 
   const sizes = () => {
@@ -271,13 +272,8 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 「已复制」带着当时的宽一起收起去，不在收的路上变字、变窄；看不见了（off）再复原。
     clearTimeout(copyTimer);
     if (state === "off" || state === "leave") return;
-    if (state === "compose" && target && composer) {
-      // 正在发的那个框：写着的就是正在发的，不记（记过的同一段也删掉）。
-      if (p.sending.has(composer)) {
-        if (drafts.get(target.key) === composer.value()) drafts.delete(target.key);
-      } else putDraft(p, target.key, composer.value());
-      if (p.boxes.get(target.key) === composer) p.boxes.delete(target.key);
-    }
+    // 正在发的那个框：写着的就是正在发的，不记（记过的同一段也删掉）。
+    if (state === "compose" && target && composer) releaseBox(p, target.key, composer, true);
     state = "leave";
     bar.dataset.state = "leave";
     goal.s = 0;
@@ -435,53 +431,22 @@ export function makeBar(p: Page, marks: Marks): Bar {
     // 这一句已有的评论（发出去的接在后面）。
     const thread = p.anchors.get(t.key)?.thread ?? null;
     const list = renderList(p, thread && thread.commentCount ? thread : null);
-    const k = makeComposer({
-      placeholder: "对这一句说点什么",
-      auth: authFor(p),
-      account: false,
+    // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。框长高由 fit 跟着。
+    const k = quoteBox(p, {
+      key: t.key,
+      ref: t.ref,
+      list,
+      text,
       keep: (body) => saveKept({ post: p.post, where: "quote", ref: t.ref, text: body }),
       open: true,
-      // 上次没发出去就关掉的（这里或浮层里写的）：从草稿里取走，框拿着它，关掉时再记。框长高由 fit 跟着。
-      text: text ?? takeDraft(p, t.key) ?? "",
-      onSend: async (body, html) => {
-        p.sending.add(k);
-        let sent: Awaited<ReturnType<typeof post>>;
-        try {
-          sent = await post(p, t.ref, body, undefined, html);
-        } catch (e) {
-          // 发的途中小条已经关了：没发出去的字和为什么记下来，再点「评论」时放回去、说清楚。
-          if (!(composer === k && state === "compose")) keepFailed(p, t.key, body, e);
-          throw e;
-        } finally {
-          p.sending.delete(k);
-        }
-        // 发出去的接在评论后面、长出来；框不收（还能接着说）。这一句的线、句尾的标记由数据变了那边画出来（marks.ts）。
-        if (composer === k && list.isConnected) {
-          k.clear();
-          const el = renderComment(p, sent.thread, sent.comment);
-          list.append(el);
-          grow(el);
-          paintLike();
-        }
-      },
+      // 小条还是这个框、还在写评论，才算开着。
+      closed: (k) => !(composer === k && state === "compose"),
+      shown: (k) => composer === k && list.isConnected,
+      sent: paintLike,
     });
     composer = k;
-    p.boxes.set(t.key, k);
-    // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
-    if (p.failed.has(t.key)) {
-      k.failed(p.failed.get(t.key), true);
-      p.failed.delete(t.key);
-    }
-    // 别处（文末、评论框）往这一句发了一条：开着就加进来（这里发的已经在了，不重复）。
-    const off = (c: Change) => {
-      if (!list.isConnected) return p.listeners.delete(off);
-      if (c.kind === "thread" && c.thread.key === t.key && c.comment) {
-        const cm = c.comment;
-        const th = c.thread;
-        setTimeout(() => list.isConnected && appendMissing(p, list, th, cm, c.parent));
-      }
-    };
-    p.listeners.add(off);
+    holdBox(p, t.key, k);
+    followQuote(p, t.key, list, () => list.isConnected);
     // 评论按钮借到框的左上角当标题：先量它在那一排里的位置，挪过去以后差的那一截由弹簧走完。
     const fromChip = S.x > 0.02 && (state === "chip" || state === "menu");
     const was = talkBtn.getBoundingClientRect();
@@ -506,9 +471,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       const top = goal.y;
       const bottom = goal.y + goal.h;
       const ceiling = headOf();
-      const downFits = box.top + top + hh <= innerHeight - 8;
-      const upFits = box.top + bottom - hh >= ceiling;
-      upward = bottom <= line.y ? upFits || !downFits : !downFits && upFits;
+      upward = goesUp({ down: top, up: bottom - hh, h: hh, top: box.top, floor: innerHeight - 8, ceiling, touch: true, stay: bottom <= line.y });
       go(goal.x, upward ? bottom - hh : top, w, hh);
       // 评论按钮从那一排挪到框的左上角：差的那一截由弹簧走完（量的是屏幕上的，框此刻可能还缩着）。正在飞回那一排的
       // 半路又点了评论：整体平移，速度留着。
@@ -621,7 +584,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       pointerDown = e.button === 0;
       tapped = null;
       const sel = getSelection();
-      const busy = (state !== "off" && state !== "leave") || !!p.body.querySelector(".cm-pop:not([data-closing])") || (!!sel && !sel.isCollapsed);
+      const busy = (state !== "off" && state !== "leave") || pop.isOpen() || (!!sel && !sel.isCollapsed);
       downAt = { x: e.clientX, y: e.clientY, busy };
       // 写着的时候点到外面：收起来，写的字记着。
       if (state === "compose") hide();
@@ -716,7 +679,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
     if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
   });
 
-  const off = (c: { kind: string }) => {
+  const off = (c: Change) => {
     if (c.kind === "heart" || c.kind === "load" || c.kind === "thread") paintLike();
   };
   p.listeners.add(off);

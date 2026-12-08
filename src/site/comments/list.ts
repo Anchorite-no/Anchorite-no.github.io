@@ -11,7 +11,7 @@ import { avatarSrc, h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { saveKept } from "./drafts.ts";
 import { flipHeart, shownCount, wantedOn } from "./likes.ts";
-import { authFor, post, type Page } from "./page.ts";
+import { authFor, post, type Change, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
 
 /**
@@ -64,14 +64,14 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
     lit.catch((e) => {
       const msg = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
       // 读者还看着这颗心才当场说；不在页面上了、所在的浮层正在缩回去，记下来，再画出这颗心时说。
-      if (wrap.isConnected && !wrap.closest("[data-closing]")) err.textContent = msg;
+      if (wrap.isConnected && !p.inClosingPop(wrap)) err.textContent = msg;
       else p.likeMissed.set(k, `刚才${msg}`);
     });
   });
-  const off = (c: { kind: string; id?: string }) => {
+  const off = (c: Change) => {
     if (!wrap.isConnected) return p.listeners.delete(off);
     if (c.kind === "load" || (c.kind === "heart" && c.id === key())) paint();
-    if (c.kind === "recall" && !wrap.closest("[data-closing]")) recall();
+    if (c.kind === "recall" && !p.inClosingPop(wrap)) recall();
   };
   p.listeners.add(off);
   return wrap;
@@ -190,15 +190,23 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
     ensureBox();
     setOpen(!open);
   });
-  // 刷新回来接着写（main.ts 派发，detail：刷新前写着的字、要不要把光标放进去——读者已经去了别处就不放）。
-  item.addEventListener("cm-reply", (e) => {
-    // box：放回去的那个框交回给发事件的一方（整页登录回来没登上，要在这个框里说，main.ts）。
-    const d = (e as CustomEvent<{ text: string; focus: boolean; box?: Composer | null }>).detail;
-    ensureBox(d.text);
-    setOpen(true, d.focus);
-    d.box = composer;
+  reopeners.set(item, (text, focus) => {
+    ensureBox(text);
+    setOpen(true, focus);
+    return composer;
   });
   return item;
+}
+
+/** 每一条（没折叠的）评论怎么重新打开它的回复框。 */
+const reopeners = new WeakMap<HTMLElement, (text: string, focus: boolean) => Composer | null>();
+
+/**
+ * 刷新回来接着写（main.ts）：打开这一条的回复框，刷新前写着的字放回去；focus：光标放不放进去（读者已经去了别处就不放）。
+ * 返回放回去的那个框（整页登录回来没登上，要在这个框里说）；这一条没有回复框（博主折叠了）返回 null。
+ */
+export function reopenReply(item: HTMLElement, text: string, focus: boolean): Composer | null {
+  return reopeners.get(item)?.(text, focus) ?? null;
 }
 
 /**

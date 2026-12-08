@@ -12,6 +12,7 @@ import type { Composer } from "./compose.ts";
 import { makeMarks } from "./marks.ts";
 import { takeKept, type Kept } from "./drafts.ts";
 import { takeLikes } from "./likes.ts";
+import { reopenReply } from "./list.ts";
 import { anchorAll, changed, type Page } from "./page.ts";
 import { makePop } from "./pop.ts";
 import { makeSection } from "./section.ts";
@@ -41,6 +42,7 @@ function init(): void {
   delete sectionEl.dataset.ready;
 
   const ac = new AbortController();
+  let pop: ReturnType<typeof makePop> | null = null;
   const p: Page = {
     api,
     post: article.dataset.post!,
@@ -63,12 +65,12 @@ function init(): void {
     sending: new WeakSet(),
     failed: new Map(),
     boxes: new Map(),
+    inClosingPop: (n) => pop?.closing(n) ?? false,
   };
-  let pop: ReturnType<typeof makePop> | null = null;
   const marks = makeMarks(p, (key) => pop?.toggle(key, false));
   pop = makePop(p, marks);
   const section = makeSection(p, sectionEl, marks);
-  const bar = makeBar(p, marks);
+  const bar = makeBar(p, marks, pop);
 
   // 数据变了：线和气泡跟着变（一句话多了一条、有人喜欢了）。
   p.listeners.add((c) => {
@@ -173,13 +175,8 @@ function init(): void {
     // 那一块找不到了：字放进文末对整篇的框，说清楚发出去的意思变了（对整篇说、是一条新评论）。
     return section.resume(k.text, k.where === "reply" ? "要回复的那一条找不到了，写的字放在这里了，发出去是一条新评论。" : "原来那一句找不到了（文章可能改过），写的字放在这里了，发出去是对整篇说的。", !moved);
   };
-  /** 打开这一条的回复框、字放进去，返回那个框（list.ts 的 cm-reply）。 */
-  const replyIn = (item: HTMLElement | null | undefined, text: string): Composer | null => {
-    if (!item) return null;
-    const detail: { text: string; focus: boolean; box?: Composer | null } = { text, focus: !moved };
-    item.dispatchEvent(new CustomEvent("cm-reply", { detail }));
-    return detail.box ?? null;
-  };
+  /** 打开这一条的回复框、字放进去，返回那个框。 */
+  const replyIn = (item: HTMLElement | null | undefined, text: string): Composer | null => (item ? reopenReply(item, text, !moved) : null);
 
   /**
    * 整页登录回来：换令牌，登好了各处的框由「登录」原地变回「发送」。写着的字和那一块在 load 里已经照登录前记下的放回去了

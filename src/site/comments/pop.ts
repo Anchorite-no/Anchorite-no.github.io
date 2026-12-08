@@ -15,13 +15,14 @@ import { boost, COMMENT, MARK, moveAim } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
-import { makeComposer, type Composer } from "./compose.ts";
+import type { Composer } from "./compose.ts";
 import { h } from "./dom.ts";
-import { grow } from "./grow.ts";
-import { appendMissing, renderComment, renderList } from "./list.ts";
+import { renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { keepFailed, putDraft, saveKept, takeDraft } from "./drafts.ts";
-import { authFor, changed, post, type Change, type Page } from "./page.ts";
+import { saveKept, takeDraft } from "./drafts.ts";
+import { changed, type Page } from "./page.ts";
+import { alignAcross, goesUp } from "./place.ts";
+import { followQuote, holdBox, quoteBox, releaseBox, sayFailed } from "./quote-box.ts";
 
 interface Rect {
   x: number;
@@ -55,6 +56,10 @@ interface Open {
 
 export interface Pop {
   toggle(key: string, keyboard: boolean): void;
+  /** 有一句的评论框开着（正在缩回去的不算）。 */
+  isOpen(): boolean;
+  /** n 在一个正在缩回去的评论框里：读者已经不看它了。 */
+  closing(n: Node): boolean;
   /** 刷新回来重新打开这一句的评论框；text：刷新前写着的字，放回框里、光标进去。返回框（找里面的回复）。 */
   resume(key: string, text?: string, note?: string, focus?: boolean): HTMLElement | null;
   stop(): void;
@@ -78,11 +83,11 @@ export function makePop(p: Page, marks: Marks): Pop {
     const hh = o.inner.offsetHeight;
     o.inner.style.removeProperty("--look");
     const room = p.body.clientWidth;
-    const x = pin.x + w <= room ? pin.x : Math.max(0, pin.x + pin.w - w);
+    const x = alignAcross(pin, w, room);
     const box = p.body.getBoundingClientRect();
     const head = headOf();
     // 往下长放不下、往上长放得下：下边对着标记的下边，往上长。
-    const up = box.top + pin.y + hh > innerHeight - 8 && box.top + pin.y + pin.h - hh > head;
+    const up = goesUp({ down: pin.y, up: pin.y + pin.h - hh, h: hh, top: box.top, floor: innerHeight - 8, ceiling: head });
     return { x, y: up ? pin.y + pin.h - hh : pin.y, w, h: hh };
   };
 
@@ -154,48 +159,20 @@ export function makePop(p: Page, marks: Marks): Pop {
     const t = a?.thread;
     if (!t || t.ref.kind !== "quote") return null;
     const list = renderList(p, t);
-    const k = makeComposer({
-      placeholder: "对这一句说点什么",
-      auth: authFor(p),
-      account: false,
-      // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的），从草稿里取走：框拿着它，关掉时再记。
-      text: text ?? takeDraft(p, key),
+    // 刷新回来带着的字；不然是上次没发出去就关掉的（这里或小条里写的），从草稿里取走：框拿着它，关掉时再记。
+    const k = quoteBox(p, {
+      key,
+      ref: t.ref,
+      list,
+      text,
       keep: (body) => saveKept({ post: p.post, where: "pop", key, text: body }),
-      onSend: async (text, html) => {
-        p.sending.add(k);
-        let sent: Awaited<ReturnType<typeof post>>;
-        try {
-          sent = await post(p, t.ref, text, undefined, html);
-        } catch (e) {
-          // 发的途中框已经关了：没发出去的字和为什么记下来，再打开这一句时放回去、说清楚。
-          if (current?.key !== key || !k.el.isConnected) keepFailed(p, key, text, e);
-          throw e;
-        } finally {
-          p.sending.delete(k);
-        }
-        const { comment } = sent;
-        k.clear();
-        const el = renderComment(p, t, comment);
-        list.append(el);
-        grow(el);
-      },
+      // 这一句的浮层不是开着的那个了，或者框已经拿掉了，就算关了。
+      closed: (k) => current?.key !== key || !k.el.isConnected,
+      thread: t,
     });
-    // 别处（文末、小条）往这一句发了一条：框开着就加进来（这里发的已经在了，不重复）。
-    const off = (c: Change) => {
-      if (!k.el.isConnected) return p.listeners.delete(off);
-      if (c.kind === "thread" && c.thread.key === t.key && c.comment) {
-        const cm = c.comment;
-        setTimeout(() => k.el.isConnected && appendMissing(p, list, t, cm, c.parent));
-      }
-    };
-    p.listeners.add(off);
+    followQuote(p, key, list, () => k.el.isConnected, t);
     composers.set(key, k);
-    p.boxes.set(key, k);
-    // 上次在这一句发的途中关掉了、没发出去：框里说为什么（字已经从草稿放回来了）。
-    if (p.failed.has(key)) {
-      k.failed(p.failed.get(key), true);
-      p.failed.delete(key);
-    }
+    holdBox(p, key, k);
     // 按句子起名（还没有帖子的句子编号都是 0）：换标记时新旧两个框同时在，名字不能撞。
     const id = `cm-pop-${t.key.replace(/[^\w-]/g, "-")}`;
     const head = h("div", { class: "cm-pop-head", "aria-hidden": "true" });
@@ -252,10 +229,7 @@ export function makePop(p: Page, marks: Marks): Pop {
         p.boxes.set(key, c);
         const d = takeDraft(p, key);
         if (d && !c.value().includes(d)) c.append(d);
-        if (p.failed.has(key)) {
-          c.failed(p.failed.get(key), true);
-          p.failed.delete(key);
-        }
+        sayFailed(p, key, c);
       }
       for (const sp of [o.x, o.y, o.w, o.h, o.look]) sp.release(sp.v);
       o.goal = 1;
@@ -279,8 +253,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     // 收起时写着的字记成草稿，再打开这一句（评论框、小条）时放回去；正在发的那个框不记（写着的就是正在发的）。
     // 收起了就不算开着：这时这一句早先发的没发出去，记进草稿、下次打开时说（不说给正在缩回去的框）。
     const c = composers.get(o.key);
-    if (c && !p.sending.has(c)) putDraft(p, o.key, c.value());
-    if (c && p.boxes.get(o.key) === c) p.boxes.delete(o.key);
+    if (c) releaseBox(p, o.key, c, false);
     if (o.rest) {
       // 开足时高度是 auto：从此刻量到的高度起步。
       o.h.hold(o.el.getBoundingClientRect().height);
@@ -342,6 +315,9 @@ export function makePop(p: Page, marks: Marks): Pop {
       if (current?.key === key) close(keyboard);
       else open(key, keyboard);
     },
+    // 开着的只有 current 一个：换一句时旧的先缩回去，关的时候 current 清空。
+    isOpen: () => current !== null,
+    closing: (n) => [...live.values()].some((o) => o.goal === 0 && o.el.contains(n)),
     resume(key, text, note, focus = true) {
       open(key, false, text);
       if (text && focus) composers.get(key)?.focus();
