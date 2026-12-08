@@ -3,7 +3,7 @@
 // CSS 过渡没有速度可接，被打断时从此刻的值重新起步。所以这里用「出手」起步：一起步最快，
 // 同一帧就看得见变化。
 
-import { Spring } from "./spring.ts";
+import { Spring, SUB } from "./spring.ts";
 
 export interface SpringCurve {
   /** `linear(...)`，从 0 到 1（阻尼比小于 1 时中途会超过 1）。 */
@@ -12,7 +12,7 @@ export interface SpringCurve {
   ms: number;
 }
 
-const DT = 1 / 240;
+const DT = SUB;
 
 export function springCurve(freq: number, zeta = 1, eps = 0.001): SpringCurve {
   const s = new Spring(0);

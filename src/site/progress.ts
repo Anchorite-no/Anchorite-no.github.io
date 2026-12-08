@@ -7,7 +7,7 @@
 // - 只是给眼睛看的，读屏不念；打印不印（global.css）。
 // 没有 JS 就没有这条线：它只是附加的，不影响读。
 
-import { boost, feel } from "../motion/feel.ts";
+import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
 import { Spring } from "../motion/spring.ts";
 
@@ -45,8 +45,7 @@ export function initProgress(): void {
 
   const tick: Tick = (dt) => {
     const to = goal();
-    const f = feel();
-    len.step(to, f.move * boost(), dt, { aim: f.aim / boost() });
+    len.step(to, moveFreq(), dt, moveAim());
     if (len.settled(to, 0.5)) {
       springing = false;
       len.hold(to);
@@ -71,8 +70,8 @@ export function initProgress(): void {
 
   addEventListener("route", () => {
     const to = goal();
-    // 正在走又换了页，往回走（瞄准点不在此刻到新目标这一段上）：瞄准点从此刻出发，速度接着。
-    if (springing && (len.aim - len.x) * (to - len.aim) < 0) len.release(len.v);
+    // 正在走又换了页，往回走（掉头）：瞄准点从此刻出发，速度接着。
+    if (springing && len.reversing(to)) len.release(len.v);
     springing = true;
     run(tick);
   });

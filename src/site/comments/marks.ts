@@ -11,7 +11,7 @@
 // 读进来时已经有的：安静地淡出来，线是画好的（常用的东西少动）。读者自己刚发的、刚喜欢的：线从句首往句尾画出来，
 // 标记从句末那一点长出来，看得见挂在了哪一句、从哪到哪。
 
-import { COMMENT, MARK, boost, feel } from "../../motion/feel.ts";
+import { COMMENT, MARK, boost, moveAim, moveFreq } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
@@ -233,20 +233,19 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
   // ---- 动 ----
 
   const tick = (dt: number): boolean => {
-    const f = feel();
-    const aim = f.aim / boost();
+    const aim = moveAim();
     let moving = false;
     for (const m of marks.values()) {
       // 线从句首往句尾画。
       if (!m.draw.settled(m.drawGoal, 0.001)) {
-        m.draw.step(m.drawGoal, COMMENT.draw * boost(), dt, { aim });
+        m.draw.step(m.drawGoal, COMMENT.draw * boost(), dt, aim);
         // 停住了就正好画到头（差的那千分之一在最后一行上是看得见的一截缺口）。
         if (m.draw.settled(m.drawGoal, 0.001)) m.draw.hold(m.drawGoal);
         else moving = true;
         paintLines(m);
       }
       if (m.pin && !m.pinS.settled(1, 0.002)) {
-        m.pinS.step(1, f.move * boost(), dt, { aim });
+        m.pinS.step(1, moveFreq(), dt, aim);
         if (m.pinS.settled(1, 0.002)) m.pinS.hold(1);
         else moving = true;
         paintPinPlace(m);

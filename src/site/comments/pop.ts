@@ -11,7 +11,7 @@
 // 放在哪：左边对着标记的左边，放不下就右边对着标记的右边（往左长）；上边对着标记（往下长），下面放不下、上面放得下就往上长。
 // 点外面、按 Esc 都是关；Esc 关的时候，落定、标记回来以后焦点回到标记上。
 
-import { boost, COMMENT, feel, MARK } from "../../motion/feel.ts";
+import { boost, COMMENT, MARK, moveAim } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
 import { makeComposer, type Composer } from "./compose.ts";
@@ -111,9 +111,8 @@ export function makePop(p: Page, marks: Marks): Pop {
   };
 
   const tick = (dt: number): boolean => {
-    const f = feel();
     const b = boost();
-    const aim = f.aim / b;
+    const aim = moveAim();
     let moving = false;
     for (const o of [...live.values()]) {
       if (o.rest) continue;
@@ -125,11 +124,11 @@ export function makePop(p: Page, marks: Marks): Pop {
       } else {
         o.to = target(o) ?? o.to;
       }
-      o.x.step(o.to.x, MARK.across * b, dt, { aim });
-      o.w.step(o.to.w, MARK.across * b, dt, { aim });
-      o.y.step(o.to.y, MARK.down * b, dt, { aim });
-      o.h.step(o.to.h, MARK.down * b, dt, { aim });
-      o.look.step(o.goal, MARK.look * b, dt, { aim });
+      o.x.step(o.to.x, MARK.across * b, dt, aim);
+      o.w.step(o.to.w, MARK.across * b, dt, aim);
+      o.y.step(o.to.y, MARK.down * b, dt, aim);
+      o.h.step(o.to.h, MARK.down * b, dt, aim);
+      o.look.step(o.goal, MARK.look * b, dt, aim);
       const still =
         o.x.settled(o.to.x, 0.05) && o.y.settled(o.to.y, 0.05) && o.w.settled(o.to.w, 0.05) && o.h.settled(o.to.h, 0.05) && o.look.settled(o.goal, 0.002);
       if (still && o.goal === 0) {

@@ -7,7 +7,7 @@
 // - 只管这一块，不记住。没有 JS 就没有开关，代码照常横着滚；打印时一律折行（prose.css）。
 
 import { LiveElement, defineElement } from "./live-element.ts";
-import { boost, feel } from "../motion/feel.ts";
+import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { pressable } from "../motion/press.ts";
 import { Spring } from "../motion/spring.ts";
@@ -118,8 +118,8 @@ class CodeBlock extends LiveElement {
     const s = this.#h;
     if (!s) {
       this.#h = new Spring(from);
-    } else if ((s.aim - s.x) * (this.#to - s.aim) < 0) {
-      // 掉头（瞄准点不在此刻到新目标这一段上）：位置和速度接着，瞄准点从此刻出发，不留往原处去的那股劲。
+    } else if (s.reversing(this.#to)) {
+      // 掉头：位置和速度接着，瞄准点从此刻出发，不留往原处去的那股劲。
       s.release(s.v);
     }
     this.dataset.wrapping = "";
@@ -130,8 +130,7 @@ class CodeBlock extends LiveElement {
   #frame(dt: number): boolean {
     const s = this.#h;
     if (!s) return false;
-    const f = feel();
-    s.step(this.#to, f.move * boost(), dt, { aim: f.aim / boost() });
+    s.step(this.#to, moveFreq(), dt, moveAim());
     if (s.settled(this.#to)) {
       // 落定：拿掉锁，排版和最后一帧一样。
       this.#h = null;

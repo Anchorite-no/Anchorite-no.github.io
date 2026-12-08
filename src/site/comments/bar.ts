@@ -17,7 +17,7 @@
 
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
 import { threadKey, type QuoteThread } from "../../lib/thread.ts";
-import { boost, COMMENT, feel, MARK } from "../../motion/feel.ts";
+import { boost, COMMENT, MARK, moveAim, moveFreq } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
@@ -161,18 +161,17 @@ export function makeBar(p: Page, marks: Marks): Bar {
   };
 
   const tick = (dt: number): boolean => {
-    const f = feel();
     // 系统开了「减少动态效果」：更快到位（boost），不改成淡入淡出。
-    const fr = f.move * boost();
-    const aim = f.aim / boost();
+    const fr = moveFreq();
+    const aim = moveAim();
     // 横着（位置、宽）快、竖着（位置、高）慢：长成评论框时先拉开、再撑高（洛的 Pop::grow）。
-    X.step(goal.x, MARK.across * boost(), dt, { aim });
-    W.step(goal.w, MARK.across * boost(), dt, { aim });
-    Y.step(goal.y, MARK.down * boost(), dt, { aim });
-    H.step(goal.h, MARK.down * boost(), dt, { aim });
-    S.step(goal.s, fr, dt, { aim });
-    HX.step(0, MARK.across * boost(), dt, { aim });
-    HY.step(0, MARK.down * boost(), dt, { aim });
+    X.step(goal.x, MARK.across * boost(), dt, aim);
+    W.step(goal.w, MARK.across * boost(), dt, aim);
+    Y.step(goal.y, MARK.down * boost(), dt, aim);
+    H.step(goal.h, MARK.down * boost(), dt, aim);
+    S.step(goal.s, fr, dt, aim);
+    HX.step(0, MARK.across * boost(), dt, aim);
+    HY.step(0, MARK.down * boost(), dt, aim);
     paint();
     const still =
       X.settled(goal.x, 0.3) && Y.settled(goal.y, 0.3) && W.settled(goal.w, 0.3) && H.settled(goal.h, 0.3) && S.settled(goal.s, 0.002) && HX.settled(0, 0.3) && HY.settled(0, 0.3);

@@ -14,7 +14,7 @@
 // 按钮轻摇一下、焦点回到输入框，不写字（第 8 条：不加说明的小字；第 6 条：不能用的东西也回应）。
 // 没发出去：框里一行人话说为什么，「发送」还在原地，再点就是重试，写的字都在（第 7 条）。
 
-import { boost, feel, RAISE } from "../../motion/feel.ts";
+import { moveAim, moveFreq, RAISE } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../../motion/raise.ts";
@@ -394,9 +394,8 @@ export function makeComposer(o: ComposeOptions): Composer {
   };
 
   const tick = (dt: number): boolean => {
-    const f = feel();
     const to = open ? openHeight() : closedH;
-    H.step(to, f.move * boost(), dt, { aim: f.aim / boost() });
+    H.step(to, moveFreq(), dt, moveAim());
     const span = Math.max(openHeight() - closedH, 1);
     paintProgress((H.x - closedH) / span);
     if (H.settled(to, 0.3)) {
@@ -728,11 +727,10 @@ export function makeComposer(o: ComposeOptions): Composer {
     };
 
     const tick = (dt: number): boolean => {
-      const f = feel();
       const to = on ? full() : boxOf(btn);
-      const o = { aim: f.aim / boost() };
-      L.step(to.l, f.move * boost(), dt, o);
-      R.step(to.r, f.move * boost(), dt, o);
+      const o = moveAim();
+      L.step(to.l, moveFreq(), dt, o);
+      R.step(to.r, moveFreq(), dt, o);
       const still = L.settled(to.l, 0.3) && R.settled(to.r, 0.3);
       if (still) {
         L.hold(to.l);
@@ -903,10 +901,9 @@ export function makeComposer(o: ComposeOptions): Composer {
   let meTo = 0;
   let sizing = false;
   const sizeTick = (dt: number) => {
-    const f = feel();
-    const o2 = { aim: f.aim / boost() };
-    sendW.step(sendTo, f.move * boost(), dt, o2);
-    meW.step(meTo, f.move * boost(), dt, o2);
+    const o2 = moveAim();
+    sendW.step(sendTo, moveFreq(), dt, o2);
+    meW.step(meTo, moveFreq(), dt, o2);
     if (sendW.settled(sendTo, 0.3) && meW.settled(meTo, 0.3)) {
       send.style.removeProperty("width");
       meWrap.style.removeProperty("width");

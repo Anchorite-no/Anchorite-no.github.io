@@ -15,6 +15,16 @@ test("临界阻尼：不冲过头，最后停住", () => {
   }
 });
 
+test("掉头：瞄准点不在此刻到新目标这一段上", () => {
+  const s = new Spring(0);
+  for (let i = 0; i < 6; i++) s.step(100, 3, FRAME);
+  assert.ok(s.aim > s.x, "正往 100 去，瞄准点在前面");
+  assert.equal(s.reversing(200), false, "同向、更远：不是掉头");
+  assert.equal(s.reversing(-50), true, "新目标在背后：掉头");
+  assert.equal(s.reversing((s.x + s.aim) / 2), true, "新目标比瞄准点近：瞄准点已经越过它");
+  assert.equal(new Spring(10).reversing(20), false, "静止的（瞄准点就在此刻的位置）：不算掉头");
+});
+
 test("出手：一起步最快，每帧走的越来越少，不冲过头", () => {
   const s = new Spring(0);
   s.launch(100, 3);

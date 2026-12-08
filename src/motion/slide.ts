@@ -5,7 +5,7 @@
 // 半路掉头，从此刻的位置和速度接着走，瞄准点从此刻出发（不留「还想往原处去」的那股劲）。两页同时改目标、
 // 同一个手感，所以始终隔着同样远，看着还是一条带子。
 
-import { boost, feel } from "./feel.ts";
+import { moveAim, moveFreq } from "./feel.ts";
 import { run, type Tick } from "./loop.ts";
 import { Spring } from "./spring.ts";
 
@@ -40,8 +40,7 @@ export function slideTo(main: HTMLElement, goal: number, from = 0): void {
     s,
     goal,
     tick: (dt) => {
-      const f = feel();
-      s.step(sl.goal, f.move * boost(), dt, { aim: f.aim / boost() });
+      s.step(sl.goal, moveFreq(), dt, moveAim());
       if (s.settled(sl.goal, 0.05)) {
         s.hold(sl.goal);
         if (sl.goal === 0) {

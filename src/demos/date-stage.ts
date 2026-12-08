@@ -29,11 +29,11 @@
 // 默认不自己放。data-play="turn" 的舞台（第 8 轮）自己放的是「打开，第 5 帧就返回」。
 // 其余照 live-element.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
 
-import { boost, feel, flyAim, flyFreq, ROUTE } from "../motion/feel.ts";
+import { boost, feel, flyAim, flyFreq, moveFreq, ROUTE } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { matchPart, paceTo, settleTime } from "../motion/morph.ts";
 import { pressable } from "../motion/press.ts";
-import { Spring, type StepOptions } from "../motion/spring.ts";
+import { Spring, SUB, type StepOptions } from "../motion/spring.ts";
 import { LiveElement, defineElement } from "../site/live-element.ts";
 
 type Kind = "year" | "md" | "title";
@@ -104,7 +104,7 @@ const R9: Round = { ...R8, fly: true };
 export const ROUNDS: Round[] = [{ ...R1, fade: true }, R1, R2, R3, R4, R5, R6, R7, R8, R9];
 
 /** 这一轮飞的频率（赫兹）。 */
-const freqOf = (R: Round): number => (R.fly ? flyFreq() : feel().move * boost());
+const freqOf = (R: Round): number => (R.fly ? flyFreq() : moveFreq());
 
 /** 这一轮飞的瞄准点：慢不慢半拍，时间常数乘 `k`（一个整体里路短的那部分起步干脆一点）。早几轮慢半拍加在唯一那一级上。 */
 const aimOf = (R: Round, lag: boolean, k = 1): StepOptions => {
@@ -228,7 +228,7 @@ function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): v
  * 同名的那个一样，只是舞台里没有拐弯的路。
  */
 function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
-  const h = 1 / 240;
+  const h = SUB;
   const x = m.x.clone();
   const y = m.y.clone();
   aimAt(x, m.hand?.x, m.tx, fr);
@@ -683,7 +683,7 @@ class DateStage extends LiveElement {
       const own = ms.map((m) => (resting.has(m) ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
       const end = Math.max(...own);
       ms.forEach((m, i) => {
-        if (own[i] >= end - 1 / 240) return;
+        if (own[i] >= end - SUB) return;
         m.pace = resting.has(m) ? paceTo(left(m), end, ROUTE.still, fr, aim, 1) : slowTo(m, end, fr, aim, ROUTE.still, ROUTE.slack);
       });
       return;

@@ -21,7 +21,7 @@
 // 文章页回列表是一行行合起来（行往上走）：按反过来的那一程规划，进度倒着用，来去同路。
 
 import { FLY, REFLOW } from "./feel.ts";
-import { Spring } from "./spring.ts";
+import { Spring, SUB } from "./spring.ts";
 
 export type Pt = [number, number];
 
@@ -63,7 +63,7 @@ const CLOCK: number[] = (() => {
   const sp = new Spring(0);
   const aim = { aim: 1 / (2 * Math.PI * FLY.freq), stages: FLY.stages };
   for (let i = 0; i < 4000 && sp.x < 0.999; i++) {
-    sp.step(1, FLY.freq, 1 / 240, aim);
+    sp.step(1, FLY.freq, SUB, aim);
     out.push(sp.x);
   }
   return out;

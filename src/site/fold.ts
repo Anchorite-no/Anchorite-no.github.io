@@ -13,7 +13,7 @@
 // 框外的样子（只在下沿裁、箭头朝要去的那一头）在 prose.css 和 GroupList.astro 的 [data-folding] 里。
 // 每点一下，在这个框上发一个 fold 事件（冒泡），detail 是要去的那一头：1 打开，0 收起。一组文章开没开记在历史里，靠它。
 
-import { boost, feel } from "../motion/feel.ts";
+import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { onArrive } from "../motion/morph.ts";
 import { hashId } from "../motion/route.ts";
@@ -73,9 +73,8 @@ function finish(d: HTMLDetailsElement, s: Fold): void {
 }
 
 const tick = (dt: number): boolean => {
-  const f = feel();
-  const fr = f.move * boost();
-  const aim = f.aim / boost();
+  const fr = moveFreq();
+  const aim = moveAim();
   for (const [d, s] of folds) {
     // 换页把它带走了（离开的那一页淡完被拿掉）：没人看得见了，直接落到终点。
     if (!d.isConnected) {
@@ -83,7 +82,7 @@ const tick = (dt: number): boolean => {
       continue;
     }
     const to = s.goal ? s.opened : s.closed;
-    s.h.step(to, fr, dt, { aim });
+    s.h.step(to, fr, dt, aim);
     if (s.h.settled(to)) finish(d, s);
     else paint(d, s);
   }

@@ -153,6 +153,14 @@ export class Spring {
     for (let j = 0; j < this.pre.length; j++) this.pre[j] = cut(this.pre[j]);
   }
 
+  /**
+   * 换去 `target` 是不是掉头：瞄准点不在「此刻的位置到新目标」这一段上（它还在往原处去）。掉头时接着调 release，
+   * 瞄准点从此刻出发，不留往原处去的那股劲；不是掉头就原样接着走，往前拉的劲还在。
+   */
+  reversing(target: number): boolean {
+    return (this.aim - this.x) * (target - this.aim) < 0;
+  }
+
   /** 整体平移（换坐标系时用：画出来的位置不变，速度不变）。 */
   shift(d: number): void {
     this.x += d;

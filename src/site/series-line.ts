@@ -11,7 +11,7 @@
 // 段和篇名由文章页自己给（[slug].astro 里的 <template data-series>，没有 JS 时不出现）；这里把它放进顶栏。
 // 同一组里换篇，线留着、粗条滑过去；去了别的组、不在组里的文章、列表，整条淡掉。读屏读到的是一个以组名命名的导航。
 
-import { boost, feel } from "../motion/feel.ts";
+import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
 import { lendSource } from "../motion/morph.ts";
 import { initPress } from "../motion/press.ts";
@@ -153,15 +153,14 @@ const tick: Tick = (dt) => {
   if (!L || !L.nav.isConnected) return false;
   const seg = L.segs[L.cur];
   if (!seg) return false;
-  const f = feel();
-  const fr = f.move * boost();
-  const aim = f.aim / boost();
+  const fr = moveFreq();
+  const aim = moveAim();
   const tx = seg.offsetLeft;
-  L.x.step(tx, fr, dt, { aim });
+  L.x.step(tx, fr, dt, aim);
   // 粗条滑到了，墨色才从 0 长到这一篇该有的那么多（后退回读到一半的文章）；滑的路上是空的，墨色属于这一篇。
   const there = L.x.settled(tx, 0.5);
   const to = there ? fraction() : 0;
-  L.f.step(to, fr, dt, { aim });
+  L.f.step(to, fr, dt, aim);
   paint(L);
   if (there && L.f.settled(to, 0.002)) {
     L.x.hold(tx);

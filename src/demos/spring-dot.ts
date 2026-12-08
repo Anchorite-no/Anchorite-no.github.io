@@ -101,7 +101,7 @@ class SpringDot extends LiveElement {
   #aim(to: number): void {
     to = Math.min(Math.max(to, 0), 1);
     const s = this.#spring;
-    if ((s.aim - s.x) * (to - s.aim) < 0) s.release(s.v);
+    if (s.reversing(to)) s.release(s.v);
     this.#target = to;
     this.#track.setAttribute("aria-valuenow", String(Math.round(this.#target * 100)));
     run(this.#tick);

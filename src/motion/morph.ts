@@ -51,11 +51,11 @@
 // 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
-import { boost, feel, flyAim, flyFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
+import { boost, flyAim, flyFreq, moveAim, moveFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { run, since } from "./loop.ts";
 import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
-import { Spring, type StepOptions } from "./spring.ts";
+import { Spring, SUB, type StepOptions } from "./spring.ts";
 
 /** 瞄准点的时间常数各级都乘 `k`。 */
 function scaled(o: StepOptions, k: number): StepOptions {
@@ -193,7 +193,7 @@ export function curveBend(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
 export function settleTime(d: number, freq: number, o: StepOptions, still: number): number {
   if (d <= still) return 0;
   const s = new Spring(0);
-  const h = 1 / 240;
+  const h = SUB;
   for (let t = h; t < 10; t += h) {
     const before = (1 - s.x) * d;
     s.step(1, freq, h, o);
@@ -225,7 +225,7 @@ export function paceTo(d: number, stop: number, still: number, freq: number, o: 
  * 推出来的才是真的会走的样子。
  */
 function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
-  const h = 1 / 240;
+  const h = SUB;
   const P = m.path;
   const hand = m.hand;
   if (P) {
@@ -266,7 +266,7 @@ function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: numbe
 export function startTime(d: number, freq: number, o: StepOptions, still: number): number {
   if (d <= still) return 0;
   const s = new Spring(0);
-  const h = 1 / 240;
+  const h = SUB;
   for (let t = h; t < 10; t += h) {
     const before = s.x * d;
     s.step(1, freq, h, o);
@@ -1528,7 +1528,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       const own = ms.map(({ mover: m, resting }) => (resting ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
       const stop = Math.max(...own);
       ms.forEach(({ mover: m, resting }, i) => {
-        if (own[i] >= stop - 1 / 240) return;
+        if (own[i] >= stop - SUB) return;
         m.pace = resting ? paceTo(left(m), stop, ROUTE.still, fr, aim, 1) : slowTo(m, stop, fr, aim, ROUTE.still, ROUTE.slack);
       });
       continue;
@@ -1701,7 +1701,6 @@ function paintEls(els: HTMLElement[], p: Spring, goal: number): void {
 }
 
 const rollTick = (dt: number): boolean => {
-  const f = feel();
   for (const main of rolling) {
     const r = rolls.get(main);
     if (!r || !main.isConnected) {
@@ -1712,7 +1711,7 @@ const rollTick = (dt: number): boolean => {
     const d = r.born === undefined ? dt : since(r.born, dt);
     r.born = undefined;
     r.p.step(r.goal, flyFreq(), d, flyAim(r.lagged));
-    r.q.step(r.goal === 1 ? r.p.x : 0, f.move * boost(), d, { aim: f.aim / boost() });
+    r.q.step(r.goal === 1 ? r.p.x : 0, moveFreq(), d, moveAim());
     paintRoll(r);
     if (r.p.settled(r.goal, 0.001) && r.q.settled(r.goal, 0.001)) rolling.delete(main);
   }
@@ -1760,9 +1759,8 @@ function enter(el: HTMLElement): void {
   el.style.opacity = "0";
   if (rise) el.style.translate = `0 ${ROUTE.rise}px`;
   run((dt) => {
-    const f = feel();
     o.step(1, ROUTE.leave * boost(), dt, { aim: 0 });
-    y.step(0, f.move * boost(), dt, { aim: f.aim / boost() });
+    y.step(0, moveFreq(), dt, moveAim());
     if (o.settled(1, 0.002) && y.settled(0, 0.05)) {
       el.style.removeProperty("opacity");
       el.style.removeProperty("translate");

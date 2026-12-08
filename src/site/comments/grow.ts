@@ -9,7 +9,7 @@
 // 冒出 25 像素，停十来帧才开始长）。要留白、分隔线，画在里面（comments.css 里 .cm-item、.comments-thread 的 ::before、::after）。
 // 不改用「全高 + clip-path 裁 + 负外边距」：被裁掉的那一截照样算进滚动范围，浮层里会冒出一根滚动条、评论跟着重新折行。
 
-import { boost, feel } from "../../motion/feel.ts";
+import { moveAim, moveFreq } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
@@ -37,7 +37,6 @@ const growing = new Map<HTMLElement, Growing>();
 const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep, lift.stick) : null);
 
 const tick = (dt: number): boolean => {
-  const f = feel();
   for (const [el, g] of growing) {
     if (!el.isConnected) {
       g.raise?.done();
@@ -45,7 +44,7 @@ const tick = (dt: number): boolean => {
       continue;
     }
     const to = g.goal ? el.scrollHeight : 0;
-    g.h.step(to, f.move * boost(), dt, { aim: f.aim / boost() });
+    g.h.step(to, moveFreq(), dt, moveAim());
     if (g.h.settled(to, 0.3)) {
       growing.delete(el);
       el.style.removeProperty("height");

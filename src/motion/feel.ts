@@ -221,6 +221,19 @@ export function setFeel(patch: Partial<Feel>): void {
 }
 
 /**
+ * 全站平常的空间手感（位置、大小）：弹簧的频率（赫兹）。系统开了「减少动态效果」时乘 boost，更快到位。
+ * 换页时飞的东西另有一套（flyFreq、flyAim）。
+ */
+export function moveFreq(): number {
+  return current.move * boost();
+}
+
+/** 和 moveFreq 配的瞄准点：「减少动态效果」时时间常数跟着频率一起变快。 */
+export function moveAim(): StepOptions {
+  return { aim: current.aim / boost() };
+}
+
+/**
  * 系统开了「减少动态效果」时，大的空间移动更快到位（频率乘这个数）。不改成淡入淡出：那等于换人。
  * 按下、颜色这些小反馈不受影响。
  */

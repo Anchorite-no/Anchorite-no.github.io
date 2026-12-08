@@ -13,7 +13,7 @@
 // 文章页自己引入这个脚本（换页时由路由补进来），每次换进来（route 事件）找这一页的轴初始化，离开时收掉。
 
 import { hereAt, scrollAt, spreadStops, swell } from "../motion/axis.ts";
-import { boost, feel, RAIL } from "../motion/feel.ts";
+import { moveAim, moveFreq, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { raisedHere, yieldScroll } from "../motion/raise.ts";
 import { anchorTop, pushJump, setScroller } from "../motion/route.ts";
@@ -106,8 +106,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     here.style.setProperty("--at", at.toFixed(4));
   };
   const offTick = (dt: number): boolean => {
-    const f = feel();
-    off.step(0, f.move * boost(), dt, { aim: f.aim / boost() });
+    off.step(0, moveFreq(), dt, moveAim());
     const done = off.settled(0, 0.0005);
     if (done) off.hold(0);
     drawHere();
@@ -228,8 +227,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     ticks.forEach((a, i) => a.style.setProperty("--grow", (close.x * swell(ys[i] - y, RAIL.sigma)).toFixed(3)));
   };
   const tick = (dt: number): boolean => {
-    const f = feel();
-    close.step(want, f.move * boost(), dt, { aim: f.aim / boost() });
+    close.step(want, moveFreq(), dt, moveAim());
     draw();
     return !close.settled(want, 0.001);
   };
@@ -274,8 +272,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
       letGo();
       return false;
     }
-    const f = feel();
-    j.r.step(j.goal, f.move * boost(), dt, { aim: f.aim / boost() });
+    j.r.step(j.goal, moveFreq(), dt, moveAim());
     const done = j.r.settled(j.goal, RAIL.settle);
     const row = done ? j.goal : j.r.x;
     window.scrollTo({ top: scrollAt(row, stops, max), behavior: "instant" });
@@ -369,8 +366,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
     }
   };
   const folding = (dt: number): boolean => {
-    const f = feel();
-    fold.step(unfold, f.move * boost(), dt, { aim: f.aim / boost() });
+    fold.step(unfold, moveFreq(), dt, moveAim());
     const done = fold.settled(unfold, 0.0005);
     if (done) {
       fold.x = unfold;
