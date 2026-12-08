@@ -1163,7 +1163,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
   lent = null;
   const [from, to] = band();
+  // 收着的 <details> 里的不画出来，量出来的位置却照样在那儿（文章页上收着的组目录，量到它的一行在屏幕上）：不算看得见。
+  // 只看位置的话，点文末的「下一篇」，飞上去的是收着的目录里那一行，大标题从顶上凭空冒出来。
   const seen = (el: HTMLElement) => {
+    if (folded(el)) return false;
     const r = el.getBoundingClientRect();
     return inView(r.top, r.bottom, from, to, ROUTE.seen);
   };
