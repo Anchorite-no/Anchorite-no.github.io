@@ -737,6 +737,19 @@
   transition: fill var(--ms-tap) var(--ease-tap);
 }
 
+/* 点亮时从心里溅出的墨点（src/site/comments/splash.ts）：在按钮里、心和字的底下（按钮的 scale 让它自成一层，
+   z-index -1 画在按钮底色上面）。位置按心的中心由脚本摆，不挡点击。 */
+.cm-heart {
+  position: relative;
+}
+
+.cm-splash {
+  position: absolute;
+  z-index: -1;
+  overflow: visible;
+  pointer-events: none;
+}
+
 .cm-replies {
   margin-left: 28px;
 }

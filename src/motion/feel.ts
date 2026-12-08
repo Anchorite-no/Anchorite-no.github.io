@@ -183,6 +183,33 @@ export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35,
  */
 export const RAISE = { room: 32, still: 3, wait: 10, typed: 200 };
 
+/**
+ * 点亮一颗心时从心里溅出的几滴墨（src/site/comments/splash.ts；用户在并排小样里选的「水花」）。
+ * r0：墨点从离心中心多远出发（心的轮廓里面）。drops：每一滴的方向 a（度，0 朝右、逆时针；只在 60～300 度之间，右边是字）、
+ * 飞多远 r、多大 s（半径）、多浓 o，大的飞得近。jitterA、jitterR：每次点转一点、远近差一点，不是同一张贴纸。
+ * stretch：刚溅出去最快时顺着方向拉长几成；shrink：飞到头小几成；keep：淡没时还剩几成大（跟着淡一起缩）。
+ * stages：淡掉那根弹簧的瞄准点级数（从静止起步、自己慢半拍，飞到八成五才开始淡）。clear：朝右的几滴离右边的字至少留多少。
+ * 飞出去用 move 出手（被撞出去的墨点开头最快，第一帧就看得见），淡掉用 calm；点灭时当场用 tap 出手淡掉。
+ */
+export const SPLASH = {
+  r0: 3.5,
+  drops: [
+    { a: 60, r: 12.5, s: 1.2, o: 0.85 },
+    { a: 108, r: 13.5, s: 1.45, o: 1 },
+    { a: 156, r: 11.5, s: 1.15, o: 0.8 },
+    { a: 204, r: 14, s: 1.3, o: 0.95 },
+    { a: 252, r: 11, s: 1.55, o: 1 },
+    { a: 300, r: 13, s: 1.1, o: 0.8 },
+  ],
+  jitterA: 10,
+  jitterR: 0.1,
+  stretch: 1.4,
+  shrink: 0.35,
+  keep: 0.4,
+  stages: 2,
+  clear: 1,
+} as const;
+
 let current: Feel = { ...DEFAULTS };
 const subs = new Set<(f: Feel) => void>();
 

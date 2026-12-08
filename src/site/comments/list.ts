@@ -10,6 +10,7 @@ import { makeComposer, type Composer } from "./compose.ts";
 import { h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
+import { splash, type Splash } from "./splash.ts";
 
 /**
  * 心形按钮：key() 是喜欢的那样东西（src/lib/thread.ts：整篇、一句话和帖子同名，评论是 c: 加 id），数和填没填按此刻的
@@ -21,14 +22,23 @@ import { flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./pa
  */
 export function heartButton(p: Page, key: () => string, label: string, words?: string, ref?: () => QuoteThread | undefined): HTMLElement {
   const n = h("span", { class: "cm-heart-n" });
-  const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [heart(), words ? h("span", {}, [words]) : null, n]);
+  const icon = heart();
+  const btn = h("button", { type: "button", class: "cm-heart", "data-press": true, "aria-label": label }, [icon, words ? h("span", {}, [words]) : null, n]);
+  /** 这颗心上正在溅的墨点（splash.ts）：心被画回空心时当场淡掉。 */
+  const splashes = new Set<Splash>();
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
   const wrap = h("span", { class: "cm-heart-wrap" }, [btn, err]);
   // 读者要的那一头各处共用一份（page.ts 的 flipHeart）：小条上点了，这里同一帧也变。
   const paint = () => {
     const c = shownCount(p, key());
     n.textContent = c > 0 ? String(c) : "";
-    btn.setAttribute("aria-pressed", String(wantedOn(p, key())));
+    const on = wantedOn(p, key());
+    btn.setAttribute("aria-pressed", String(on));
+    // 画回空心（点灭、没点上、在别处点灭）：正在溅的墨点当场淡掉。
+    if (!on) {
+      for (const s of splashes) s.cancel();
+      splashes.clear();
+    }
   };
   paint();
   pressable(btn);
@@ -43,7 +53,13 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   btn.addEventListener("click", () => {
     err.textContent = "";
     const k = key();
-    flipHeart(p, k, ref?.()).catch((e) => {
+    const lit = flipHeart(p, k, ref?.());
+    // 这一下点亮了：从心里溅一下（只在点的这一处；读回来的数据、别处点的不溅）。
+    if (wantedOn(p, k)) {
+      const s = splash(btn, icon);
+      if (s) splashes.add(s);
+    }
+    lit.catch((e) => {
       const msg = e instanceof ApiError ? `没点上：${e.message}` : "没点上";
       // 读者还看着这颗心才当场说；不在页面上了、所在的浮层正在缩回去，记下来，再画出这颗心时说。
       if (wrap.isConnected && !wrap.closest("[data-closing]")) err.textContent = msg;
