@@ -30,11 +30,27 @@ function light(head: HTMLElement): void {
   setTimeout(() => head.removeAttribute("data-arrived"), RAIL.hold * 1000);
 }
 
+/** 轴的各部分（模板里是一起输出的）。 */
+interface Parts {
+  rail: HTMLElement;
+  prose: HTMLElement;
+  inner: HTMLElement;
+  list: HTMLElement;
+  here: HTMLElement;
+  toggle: HTMLButtonElement;
+}
+
 function init(): void {
   stop?.();
   stop = null;
+  // 这一篇不到两个小标题就没有轴（模板不输出）。
   const rail = document.querySelector<HTMLElement>("main[data-swap] [data-rail]");
-  if (!rail) return;
+  const prose = rail?.parentElement?.querySelector<HTMLElement>(".prose");
+  const inner = rail?.querySelector<HTMLElement>("[data-rail-inner]");
+  const list = rail?.querySelector<HTMLElement>(".rail-marks");
+  const here = rail?.querySelector<HTMLElement>("[data-rail-here]");
+  const toggle = rail?.querySelector<HTMLButtonElement>("[data-rail-toggle]");
+  if (!rail || !prose || !inner || !list || !here || !toggle) return;
   const ac = new AbortController();
   const on = { signal: ac.signal, passive: true };
   rail.style.setProperty("--rail-grow", `${RAIL.grow}px`);
@@ -64,22 +80,16 @@ function init(): void {
   fit();
   const sized = new ResizeObserver(fit);
   sized.observe(document.documentElement);
-  const marks = initMarks(rail, on);
+  const marks = initMarks({ rail, prose, inner, list, here, toggle }, on);
   stop = () => {
     ac.abort();
     sized.disconnect();
-    marks?.();
+    marks();
   };
 }
 
-/** 轴本身（这一篇有两个以上小标题才有）。返回收掉它的办法。 */
-function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolean }): (() => void) | null {
-  const prose = rail.parentElement?.querySelector<HTMLElement>(".prose");
-  const inner = rail.querySelector<HTMLElement>("[data-rail-inner]");
-  const list = rail.querySelector<HTMLElement>(".rail-marks");
-  const here = rail.querySelector<HTMLElement>("[data-rail-here]");
-  const toggle = rail.querySelector<HTMLButtonElement>("[data-rail-toggle]");
-  if (!prose || !inner || !list || !here || !toggle) return null;
+/** 轴本身：读到哪了、手靠近鼓起来、点一行跳过去、窄屏的开关。返回收掉它的办法。 */
+function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { signal: AbortSignal; passive: boolean }): () => void {
   const ticks = [...rail.querySelectorAll<HTMLAnchorElement>("a[data-rail-tick]")];
   const heads = ticks.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
 
