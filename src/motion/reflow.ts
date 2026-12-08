@@ -97,7 +97,7 @@ const WARP_STEPS = 200;
 
 /**
  * 横着错开走到几成的表（见文件开头）：slide 那一段按时间摊开，再除以那一刻的字号（字大时同样几成横着走得更远）。
- * `sA`、`sB` 是规划方向上起点、终点的字号。纯函数，测试用。
+ * `sA`、`sB` 是规划方向上起点、终点的字号。纯函数。
  */
 function warpOf(sA: number, sB: number): number[] {
   const [a, b] = REFLOW.slide;
