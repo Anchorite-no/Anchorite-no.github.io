@@ -20,6 +20,7 @@
 import type { Element, ElementContent, Root } from "hast";
 import { fromHtml } from "hast-util-from-html";
 import katex from "katex";
+import { where } from "./ast.ts";
 import { prepareInline } from "./tex-rewrite.ts";
 
 /** 一组里把 \mfrac 换回 TeX 原来的 \frac（\genfrac 第四个参数空着 = 按此刻的样式）。 */
@@ -77,8 +78,7 @@ export function rehypeInlineMath() {
         const child = parent.children[i];
         if (child.type !== "element" || isHeading(child)) continue;
         if (isInlineMath(child)) {
-          const where = `${file.path ?? "?"}:${child.position?.start.line ?? "?"}`;
-          const nodes = renderInlineMath(textOf(child), where);
+          const nodes = renderInlineMath(textOf(child), where(file, child));
           parent.children.splice(i, 1, ...nodes);
           i += nodes.length - 1;
         } else walk(child);

@@ -10,7 +10,8 @@
 import { renderMermaidSVG } from "beautiful-mermaid";
 import type { ElementContent } from "hast";
 import { fromHtml } from "hast-util-from-html";
-import type { Code, Nodes, Paragraph, Root } from "mdast";
+import type { Root } from "mdast";
+import { replaceCode } from "./ast.ts";
 
 export interface Diagram {
   type: "diagram";
@@ -84,36 +85,15 @@ export function drawMermaid(source: string, id: string): { svg: string } | { err
 export function remarkMermaid() {
   return (tree: Root, file: { path?: string }) => {
     let n = 0;
-    const walk = (node: Nodes) => {
-      if (!("children" in node)) return;
-      const out: Nodes[] = [];
-      for (const child of node.children as Nodes[]) {
-        if (child.type === "code" && child.lang === "mermaid") {
-          const drawn = drawMermaid((child as Code).value, `diagram-${++n}`);
-          if ("svg" in drawn) {
-            const hChildren = fromHtml(drawn.svg, { fragment: true }).children as ElementContent[];
-            // 图本来多宽交给 CSS（--w）：按这个宽放大一点、比栏宽就缩，见 prose.css 的 .diagram。
-            const w = naturalWidth(drawn.svg);
-            const hProperties = { className: ["diagram"], ...(w ? { style: `--w: ${w}px` } : {}) };
-            out.push({ type: "diagram", data: { hName: "figure", hProperties, hChildren } });
-          } else {
-            // 失败在原地说：代码原样留着，紧跟着一句人话。构建时也在终端里提一句，带上文件和行号。
-            const where = `${file.path ?? "?"}:${child.position?.start.line ?? "?"}`;
-            console.warn(`[mermaid] ${where} ${drawn.error}`);
-            const note: Paragraph = {
-              type: "paragraph",
-              children: [{ type: "text", value: drawn.error }],
-              data: { hProperties: { className: ["diagram-failed"] } },
-            };
-            out.push(child, note);
-          }
-        } else {
-          walk(child);
-          out.push(child);
-        }
-      }
-      (node as { children: Nodes[] }).children = out;
-    };
-    walk(tree);
+    // 画不出来：代码原样留着，紧跟着一句人话（ast.ts 的 replaceCode）。
+    replaceCode(tree, file, "mermaid", "diagram-failed", (code) => {
+      const drawn = drawMermaid(code.value, `diagram-${++n}`);
+      if ("error" in drawn) return drawn;
+      const hChildren = fromHtml(drawn.svg, { fragment: true }).children as ElementContent[];
+      // 图本来多宽交给 CSS（--w）：按这个宽放大一点、比栏宽就缩，见 prose.css 的 .diagram。
+      const w = naturalWidth(drawn.svg);
+      const hProperties = { className: ["diagram"], ...(w ? { style: `--w: ${w}px` } : {}) };
+      return { type: "diagram", data: { hName: "figure", hProperties, hChildren } };
+    });
   };
 }

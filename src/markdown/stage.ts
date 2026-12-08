@@ -8,7 +8,7 @@
 //   ```
 //
 // 一行一个设定，「名字: 值」，冒号用半角、全角都行（Typora 里打中文时容易打成全角）。
-// - round：第几轮的做法，0 到 9（date-stage.ts 的 ROUNDS）。必须写。
+// - round：第几轮的做法，0 到 9（src/demos/date-stage/rounds.ts 的 ROUNDS）。必须写。
 // - caption：舞台下面那句图注。必须写。
 // - measure：舞台下面写出每一程量到的帧数。默认 false。
 // - quick：多一个「打开，第 5 帧就返回」。默认 false。
@@ -23,10 +23,12 @@
 
 import type { ElementContent } from "hast";
 import { fromHtml } from "hast-util-from-html";
-import type { Code, Nodes, Paragraph, Root } from "mdast";
+import type { Root } from "mdast";
+import { ROUNDS } from "../demos/date-stage/rounds.ts";
+import { replaceCode } from "./ast.ts";
 
-/** 有几轮（round 的上限是这个减一）。和 date-stage.ts 的 ROUNDS 一样长。 */
-export const ROUND_COUNT = 10;
+/** 有几轮（round 的上限是这个减一）：就是轮次表有多长。 */
+const ROUND_COUNT = ROUNDS.length;
 
 export interface StageOptions {
   round: number;
@@ -173,32 +175,11 @@ export function stageInner(o: StageOptions): string {
 
 export function remarkStage() {
   return (tree: Root, file: { path?: string }) => {
-    const walk = (node: Nodes) => {
-      if (!("children" in node)) return;
-      const out: Nodes[] = [];
-      for (const child of node.children as Nodes[]) {
-        if (child.type === "code" && child.lang === "stage") {
-          const got = parseStage((child as Code).value);
-          if ("options" in got) {
-            const hChildren = fromHtml(stageInner(got.options), { fragment: true }).children as ElementContent[];
-            out.push({ type: "stage", data: { hName: "figure", hProperties: { className: ["date-demo"] }, hChildren } });
-          } else {
-            const where = `${file.path ?? "?"}:${child.position?.start.line ?? "?"}`;
-            console.warn(`[stage] ${where} ${got.error}`);
-            const note: Paragraph = {
-              type: "paragraph",
-              children: [{ type: "text", value: got.error }],
-              data: { hProperties: { className: ["stage-failed"] } },
-            };
-            out.push(child, note);
-          }
-        } else {
-          walk(child);
-          out.push(child);
-        }
-      }
-      (node as { children: Nodes[] }).children = out;
-    };
-    walk(tree);
+    replaceCode(tree, file, "stage", "stage-failed", (code) => {
+      const got = parseStage(code.value);
+      if ("error" in got) return got;
+      const hChildren = fromHtml(stageInner(got.options), { fragment: true }).children as ElementContent[];
+      return { type: "stage", data: { hName: "figure", hProperties: { className: ["date-demo"] }, hChildren } };
+    });
   };
 }
