@@ -20,6 +20,7 @@ import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
+import { makeCaret, stubCaret } from "./caret.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
 import { grow, isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
@@ -184,6 +185,9 @@ export function makeComposer(o: ComposeOptions): Composer {
   const send = h("button", { type: "button", class: "cm-send", "data-press": true, "aria-disabled": "true" }, [bubble(), h("span", { class: "cm-send-label" }, ["发送"])]);
   const foot = h("div", { class: "cm-foot" }, [h("div", { class: "cm-foot-left" }, [toolRow, fieldRow]), send]);
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
+  // 自己画的光标（caret.ts）：系统光标比字高出一截。编辑器加载好以前按替身量，之后按编辑器量。
+  const stubAt = stubCaret(draft);
+  const cursor = makeCaret(box, (lean) => (ed ? ed.caret(lean) : stubAt()));
   const el = h("div", { class: "cm-compose" }, [box]);
   /** 出错的那一行长出来、收回去：和框一样跟（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
   const lift: Lift = { keep: o.lift?.keep ?? box, stick: o.lift?.stick };
@@ -359,15 +363,19 @@ export function makeComposer(o: ComposeOptions): Composer {
       placeholder: o.placeholder,
       onChange: (content) => {
         paintTools();
-        if (!content) return;
-        paintSend();
-        note = "";
-        if (!busy) setErr("");
+        if (content) {
+          paintSend();
+          note = "";
+          if (!busy) setErr("");
+        }
+        // 打字、挪光标的同一个事务里就画（不等 selectionchange，那要晚一点才来）；放在最后，出错也不耽误上面这些。
+        cursor.update();
       },
       onSubmit: () => go(),
       onEditMath: (latex, replace) => ask("math", latex, replace),
     });
     edit.replaceChildren(...holder.childNodes);
+    cursor.update();
     paintSend();
     // 读者正在替身里写：光标、选区放回同一处，同一帧接着写（第 1 条：还是那个输入的地方）。
     if (caret) ed.place(caret.marked, caret.anchor, caret.head);
@@ -516,6 +524,8 @@ export function makeComposer(o: ComposeOptions): Composer {
     restH = now;
     errH = e;
     o.onResize?.();
+    // 框变了（宽度变了重新折行、字体晚到）：光标按此刻重新量。
+    cursor.update();
   }).observe(box);
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、

@@ -364,6 +364,60 @@
   cursor: text;
 }
 
+/* 自己画的光标（caret.ts）：系统光标按字体的上下留白画，比字高出一截（15 像素的字光标 22.7 高、汉字 13）。脚本接管
+   以后（data-caret）系统光标透明，画一根约一个字高的墨色竖线，按那一行字的中线摆。一挪就实心，停下 0.53 秒才开始
+   闪（亮 0.53、灭 0.53，和系统一样的节奏）。
+   只在用鼠标的设备上接管：触屏上系统光标不高，iPhone 的选区手柄、放大镜也跟着光标的颜色走。高对比度模式下退回系统
+   光标（颜色由系统定）。减少动态效果时不闪。Windows 里调粗的文本光标网页读不到，这里照旧 1.5 宽。 */
+.cm-box {
+  position: relative;
+}
+
+.cm-caret {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) {
+  .cm-box[data-caret] .cm-editor {
+    caret-color: transparent;
+  }
+
+  .cm-caret:not([hidden]) {
+    display: block;
+  }
+}
+
+.cm-caret {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.5px;
+  height: 1.05em;
+  /* 从插入点往右让出 1 像素，落在两个字之间的缝里：居中摆会压到前一个字的右边，「abc」看着像「abd」；这套衬线字体的
+     c、e 右边那一笔几乎伸到字框的边，紧贴着画也像连在一起。 */
+  margin-left: 1px;
+  border-radius: 1px;
+  background: var(--ink);
+  pointer-events: none;
+  animation: cm-blink 1.06s steps(1, end) 0.53s infinite;
+}
+
+@keyframes cm-blink {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 减少动态效果：不闪（写在 .cm-caret 那条后面，一样高的选择器后面的赢）。 */
+@media (prefers-reduced-motion: reduce) {
+  .cm-caret {
+    animation: none;
+  }
+}
+
 .cm-editor {
   min-height: 40px;
   max-height: 18em;

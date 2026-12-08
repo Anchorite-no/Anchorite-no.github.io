@@ -38,8 +38,17 @@ export interface MdEditor {
   active(tool: Tool): boolean;
   /** 选中的字（链接、公式拿它当默认值）。 */
   selected(): string;
+  /**
+   * 光标在哪（屏幕坐标）：左边、那一行字的上下（字体的内容区）、那里的字号。选中了一段、没有焦点时是 null。
+   * 空的一行也算得准（ProseMirror 的 coordsAtPos），自己画光标用（caret.ts）。hint：自动换行的地方上一行末尾和
+   * 下一行开头是同一个位置，浏览器画在哪一边网页拿不到，由画光标的那边按最后一下操作猜（caret.ts 的 Lean）。
+   */
+  caret(hint?: Lean): { left: number; top: number; bottom: number; size: number } | null;
   destroy(): void;
 }
+
+/** 自动换行处光标靠哪一边：-1 上一行末尾，1 下一行开头；或者给一个点（点鼠标的那一点、上下键时原来的横坐标），挑离它近的。 */
+export type Lean = -1 | 1 | { x?: number; y?: number };
 
 export interface EditorOptions {
   text: string;
@@ -240,6 +249,27 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
     active(tool) {
       const name = { bold: "bold", italic: "italic", code: "code", link: "link", quote: "blockquote", bullet: "bulletList", ordered: "orderedList", codeBlock: "codeBlock", math: "inlineMath" }[tool];
       return editor.isActive(name);
+    },
+    caret(hint?: Lean) {
+      const { view, state } = editor;
+      // 只认普通的文字光标：块公式前后的 GapCursor 由 ProseMirror 自己画一条横线，这里不再画一根。
+      if (!view.hasFocus() || !(state.selection instanceof TextSelection) || !state.selection.empty) return null;
+      const head = state.selection.head;
+      const up = view.coordsAtPos(head, -1);
+      const down = view.coordsAtPos(head, 1);
+      // 同一行（不在自动换行处）两边一样；在换行处按 hint 挑。
+      let c = down;
+      if (Math.abs(up.top - down.top) > 1) {
+        const lean = hint ?? -1;
+        if (lean === -1) c = up;
+        else if (lean !== 1) {
+          const d = (k: typeof up) => (lean.y !== undefined ? Math.abs((k.top + k.bottom) / 2 - lean.y) : Math.abs(k.left - (lean.x ?? 0)));
+          c = d(up) <= d(down) ? up : down;
+        }
+      }
+      const at = view.domAtPos(head).node;
+      const el = at instanceof Element ? at : at.parentElement;
+      return { left: c.left, top: c.top, bottom: c.bottom, size: parseFloat(getComputedStyle(el ?? view.dom).fontSize) };
     },
     destroy: () => editor.destroy(),
   };
