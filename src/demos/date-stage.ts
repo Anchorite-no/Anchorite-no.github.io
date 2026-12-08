@@ -180,7 +180,7 @@ function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): v
 /**
  * 直线走的一段，照它此刻的状态（位置、速度、瞄准点连同前面几级）用频率 `fr`、瞄准点 `o` 往下走，多久以后只剩不到
  * `still` 像素（秒）。用弹簧的副本算；同向接着走的那几根，副本先按这个频率摆好瞄准点（和真的一样）。和 morph.ts 里
- * 同名的那个一样，只是舞台里没有拐弯的路。
+ * 同名的那个一样。
  */
 function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   const h = SUB;

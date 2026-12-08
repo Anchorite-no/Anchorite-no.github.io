@@ -15,13 +15,9 @@
 // 段是普通的行内元素：Ctrl F 能跨段搜到整句，读屏也连着念。
 // 换页、滚动、半路再换页，弹簧的状态都不变，只换目标（或者换坐标系），所以随时可打断、速度不断。
 //
-// 绕着走（引擎留着这个能力，现在没有元素用：月日原先绕标题右上角走，用户判断动作很快，绕路只会多走一大段、
-// 和走直线的年份不像一起的，就改回了直线）：两页里它和旁边东西的相对位置变了，走直线会从旁边那个
-// 东西身上斜切过去，非绕不可时走一条拐弯的路：从起点先朝拐角去，再转向终点（贝塞尔曲线）。拐角由两页各自声明
-// （data-corner）：一页说「拐角的横坐标取我这里」，另一页说「纵坐标取我这里」，所以去和回是同一个拐角、同一条路。
-// 走到路上哪儿由一根弹簧管（进度 0 到 1），和别的东西同一个手感；半路掉头就把进度镜像过去，还在这条路上倒着走。
-// 进度按路长算：进度一半就是走了这条路的一半。和它一起走直线的东西（年份）每一帧也走完自己那段的同样几成，
-// 所以看上去同步出发、同步到达；按曲线参数算的话，先上升的那一小段会占掉一大截进度，它就显得比年份慢。
+// 都走直线：横、竖、字号各一根弹簧。两页里它和旁边东西的相对位置变了、走直线会从旁边那个东西身上斜切过去，也不绕。
+// 月日原先绕着标题右上角走过一版（两页各自声明拐角，沿贝塞尔曲线走），用户判断动作很快，绕路只会多走一大段、
+// 和走直线的年份不像一起的，改回了直线。那套绕路的引擎后来没有元素用，删掉了（2026-12-08），要用时从 git 里取。
 //
 // 手感：飞的东西都用 feel.ts 的 FLY（瞄准点过四级低通，速度曲线是钟形：起步慢、中间快、快到了减速），不用全站那根
 // 一下冲到最快的；从静止起步、看得清从哪到哪。卷开正文的进度和标题同一个手感。
@@ -48,8 +44,8 @@
 // 新的随新页面升上来。正在飞的接着飞。一个整体（日期）两头都按每一部分算：起点看不见的那部分在看得见的同伴旁边
 // 淡出来、跟着走；终点看不见的那部分倒过来，留在离开的那一页上跟着同伴走、随那一页淡掉。
 //
-// 正在飞的时候换页去了别处：另起一条路，开头顺着此刻的速度，后半段照旧朝拐角，速度接得上。
-// 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
+// 正在飞的时候排版变了（窗口变了、字体或晚到的样式表到了）、终点挪了：重新量目标，弹簧从此刻的位置和速度接着追
+// （relayout）。
 
 import { boost, flyAim, flyFreq, moveAim, moveFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { headOf } from "./head.ts";
@@ -77,10 +73,6 @@ interface Mover {
   /** 此刻加上去的相对定位偏移。 */
   ox: number;
   oy: number;
-  /** 绕着走的路（没有就是直线，x、y 各走各的弹簧）。 */
-  path: Path | null;
-  /** 这一程两页声明的拐角：[起点那一页, 终点那一页]（data-corner）。 */
-  corner: [string | undefined, string | undefined] | null;
   /** 这一程慢半拍（要去的那一页在它身上标了 data-lag）。 */
   lag: boolean;
   /** 属于哪一个整体（要去的那一页给的 data-whole）：一个整体的各部分对齐「看着停住」的那一刻。 */
@@ -101,42 +93,10 @@ interface Mover {
   born?: number;
   /**
    * 半路被接手、照原来的劲接着走的那几根弹簧，接手那一刻的加速度（掉头的那根没有）。这一程的频率倍数定下来以后，
-   * 按最终的倍数把瞄准点摆好，加速度才接得上（见 keep）。p 是沿路走的进度。
+   * 按最终的倍数把瞄准点摆好，加速度才接得上（见 keep）。
    */
-  hand?: { x?: number; y?: number; s?: number; p?: number };
+  hand?: { x?: number; y?: number; s?: number };
 }
-
-export type { Pt };
-
-/** 一段三次贝塞尔：起点 a、两个控制点 c1 c2、终点 b（文档坐标），arc 是它的路长表。 */
-export interface Seg {
-  a: Pt;
-  c1: Pt;
-  c2: Pt;
-  b: Pt;
-  arc: Arc;
-}
-
-/**
- * 一条拐弯的路：一段或几段三次贝塞尔首尾相接。半路排版变了，路在此刻被切成两段，走过的那段留着，
- * 掉头时还能原路倒回去。len 是全长。进度 p 是一根弹簧，按路长算（0 到 1）。走的时候 x、y 由它算出来。
- * home 是起点所在的那一页（pageKey）：从某一页上的位置出发的路才记；从半空另起的路记 null，
- * 这样掉头时只有起点真在要回去的那一页上，才原路倒回去。
- */
-interface Path {
-  segs: Seg[];
-  len: number;
-  p: Spring;
-  home: string | null;
-}
-
-/** 路长表：把曲线参数等分成 ARC_STEPS 段，cum[i] 是从起点走到第 i 个分点的路长，len 是全长。 */
-export interface Arc {
-  len: number;
-  cum: number[];
-}
-
-const ARC_STEPS = 64;
 
 /** 正在离开的一页：整块留在屏幕上原来的地方淡掉。半路又要回到这一页，就把它拿回来，不再导入一份新的。 */
 interface Leaving {
@@ -167,24 +127,6 @@ const reflows = new Map<Mover, Planned>();
  */
 export function offsetFor(want: number, measured: number, current: number): number {
   return want - (measured - current);
-}
-
-/** 路上进度 t 处的位置（三次贝塞尔）。纯函数，测试用。 */
-export function onCurve(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
-  const u = 1 - t;
-  const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-  return [0, 1].map((i) => k[0] * a[i] + k[1] * c1[i] + k[2] * c2[i] + k[3] * b[i]) as Pt;
-}
-
-/** 进度每走 1，位置走多少（路的切向，乘上进度的速度就是位置的速度）。纯函数，测试用。 */
-export function curveSlope(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
-  const u = 1 - t;
-  return [0, 1].map((i) => 3 * u * u * (c1[i] - a[i]) + 6 * u * t * (c2[i] - c1[i]) + 3 * t * t * (b[i] - c2[i])) as Pt;
-}
-
-/** 进度每走 1，切向变多少（路的二阶导，算拐弯的向心加速度用）。纯函数，测试用。 */
-export function curveBend(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
-  return [0, 1].map((i) => 6 * (1 - t) * (c2[i] - 2 * c1[i] + a[i]) + 6 * t * (b[i] - 2 * c2[i] + c1[i])) as Pt;
 }
 
 /**
@@ -227,17 +169,7 @@ export function paceTo(d: number, stop: number, still: number, freq: number, o: 
  */
 function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
   const h = SUB;
-  const P = m.path;
   const hand = m.hand;
-  if (P) {
-    const p = P.p.clone();
-    aimAt(p, hand?.p, 1, fr);
-    for (let t = 0; t < 10; t += h) {
-      if ((1 - p.x) * P.len < still) return t;
-      p.step(1, fr, h, o);
-    }
-    return 10;
-  }
   const x = m.x.clone();
   const y = m.y.clone();
   aimAt(x, hand?.x, m.lx, fr);
@@ -302,142 +234,6 @@ export function matchPart(d: number, far: number, still: number, freq: number, o
   return [paceAt(lo), lo];
 }
 
-/** 量一条路的路长表。纯函数，测试用。 */
-export function arcOf(a: Pt, c1: Pt, c2: Pt, b: Pt): Arc {
-  const cum = [0];
-  let prev = a;
-  for (let i = 1; i <= ARC_STEPS; i++) {
-    const q = onCurve(a, c1, c2, b, i / ARC_STEPS);
-    cum.push(cum[i - 1] + Math.hypot(q[0] - prev[0], q[1] - prev[1]));
-    prev = q;
-  }
-  return { len: cum[ARC_STEPS], cum };
-}
-
-/** 走完全长的 s（0 到 1）时，曲线参数是多少。纯函数，测试用。 */
-export function paramAt(arc: Arc, s: number): number {
-  const f = Math.min(Math.max(s, 0), 1);
-  if (arc.len <= 0) return f;
-  const want = f * arc.len;
-  let lo = 0;
-  let hi = ARC_STEPS;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (arc.cum[mid] < want) lo = mid;
-    else hi = mid;
-  }
-  const seg = arc.cum[hi] - arc.cum[lo];
-  return (lo + (seg > 0 ? (want - arc.cum[lo]) / seg : 0)) / ARC_STEPS;
-}
-
-/** 一段（带上路长表）。纯函数，测试用。 */
-export function segOf(a: Pt, c1: Pt, c2: Pt, b: Pt): Seg {
-  return { a, c1, c2, b, arc: arcOf(a, c1, c2, b) };
-}
-
-/** 几段接成一条路。 */
-function pathOf(segs: Seg[], p: Spring, home: string | null): Path {
-  return { segs, len: segs.reduce((n, g) => n + g.arc.len, 0), p, home };
-}
-
-const startOf = (P: Path): Pt => P.segs[0].a;
-const endOf = (P: Path): Pt => P.segs[P.segs.length - 1].b;
-
-/** 走完全长的 s（0 到 1）时在第几段、那一段的曲线参数是多少。纯函数，测试用。 */
-export function locate(segs: Seg[], s: number): [number, number] {
-  const len = segs.reduce((n, g) => n + g.arc.len, 0);
-  const want = Math.min(Math.max(s, 0), 1) * len;
-  let from = 0;
-  for (let i = 0; i < segs.length; i++) {
-    const L = segs[i].arc.len;
-    if (want <= from + L || i === segs.length - 1) return [i, paramAt(segs[i].arc, L > 0 ? (want - from) / L : 0)];
-    from += L;
-  }
-  return [0, 0];
-}
-
-/**
- * 进度 s 处的位置和走的方向（单位向量）。s 超出 0 到 1（带着速度冲过头）时，沿端点的方向往外延伸，
- * 不在端点停死。纯函数，测试用。
- */
-export function placeOn(segs: Seg[], s: number): [Pt, Pt] {
-  const [i, u] = locate(segs, s);
-  const g = segs[i];
-  const [x, y] = onCurve(g.a, g.c1, g.c2, g.b, u);
-  let [kx, ky] = curveSlope(g.a, g.c1, g.c2, g.b, u);
-  // 拐角和端点重合时那一头的切向是 0：退一步，取相邻控制点的方向（切向在那一头的极限方向）。
-  if (Math.hypot(kx, ky) <= 1e-9) [kx, ky] = u < 0.5 ? [g.c2[0] - g.a[0], g.c2[1] - g.a[1]] : [g.b[0] - g.c1[0], g.b[1] - g.c1[1]];
-  const k = Math.hypot(kx, ky);
-  const t: Pt = k > 1e-9 ? [kx / k, ky / k] : [0, 0];
-  const over = (s > 1 ? s - 1 : s < 0 ? s : 0) * segs.reduce((n, q) => n + q.arc.len, 0);
-  return [[x + t[0] * over, y + t[1] * over], t];
-}
-
-/** 路上走完全长 s 的地方。纯函数，测试用。 */
-export function pointAt(segs: Seg[], s: number): Pt {
-  const [i, u] = locate(segs, s);
-  const g = segs[i];
-  return onCurve(g.a, g.c1, g.c2, g.b, u);
-}
-
-/**
- * 整条路平移 `d`（换坐标系）。每一段都换成新的点，不在原处改：切开的两段共用接点，原处改会把接点挪两次。
- * 平移不改路长，路长表照搬。纯函数，测试用。
- */
-export function shifted(segs: Seg[], d: Pt): Seg[] {
-  const mv = (q: Pt): Pt => [q[0] + d[0], q[1] + d[1]];
-  return segs.map((g) => ({ a: mv(g.a), c1: mv(g.c1), c2: mv(g.c2), b: mv(g.b), arc: g.arc }));
-}
-
-/** 倒过来的路：段的次序和每一段都倒过来，经过的是同一串点。纯函数，测试用。 */
-export function backward(segs: Seg[]): Seg[] {
-  return segs
-    .slice()
-    .reverse()
-    .map((g) => segOf(g.b, g.c2, g.c1, g.a));
-}
-
-/** 在曲线参数 t 处把一段切成两段（de Casteljau），两段接起来就是原来那段。纯函数，测试用。 */
-export function split(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): [[Pt, Pt, Pt, Pt], [Pt, Pt, Pt, Pt]] {
-  const mix = (p: Pt, q: Pt): Pt => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-  const q0 = mix(a, c1);
-  const q1 = mix(c1, c2);
-  const q2 = mix(c2, b);
-  const r0 = mix(q0, q1);
-  const r1 = mix(q1, q2);
-  const m = mix(r0, r1);
-  return [
-    [a, q0, r0, m],
-    [m, r1, q2, b],
-  ];
-}
-
-/** 切开后剩下的那一段 [此刻的位置, r1, r2, 终点]。纯函数，测试用。 */
-export function rest(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): [Pt, Pt, Pt, Pt] {
-  return split(a, c1, c2, b, t)[1];
-}
-
-/**
- * 一程的两个控制点。从静止起步（`v` 不给）：就是从 a 朝拐角 c、再转向 b 的那条二次曲线（升成三次，同一条线）。
- * 正在动（`v` 是此刻的速度，`w` 是定远近的尺度，取弹簧的角频率）：第一个控制点顺着此刻的速度、离起点 |v|/(3w)，
- * 路的开头就朝着此刻在走的方向；第二个照旧朝拐角，后半程还是绕着走。纯函数，测试用。
- */
-export function controls(a: Pt, b: Pt, c: Pt, v?: Pt, w = 1): [Pt, Pt] {
-  const c2: Pt = [b[0] + (2 / 3) * (c[0] - b[0]), b[1] + (2 / 3) * (c[1] - b[1])];
-  if (!v) return [[a[0] + (2 / 3) * (c[0] - a[0]), a[1] + (2 / 3) * (c[1] - a[1])], c2];
-  return [[a[0] + v[0] / (3 * w), a[1] + v[1] / (3 * w)], c2];
-}
-
-/**
- * 拐角在哪：起点那一页声明 `from`、终点那一页声明 `to`（"x" 或 "y"：拐角的这个坐标取在我这一页的位置）。
- * 一页取横坐标、另一页取纵坐标才拐弯；否则返回 null，走直线。纯函数，测试用。
- */
-export function corner(a: Pt, b: Pt, from?: string, to?: string): Pt | null {
-  if (from === "x" && to === "y") return [a[0], b[1]];
-  if (from === "y" && to === "x") return [b[0], a[1]];
-  return null;
-}
-
 /** 会动的那几段：切过段的是每一段，没切的就是它自己。 */
 function partsOf(el: HTMLElement): HTMLElement[] {
   const segs = [...el.querySelectorAll<HTMLElement>("[data-seg]")];
@@ -486,8 +282,6 @@ function capture(el: HTMLElement, key: string): { mover: Mover; resting: boolean
     ls: fs,
     ox: 0,
     oy: 0,
-    path: null,
-    corner: null,
     lag: false,
     whole: undefined,
     pace: 1,
@@ -581,18 +375,9 @@ const tick = (dt: number): boolean => {
     // 这一帧才从静止起步的：只算起步以后过去的时间（见 morphSwap）。
     const d = m.born === undefined ? dt : since(m.born, dt);
     m.born = undefined;
-    let there: boolean;
-    if (m.path) {
-      const P = m.path;
-      P.p.step(1, frm, d, aim);
-      walk(m, P);
-      const end = endOf(P);
-      there = Math.hypot(m.x.x - end[0], m.y.x - end[1]) < 0.05 && Math.hypot(m.x.v, m.y.v) < 0.5;
-    } else {
-      m.x.step(m.lx, frm, d, aim);
-      m.y.step(m.ly, frm, d, aim);
-      there = m.x.settled(m.lx, 0.05) && m.y.settled(m.ly, 0.05);
-    }
+    m.x.step(m.lx, frm, d, aim);
+    m.y.step(m.ly, frm, d, aim);
+    const there = m.x.settled(m.lx, 0.05) && m.y.settled(m.ly, 0.05);
     m.s.step(m.ls, frm, d, aim);
     if (there && m.s.settled(m.ls, 0.01)) still.add(key);
     live.push(m);
@@ -633,8 +418,8 @@ function reflowInto(pl: Planned): void {
  * 这一程不再按换行的走法走（改去了第三处、两头的换行变了）：此刻的偏移连同它的速度、加速度一起并进弹簧，
  * 画出来的位置、速度、加速度都接得上（缝里正横着滑的那截不顿一下），之后按直线接着走。
  * 偏移跟着进度走，进度跟着字号走：偏移的速度 = 偏移对进度的变化率 × 进度的速度，加速度再加上二阶那一份；
- * 偏移对进度的变化率在此刻前后各取一点算。整根弹簧（连同瞄准点前面几级）先平移这么多，瞄准点再按 goStraight 的办法摆，
- * 让此刻的加速度正好是原来画出来的那么多；前面几级照旧往终点去，不往没偏移的地方拉。
+ * 偏移对进度的变化率在此刻前后各取一点算。整根弹簧（连同瞄准点前面几级）先平移这么多，瞄准点再摆在
+ * 让此刻的加速度正好是原来画出来的那么多的地方；前面几级照旧往终点去，不往没偏移的地方拉。
  */
 function bake(pl: Planned): void {
   const R = pl.plan;
@@ -671,7 +456,7 @@ function replan(ms: Mover[], resting: boolean): void {
     if (same && sameEnds(old.plan, ms.map((m): [number, number] => [m.lx, m.ly]), ms[0].ls)) return;
     bake(old);
   }
-  if (!resting || ms.length < 2 || ms.some((m) => m.path || reflows.has(m))) return;
+  if (!resting || ms.length < 2 || ms.some((m) => reflows.has(m))) return;
   const plan = planReflow(
     ms.map((m): [number, number] => [m.x.x, m.y.x]),
     ms.map((m): [number, number] => [m.lx, m.ly]),
@@ -686,141 +471,38 @@ function replan(ms: Mover[], resting: boolean): void {
   reflowInto(pl);
 }
 
-/** 按进度把位置和速度写进 x、y 两根弹簧：画的时候、改走直线的时候都从这里接着。 */
-function walk(m: Mover, P: Path): void {
-  // 进度冲过两头（带着速度换路时可能冲过一点再回来）：沿端点的方向往外延伸，不在端点停死，和直线走的一样。
-  const [[x, y], [tx, ty]] = placeOn(P.segs, P.p.x);
-  // 进度按路长算，所以速度大小就是全长乘进度的速度，方向沿着路。
-  const speed = P.len * P.p.v;
-  m.x.x = m.x.aim = x;
-  m.y.x = m.y.aim = y;
-  m.x.v = tx * speed;
-  m.y.v = ty * speed;
-}
-
-/**
- * 此刻的加速度（像素每秒²）。直线走的按 x、y 两根弹簧算；沿路走的是沿路方向的那一份（进度弹簧的快慢变化）
- * 加上拐弯的向心那一份（路的弯度乘速度的平方；冲过两头、在延长线上时没有）。`w` 是弹簧的角频率。
- */
+/** 此刻的加速度（像素每秒²）：横、竖两根弹簧各自的。`w` 是弹簧的角频率。 */
 function accelOf(m: Mover, w: number): Pt {
-  const P = m.path;
-  if (!P) return [w * w * (m.x.aim - m.x.x) - 2 * w * m.x.v, w * w * (m.y.aim - m.y.x) - 2 * w * m.y.v];
-  const s = P.p.x;
-  const [i, u] = locate(P.segs, s);
-  const g = P.segs[i];
-  const [kx, ky] = curveSlope(g.a, g.c1, g.c2, g.b, u);
-  const k = Math.hypot(kx, ky);
-  if (k <= 1e-9) return [0, 0];
-  const t: Pt = [kx / k, ky / k];
-  const along = P.len * (w * w * (P.p.aim - s) - 2 * w * P.p.v);
-  if (s <= 0 || s >= 1) return [t[0] * along, t[1] * along];
-  // 曲线参数每秒走多少：路长按 |切向| 摊到参数上。二阶导去掉切向那一份，乘它的平方，就是向心加速度。
-  const ud = (P.len * P.p.v) / k;
-  const [bx, by] = curveBend(g.a, g.c1, g.c2, g.b, u);
-  const bt = bx * t[0] + by * t[1];
-  return [t[0] * along + (bx - bt * t[0]) * ud * ud, t[1] * along + (by - bt * t[1]) * ud * ud];
-}
-
-/** 换成直线走：瞄准点放在让此刻加速度正好是 `a` 的地方，位置、速度、加速度都接得上，不急刹也不猛蹬。 */
-function goStraight(m: Mover, a: Pt, w: number): void {
-  m.path = null;
-  m.x.aim = m.x.x + (a[0] + 2 * w * m.x.v) / (w * w);
-  m.y.aim = m.y.x + (a[1] + 2 * w * m.y.v) / (w * w);
-  // 前面几级在沿路走时没人管（位置由进度算），留着的是旧的：从这个瞄准点出发，加速度照样接上。
-  m.x.pre.fill(m.x.aim);
-  m.y.pre.fill(m.y.aim);
+  return [w * w * (m.x.aim - m.x.x) - 2 * w * m.x.v, w * w * (m.y.aim - m.y.x) - 2 * w * m.y.v];
 }
 
 /**
- * 给一段定这一程怎么走（目标 lx、ly 已经量好）。`from`、`to` 是两页声明的拐角（data-corner），没有就走直线。
- * - 正在一条路上、这一程要回到这条路的起点（半路掉头）：同一条路倒着走，进度镜像过去，位置和速度接得上，
- *   瞄准点从此刻出发，就是先减速、停住、再沿原路回去。半路排版变过也一样：切过的路走过的那段还留着。掉头按页面认：路的起点就在
- *   要去的那一页（`there`）上，不按坐标认；那一页重新排过版、原来的起点挪了，差的那点交给 shiftEnd 挪过去。
- *   起点在半空的路（飞到一半另起的）不算，走下面「从此刻起新路」。
- * - 否则从此刻画出来的地方起一条新路。从静止起步的，路就是绕拐角的那条，进度也从静止起步：慢慢起步、中间快、
- *   到了减速（和直线走的那些同一根弹簧、同一个手感）；正在动、而且大体朝着新终点的，路的开头顺着此刻的速度，
- *   后半段照旧朝拐角，进度的速度按此刻的速率取，位置和速度接得上，瞄准点从此刻出发。
- * - 正在动、却背着新终点在走（飞到一半去了别处）：沿曲线走就得原速急转一个发夹弯，不像有质量的东西；
- *   交给直线的弹簧，先减速、停住、再折回去。
+ * 给一段定这一程怎么接着走（目标 lx、ly、ls 已经量好）。从静止起步的不用管。半路被接手的（见文件开头「半路被接手」）：
+ * 位置和速度接着，横、竖、字号各一根弹簧，各看新目标在哪：在背后（掉头）就从此刻出发、立刻开始刹；还在前面
+ * （又去了别处、大体同向）就照原来的劲接着走，越过新目标的截掉。`fr` 是它这一程的频率。
  */
-function route(m: Mover, resting: boolean, fr: number, here: string, there: string, from?: string, to?: string): void {
-  const w = 2 * Math.PI * fr;
-  const b: Pt = [m.lx, m.ly];
-  const old = m.path;
-  const o = flyAim(m.lag, m.aimK);
-  // 此刻的加速度：沿路走的按路算（x、y 两根弹簧这时由进度摆着，算不出来）。下面接手、换路都要从它接着。
-  const acc = accelOf(m, w);
+function takeOver(m: Mover, resting: boolean, fr: number): void {
   m.hand = undefined;
-  if (!resting) {
-    // 半路被接手（见文件开头「半路被接手」）：位置和速度接着。横、竖、字号各一根弹簧，各看新目标在哪：在背后（掉头）就
-    // 从此刻出发、立刻开始刹；还在前面（又去了别处、大体同向）就照原来的劲接着走，越过新目标的截掉。沿路走的那一程里
-    // 横、竖两根的瞄准点没人管，按此刻的速度、加速度摆（cruise）。
-    const sa = w * w * (m.s.aim - m.s.x) - 2 * w * m.s.v;
-    m.hand = {
-      x: handOver(m.x, m.lx, acc[0], fr, o, !!old),
-      y: handOver(m.y, m.ly, acc[1], fr, o, !!old),
-      s: handOver(m.s, m.ls, sa, fr, o, false),
-    };
-  }
-  if (old && old.home === there) {
-    const home = startOf(old);
-    const p = new Spring(1 - old.p.x);
-    p.v = -old.p.v;
-    // 瞄准点从此刻的位置重新出发：不留「还想往原处去」的那股劲（见文件开头「半路被接手」）。
-    p.aim = p.x;
-    // 倒过来以后，起点是原来的终点：那是正在离开的这一页上量出来的位置。
-    m.path = pathOf(backward(old.segs), p, here);
-    const d: Pt = [b[0] - home[0], b[1] - home[1]];
-    if (d[0] || d[1]) shiftEnd(m, m.path, d, w);
-    return;
-  }
-  const a: Pt = [m.x.x, m.y.x];
-  const c = corner(a, b, from, to);
-  if (!c) {
-    m.path = null;
-    return;
-  }
-  const p = new Spring(0);
-  if (resting) {
-    // 从静止起步的不出手。
-    const [c1, c2] = controls(a, b, c);
-    m.path = pathOf([segOf(a, c1, c2, b)], p, here);
-    return;
-  }
-  const v: Pt = [m.x.v, m.y.v];
-  if (v[0] * (b[0] - a[0]) + v[1] * (b[1] - a[1]) < 0) {
-    // 背着新终点在走：沿曲线就得原速急转发夹弯，交给直线的弹簧先刹住再折回。
-    m.path = null;
-    return;
-  }
-  // 正在动、朝着新终点：路的开头顺着此刻的速度，进度的速度 = 此刻的速率 / 全长，位置的速度就接上；
-  // 进度照此刻沿路的加速度接着走（和上面直线接手一样，不急刹）。进度是新的一根，瞄准点各级按此刻速度摆：刚起步就被接手时，
-  // 原来那股「正在加速」的劲会丢一截。现在没有元素声明拐角，走不到这里；用上时照 shiftEnd 的 carry 把原来的各级换过去
-  // （原来走直线的，把横竖两根的各级投影到新路开头的方向上）。
-  const [c1, c2] = controls(a, b, c, v, w);
-  m.path = pathOf([segOf(a, c1, c2, b)], p, null);
-  const L = m.path.len;
-  const speed = Math.hypot(v[0], v[1]);
-  const along = L > 0 && speed > 0 ? (acc[0] * v[0] + acc[1] * v[1]) / speed / L : 0;
-  p.cruise(L > 0 ? speed / L : 0, along, fr, o);
-  p.clip(1);
-  m.hand = { ...m.hand, p: along };
+  if (resting) return;
+  const w = 2 * Math.PI * fr;
+  // 三根弹簧此刻的加速度都在接手之前算好：接手会挪瞄准点。
+  const acc = accelOf(m, w);
+  const sa = w * w * (m.s.aim - m.s.x) - 2 * w * m.s.v;
+  m.hand = { x: handOver(m.x, m.lx, acc[0]), y: handOver(m.y, m.ly, acc[1]), s: handOver(m.s, m.ls, sa) };
 }
 
 /**
- * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`，之后按频率 `fr`、瞄准点 `o` 走）。
+ * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`）。
  * - 新目标在背后（掉头）：瞄准点从此刻出发、立刻开始刹，不往原处冲。返回 undefined。
  * - 还在前面：瞄准点各级原样接着，它们就是「正往前去」的真实状态，连正在加速的那股劲都在（全从此刻出发的话，四级要穿过
  *   四级才转得过来，正在飞的东西会被拉住、几乎停下再重新加速；按此刻速度重摆的话，刚起步时那股劲又丢了）。越过新目标的
- *   那几级截到新目标，不照原来的劲冲过头再回来。`stale`：各级没人管（沿路走时横竖两根），按此刻速度、加速度摆。
- *   返回接手那一刻的加速度，频率倍数定下来以后按它摆瞄准点（keep）。
+ *   那几级截到新目标，不照原来的劲冲过头再回来。返回接手那一刻的加速度，频率倍数定下来以后按它摆瞄准点（keep）。
  */
-function handOver(sp: Spring, target: number, a: number, fr: number, o: StepOptions, stale: boolean): number | undefined {
+function handOver(sp: Spring, target: number, a: number): number | undefined {
   if (sp.v * (target - sp.x) < 0) {
     sp.release(sp.v);
     return undefined;
   }
-  if (stale) sp.cruise(sp.v, a, fr, o);
   sp.clip(target);
   return a;
 }
@@ -841,58 +523,9 @@ function keep(m: Mover, fr: number): void {
   const h = m.hand;
   m.hand = undefined;
   if (!h) return;
-  if (m.path) aimAt(m.path.p, h.p, 1, fr);
-  else {
-    aimAt(m.x, h.x, m.lx, fr);
-    aimAt(m.y, h.y, m.ly, fr);
-  }
+  aimAt(m.x, h.x, m.lx, fr);
+  aimAt(m.y, h.y, m.ly, fr);
   aimAt(m.s, h.s, m.ls, fr);
-}
-
-/**
- * 正在一条路上，终点挪了 `d`（排版变了，或者掉头回到的那一页重排过）：在此刻把路切成两段，走过的那段原样留着
- * （掉头还能原路回去），只把最后一段的终点和第二个控制点挪 `d`。此刻的位置和走的方向不变，前面的路也只挪 `d` 这么多。
- * 全长变了，进度换算过去：走过的路长不变，速度和瞄准点按新旧全长的比例换，沿路的速率和加速度都不变。
- * 位置和速度接得上，但前面那段路的弯度会跟着变：字体到了这类几像素的 d 看不出来，整页重排那种大的 d 看得出路弯了一下。
- * 还在起点外面（带着速度冲出起点的延长线上）：不切，只挪终点，进度按全长比例换算，延长线上的位置不变。
- * 已经快到终点、没有剩下的路可切了，就交给直线的弹簧接着走（加速度照样接上）。
- */
-function shiftEnd(m: Mover, P: Path, d: Pt, w: number): void {
-  const s0 = P.p.x;
-  if (1 - s0 < 1e-4) {
-    goStraight(m, accelOf(m, w), w);
-    return;
-  }
-  const moveEnd = (segs: Seg[]): Seg[] => {
-    const last = segs[segs.length - 1];
-    const out = segs.slice();
-    out[out.length - 1] = segOf(last.a, last.c1, [last.c2[0] + d[0], last.c2[1] + d[1]], [last.b[0] + d[0], last.b[1] + d[1]]);
-    return out;
-  };
-  // 瞄准点连同前面几级都按新旧全长的比例换过去（离此刻差多少进度，换成同样的路长）。
-  const carry = (p: Spring, r: number): void => {
-    p.v = P.p.v * r;
-    p.aim = p.x + (P.p.aim - s0) * r;
-    p.pre = P.p.pre.map((a) => p.x + (a - s0) * r);
-  };
-  if (s0 <= 0) {
-    const p = new Spring(0);
-    m.path = pathOf(moveEnd(P.segs), p, P.home);
-    const r = m.path.len > 0 ? P.len / m.path.len : 0;
-    p.x = s0 * r;
-    carry(p, r);
-    return;
-  }
-  const [i, u] = locate(P.segs, s0);
-  const g = P.segs[i];
-  const [left, right] = split(g.a, g.c1, g.c2, g.b, u);
-  const segs = moveEnd([...P.segs.slice(0, i), segOf(...left), segOf(...right), ...P.segs.slice(i + 1)]);
-  const walked = segs.slice(0, i + 1).reduce((n, q) => n + q.arc.len, 0);
-  const p = new Spring(0);
-  m.path = pathOf(segs, p, P.home);
-  const r = m.path.len > 0 ? P.len / m.path.len : 0;
-  p.x = m.path.len > 0 ? walked / m.path.len : 0;
-  carry(p, r);
 }
 
 /** 排版可能变了（窗口变了、字体或晚到的样式表到了）：重新量目标，从此刻的样子接着画。 */
@@ -906,15 +539,6 @@ export function relayout(): void {
   for (const pl of new Set(reflows.values())) {
     const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
     if (!sameEnds(pl.plan, to, pl.parts[0].ls, 0.25, 1e-3)) bake(pl);
-  }
-  const w0 = 2 * Math.PI * flyFreq();
-  for (const m of all) {
-    const w = w0 * m.pace;
-    // 目标没变（字体到了、排版没动这一段）就照原路走；变了就只把路的后半段跟着挪。
-    if (!m.path) continue;
-    const end = endOf(m.path);
-    const d: Pt = [m.lx - end[0], m.ly - end[1]];
-    if (Math.abs(d[0]) > 1e-3 || Math.abs(d[1]) > 1e-3) shiftEnd(m, m.path, d, w);
   }
   paint(all);
 }
@@ -1063,7 +687,7 @@ function unpair(p: Pair): void {
 
 /**
  * 一对换一处落脚（新页面上同一个东西的另一处）：原来那一处放回去，el 的属性换成新这一处的，挪进去。
- * 慢不慢半拍、属于哪个整体、拐角也照新这一处。
+ * 慢不慢半拍、属于哪个整体也照新这一处。
  */
 function moveSlot(p: Pair, to: HTMLElement): void {
   p.el.replaceWith(p.slot);
@@ -1077,7 +701,6 @@ function moveSlot(p: Pair, to: HTMLElement): void {
   for (const m of p.movers) {
     m.lag = to.dataset.lag !== undefined;
     m.whole = p.whole;
-    m.corner = [m.corner?.[0], to.dataset.corner];
   }
 }
 
@@ -1251,8 +874,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     const parts = partsOf(el);
     const keys = parts.map((_, i) => keyOf(i));
     const flying = flyingOf(el);
-    // 拐角是两页各自声明的：属性换成新页面的之前先记下旧页面那一份。
-    const bend: [string | undefined, string | undefined] = [el.dataset.corner, slot.dataset.corner];
     // 谁慢半拍由要去的那一页定：打开文章时标题后到，回列表时年份和月日后到（倒过来放，最后到的最先走）。
     const lag = slot.dataset.lag !== undefined;
     const whole = slot.dataset.whole;
@@ -1260,7 +881,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       const g = capture(part, keys[i]);
       // 配上了对、作为同一个东西挪进新页面：从这一刻起它就是那一页上的它，不再是跟着同伴出现的那部分。
       companions.delete(g.mover);
-      g.mover.corner = bend;
       g.mover.lag = lag;
       g.mover.whole = whole;
       return g;
@@ -1353,7 +973,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       m.y.shift(dy);
       m.lx += dx;
       m.ly += dy;
-      if (m.path) m.path = { ...m.path, segs: shifted(m.path.segs, [dx, dy]) };
     }
   }
   measureTargets(list);
@@ -1440,7 +1059,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     // 上面已经跟着同伴掉头的（上一程在同伴旁边淡出来、飞到一半又后退）：交给上面那段，不再当一个停着的重算一遍。
     if (moving.some((g) => g.mover.el === part)) continue;
     const { mover: m } = capture(part, key);
-    m.corner = null;
     m.lag = mate.lag;
     m.whole = whole;
     const rx = m.x.x - mate.x.x;
@@ -1466,7 +1084,6 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       if (!mate) continue;
       partsOf(slot).forEach((part, i) => {
         const got = capture(part, besideKey(slot.dataset.morph ?? "", i, mate.mover));
-        got.mover.corner = null;
         got.mover.lag = slot.dataset.lag !== undefined;
         got.mover.whole = w;
         fresh.push({ mover: got.mover, resting: mate.resting, mate: mate.mover });
@@ -1477,17 +1094,14 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       for (const { mover: m, mate } of fresh) {
         // 和同伴是同一个运动状态：位置、速度、瞄准点连同前面几级都照抄同伴的，整体挪开两者目标之差。只抄位置和速度的话，
         // 它的瞄准点全堆在此刻的位置上，同伴被接手接着飞时它却像从此刻出发、一出现就急刹，一串日期在半空拉开。
-        // 同伴正沿路走（横竖两根的瞄准点没人管）：按同伴此刻的速度、加速度摆（cruise）。这一程的频率倍数、瞄准点倍数、
-        // 慢不慢半拍也照抄：同一个瞄准点按不同的角频率读，加速度就不一样，开头几帧会和同伴拉开再合上。
+        // 这一程的频率倍数、瞄准点倍数、慢不慢半拍也照抄：同一个瞄准点按不同的角频率读，加速度就不一样，
+        // 开头几帧会和同伴拉开再合上。
         [m.pace, m.aimK, m.lag] = [mate.pace, mate.aimK, mate.lag];
-        const w = 2 * Math.PI * flyFreq() * mate.pace;
-        const acc = mate.path ? accelOf(mate, w) : null;
-        ([[m.x, mate.x, m.lx - mate.lx, 0], [m.y, mate.y, m.ly - mate.ly, 1]] as const).forEach(([sp, of, d, k]) => {
+        ([[m.x, mate.x, m.lx - mate.lx], [m.y, mate.y, m.ly - mate.ly]] as const).forEach(([sp, of, d]) => {
           sp.x = of.x + d;
           sp.v = of.v;
           sp.aim = of.aim + d;
           sp.pre = of.pre.map((q) => q + d);
-          if (acc) sp.cruise(of.v, acc[k], flyFreq() * mate.pace, flyAim(mate.lag, mate.aimK));
         });
         m.s.hold(m.ls);
         companions.set(m, { mate, rx: m.lx - mate.lx, ry: m.ly - mate.ly });
@@ -1507,17 +1121,17 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     ms.push(got);
     wholes.set(got.mover.whole, ms);
   }
-  // 先定每一段这一程怎么走（路线）：从静止起步的先按平常的手感，半路被接手的在 route 里接手，下面再按整体调。
+  // 先定每一段这一程怎么接着走：从静止起步的先按平常的手感，半路被接手的在 takeOver 里接手，下面再按整体调。
   const now = performance.now();
   for (const { mover, resting } of moving) {
     // 从静止起步的不出手：弹簧从静止追目标，瞄准点低通，起步慢、中间快、快到了减速，像真的有质量的东西，
     // 看得清它从哪来、到哪去（按下那一帧的「收到了」由按下的样子给，不靠这里抢第一帧）。正在动的保留此刻的速度。
     // 从静止起步的记下这一刻：它的第一帧只算这以后过去的时间（上一程还在飞、循环一直在跑时，上一帧到这一帧隔着换页那一大段活）。
     if (resting) [mover.pace, mover.aimK, mover.born] = [1, 1, now];
-    route(mover, resting, fr * mover.pace, opts.leaving, opts.coming, mover.corner?.[0], mover.corner?.[1]);
+    takeOver(mover, resting, fr * mover.pace);
   }
-  // 再按整体调（路线定了，路长按真的路算：走曲线的按路长，走直线的按直线距离）。
-  const left = (m: Mover): number => (m.path ? (1 - m.path.p.x) * m.path.len : Math.hypot(m.lx - m.x.x, m.ly - m.y.x));
+  // 再按整体调。还剩多远：到目标的直线距离。
+  const left = (m: Mover): number => Math.hypot(m.lx - m.x.x, m.ly - m.y.x);
   for (const ms of wholes.values()) {
     // 一个整体的各部分慢不慢半拍是一样的（同一页给的 data-lag），瞄准点按这一程的取。
     const aim = flyAim(ms[0].mover.lag);
