@@ -8,7 +8,7 @@ import { feel } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
-import { yieldScroll } from "../../motion/raise.ts";
+import { yieldScroll } from "../raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
@@ -92,7 +92,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     if (!a) return;
     const r = rangeOf(p.map, a.start, a.end).getBoundingClientRect();
     const head = headOf();
-    // 评论框正在收、页面正跟着落下来，或者点完了才开始收（src/motion/raise.ts）：页面归这一下，那边撒手、滚完以前
+    // 评论框正在收、页面正跟着落下来，或者点完了才开始收（src/site/raise.ts）：页面归这一下，那边撒手、滚完以前
     // 也不再跟，不然平滑滚动头一帧就被它拽回去。
     yieldScroll();
     scrollTo({ top: scrollY + r.top - head - 48, behavior: "smooth" });
@@ -147,7 +147,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
       auth: authFor(p),
-      // 读到底点开：框的底边不动，往上长（src/motion/raise.ts）。
+      // 读到底点开：框的底边不动，往上长（src/site/raise.ts）。
       lift: { stick: true },
       keep: (text) => saveKept({ post: p.post, where: "post", text }),
       text: text ?? composer?.value() ?? "",
@@ -157,7 +157,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
         if (!list.querySelector(".cm-list")) list.replaceChildren(renderList(p, null));
         const el = renderComment(p, thread, comment);
         list.querySelector(".cm-list")!.append(el);
-        // 读者在这里发的：长出屏幕的那一截往上挤（src/motion/raise.ts）。别处发的补上来（take）不挤。
+        // 读者在这里发的：长出屏幕的那一截往上挤（src/site/raise.ts）。别处发的补上来（take）不挤。
         grow(el, 1, undefined, {});
         paintCount();
       },

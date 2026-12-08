@@ -17,7 +17,7 @@
 import { moveAim, moveFreq, RAISE } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
-import { nudge, Raise } from "../../motion/raise.ts";
+import { nudge, Raise } from "../raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError, type Me } from "./api.ts";
 import { inputCaret, makeCaret, stubCaret, type CaretRect } from "./caret.ts";
@@ -99,7 +99,7 @@ export interface ComposeOptions {
    */
   keep(text: string): void;
   /**
-   * 框变高、长出屏幕时视角往上抬，要留在屏幕里的那一块（src/motion/raise.ts、grow.ts 的 Lift）：默认是框自己；
+   * 框变高、长出屏幕时视角往上抬，要留在屏幕里的那一块（src/site/raise.ts、grow.ts 的 Lift）：默认是框自己；
    * 回复框是「回复」那一行（看得见在回谁）。stick：读到底时贴着底往上长（文末的框）。
    */
   lift?: Lift;
@@ -420,7 +420,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     return true;
   };
 
-  /** 这一程滚动跟不跟、跟几成：长完会超出屏幕的那一截，视角往上抬那么多（src/motion/raise.ts）。 */
+  /** 这一程滚动跟不跟、跟几成：长完会超出屏幕的那一截，视角往上抬那么多（src/site/raise.ts）。 */
   let raise: Raise | null = null;
   const animate = () => {
     if (!animating) {
@@ -624,7 +624,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   );
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，和展开
-  // 同一条规矩：超出屏幕的那一截同一帧往上挤（src/motion/raise.ts 的 nudge）。开收的路上由那一程自己管。
+  // 同一条规矩：超出屏幕的那一截同一帧往上挤（src/site/raise.ts 的 nudge）。开收的路上由那一程自己管。
   // 打字（按键、输入、粘贴）之前、或者上一次处理完框长高时，页面滚到了哪：编辑器会自己把光标滚进屏幕，多一行时「变之前
   // 在不在界线外」要把它这一下滚的加回去再判断（nudge 的 shift）；挪多少照旧按此刻。只认刚打过字的（RAISE.typed）。
   let typedY = NaN;

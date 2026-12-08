@@ -12,7 +12,8 @@
 
 import { headOf } from "../motion/head.ts";
 import { onArrive } from "../motion/morph/swap.ts";
-import { onRoute, pageKey } from "../motion/route.ts";
+import { pageKey } from "../nav/logic.ts";
+import { onRoute } from "../nav/router.ts";
 import { goalOf, onFold } from "./fold.ts";
 import { stringList } from "./storage.ts";
 

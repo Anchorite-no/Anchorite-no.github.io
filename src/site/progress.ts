@@ -9,7 +9,7 @@
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
-import { onRoute } from "../motion/route.ts";
+import { onRoute } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
 
 /** 读了几成：滚了多远 ÷ 滚到正文底边碰到屏幕底边要滚多远。 */

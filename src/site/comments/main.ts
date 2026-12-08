@@ -5,7 +5,7 @@
 // 整页去登录回来的（小窗口被拦了）：网址上带着 #comments-login，拿它换令牌；登录前写着的字照记下的放回原来那一块。
 // 小窗口登录，原来那页还停在同一篇上时，带过来的只是 # 后面那截、页面不重新加载：hashchange 也听。
 
-import { onRoute } from "../../motion/route.ts";
+import { onRoute } from "../../nav/router.ts";
 import { ApiError, makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
 import type { Composer } from "./compose.ts";
@@ -32,7 +32,7 @@ function init(): void {
   const sectionEl = body?.querySelector<HTMLElement>("[data-comments]");
   if (!article || !body || !prose || !sectionEl) return;
 
-  // 后退回来的页面可能是离开那一刻的一份拷贝（src/motion/route.ts 存的），上一回加的东西还在里面：
+  // 后退回来的页面可能是离开那一刻的一份拷贝（src/nav/router.ts 存的），上一回加的东西还在里面：
   // 线和气泡那一层、小条、浮层、句尾的插槽（插槽把文本节点切开了，拿掉以后合回去）、文末填进去的。先清掉。
   for (const el of body.querySelectorAll("[data-comments-ui]")) {
     const parent = el.parentNode;

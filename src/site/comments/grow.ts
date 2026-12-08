@@ -2,7 +2,7 @@
 // 速度和它的下沿一样（和折叠块一个说法，src/site/fold.ts）。里面的字不动，动的是能看见的范围。
 // 半路又要收（回复框点了取消）：从此刻的高度和速度掉头。
 // 读者在这里直接引起的（点开的回复框、在这里发出去的那一条）：长完会超出屏幕的那一截，把视角往上抬那么多
-// （src/motion/raise.ts）。别处发的、这里补上的那一条不挤：读者的眼睛在别处（浮层、那一句话上），挤了就把他
+// （src/site/raise.ts）。别处发的、这里补上的那一条不挤：读者的眼睛在别处（浮层、那一句话上），挤了就把他
 // 正看着的东西挪走了。
 //
 // 长的东西自己上下不能有内边距、边框：高设成 0 也还剩那一截，新的一条第一帧就冒出来（一条评论上下各 12、顶上一条线的话，
@@ -11,11 +11,11 @@
 
 import { moveAim, moveFreq } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
-import { Raise } from "../../motion/raise.ts";
+import { Raise } from "../raise.ts";
 import { Spring } from "../../motion/spring.ts";
 
 /**
- * 长出屏幕的那一截把视角往上抬（src/motion/raise.ts）；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）；
+ * 长出屏幕的那一截把视角往上抬（src/site/raise.ts）；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）；
  * stick：读到底时贴着底，长出来的整截都往上挤（文末的评论框）。
  */
 export interface Lift {

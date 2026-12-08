@@ -33,9 +33,9 @@
 // - 几个东西同时变（回复框收起、新的一条同时长出来）：各自那份加在一起。
 // - 一下子长高的（框开好以后打字多了一行）：同一条规矩，同一帧跟上（nudge）。
 
-import { RAISE } from "./feel.ts";
-import { headOf } from "./head.ts";
-import { run } from "./loop.ts";
+import { RAISE } from "../motion/feel.ts";
+import { headOf } from "../motion/head.ts";
+import { run } from "../motion/loop.ts";
 
 /** 想让页面滚到哪。不取整：页面实际滚到的地方按屏幕像素取整，取整的零头不累积。 */
 let want = 0;

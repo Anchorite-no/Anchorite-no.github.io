@@ -11,7 +11,7 @@ import {
   stepTrail,
   type ClickInfo,
   type KeyInfo,
-} from "./route.ts";
+} from "./logic.ts";
 
 const here = "https://anchorite-no.github.io/";
 const plain: ClickInfo = { button: 0, meta: false, ctrl: false, shift: false, alt: false, defaultPrevented: false };

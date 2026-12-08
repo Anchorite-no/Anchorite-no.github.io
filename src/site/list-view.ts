@@ -1,9 +1,9 @@
 // 首页两种排法（按时间 /、按文件夹 /folders/，src/components/ListSwitch.astro）：记住最后到过的是哪一种（每到一次列表
 // 就记一次，不管是点切换、直接打开还是后退回来的），去列表的链接（站名、顶栏的「文章」、404 页的「回到文章列表」）
 // 都去那一种。从哪种列表点进文章，回去就是那一种：身后那一条列表正是它，「身后有列表就退回去」
-// （src/motion/route.ts）认得出，回到刚才的位置（来去同路）。没有 JS、本机存不了时就是按时间。只改链接，不拦点击。
+// （src/nav/router.ts）认得出，回到刚才的位置（来去同路）。没有 JS、本机存不了时就是按时间。只改链接，不拦点击。
 
-import { onRoute } from "../motion/route.ts";
+import { onRoute } from "../nav/router.ts";
 import { stored } from "./storage.ts";
 
 const view = stored("anchorite:list-view");

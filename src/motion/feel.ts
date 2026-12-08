@@ -169,7 +169,7 @@ export const RAIL = { reach: 24, sigma: 28, grow: 9, idle: 1, hold: 0.6, settle:
 export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35 };
 
 /**
- * 评论区里的东西长高，长完会超出屏幕的那一截把视角往上抬（src/motion/raise.ts）。
+ * 评论区里的东西长高，长完会超出屏幕的那一截把视角往上抬（src/site/raise.ts）。
  * room：界线离屏幕底多远（像素）：下沿过了它才算放不下；往上挤时，要看得见的那一块的上沿离顶栏底下也至少留这么多
  * （和小标题跳过来停的地方一样），再挤就挤出屏幕了，剩下的往下长。
  * still、wait：脚本滚页面（点轴、点引文）以后，页面挪过、又连着 still 帧没动，算停下来了，新的一程才跟；

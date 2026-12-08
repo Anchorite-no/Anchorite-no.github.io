@@ -327,7 +327,7 @@ a {
   white-space: nowrap;
 }
 
-/* 点下去、在等新页面的链接（src/motion/route.ts）。各处再按自己的样子加底色或下划线。 */
+/* 点下去、在等新页面的链接（src/nav/router.ts）。各处再按自己的样子加底色或下划线。 */
 a[data-pending] {
   cursor: progress;
 }

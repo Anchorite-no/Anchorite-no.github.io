@@ -16,7 +16,7 @@
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { onArrive } from "../motion/morph/swap.ts";
-import { hashId } from "../motion/route.ts";
+import { hashId } from "../nav/logic.ts";
 import { Spring } from "../motion/spring.ts";
 
 interface Fold {
@@ -159,7 +159,7 @@ export function guardSummaries(): void {
 }
 
 export function initFold(): void {
-  // 换进来的页面可能是离开那一刻的一份拷贝（首屏那一页存进缓存时，src/motion/route.ts）：正在开收时拷下来的，
+  // 换进来的页面可能是离开那一刻的一份拷贝（首屏那一页存进缓存时，src/nav/router.ts）：正在开收时拷下来的，
   // 带着锁住的高度。新页面上没有在开收的框，拿掉这些，按它开没开排。
   onArrive((main) => {
     for (const d of main.querySelectorAll<HTMLDetailsElement>("details[data-folding]")) {

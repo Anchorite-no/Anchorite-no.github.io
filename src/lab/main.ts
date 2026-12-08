@@ -1,5 +1,5 @@
 import { initPress } from "../motion/press.ts";
-import { onRoute } from "../motion/route.ts";
+import { onRoute } from "../nav/router.ts";
 import { initEdge, initLocked } from "./edge.ts";
 import { initFling } from "./fling.ts";
 import { initPanel } from "./panel.ts";
@@ -21,7 +21,7 @@ const parts: [string, (root: HTMLElement) => void][] = [
 const ready = new WeakSet<HTMLElement>();
 
 /**
- * 实验室可能是直接打开的，也可能是从文章那边同文档换进来的（src/motion/route.ts）：这个脚本在一个文档里只执行一次，
+ * 实验室可能是直接打开的，也可能是从文章那边同文档换进来的（src/nav/router.ts）：这个脚本在一个文档里只执行一次，
  * 所以每次换页以后都找一下此刻的那一页，是新换进来的实验室就初始化。
  */
 function boot(): void {

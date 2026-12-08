@@ -13,7 +13,7 @@
 // 下面的先后有讲究：折叠块的标题要先标上能按（markSummaries），再接按下的样子（initPress）。
 
 import { initPress } from "../motion/press.ts";
-import { initRouter, onRoute } from "../motion/route.ts";
+import { initRouter, onRoute } from "../nav/router.ts";
 import "./code-wrap.ts";
 import { guardSummaries, initFold, markSummaries } from "./fold.ts";
 import { initGroups } from "./groups.ts";

@@ -1,7 +1,7 @@
 // 顶栏上当前栏目下面的那条线：换栏目时是同一条线滑过去。这一页属于哪一栏，看 main 上的 data-section（Site.astro）。
 
 import { Follower } from "../motion/follow.ts";
-import { onRoute } from "../motion/route.ts";
+import { onRoute } from "../nav/router.ts";
 
 export function initNavLine(): void {
   const nav = document.querySelector<HTMLElement>("[data-nav]");
