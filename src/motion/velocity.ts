@@ -1,7 +1,7 @@
 // 手的速度：最近一小段时间里的位置做最小二乘，斜率就是速度（像素每秒）。
 
 /** 只看最近这么久（秒）。手停住再松手，窗口里只剩停住的位置，速度就是 0。 */
-export const WINDOW = 0.1;
+const WINDOW = 0.1;
 
 export class VelocityTracker {
   private ts: number[] = [];

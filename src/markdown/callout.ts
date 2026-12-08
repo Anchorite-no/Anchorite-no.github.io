@@ -72,7 +72,7 @@ declare module "mdast" {
 const HEAD = /^\[!([a-z]+)\]([+-]?)[ \t]*/i;
 
 /** 引用是不是提示块：是就换成提示块节点，不是就 null。 */
-export function toCallout(quote: Blockquote): Callout | null {
+function toCallout(quote: Blockquote): Callout | null {
   const para = quote.children[0];
   if (para?.type !== "paragraph") return null;
   const first = para.children[0];

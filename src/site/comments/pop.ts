@@ -55,7 +55,6 @@ export interface Pop {
   toggle(key: string, keyboard: boolean): void;
   /** 刷新回来重新打开这一句的评论框；text：刷新前写着的字，放回框里、光标进去。返回框（找里面的回复）。 */
   resume(key: string, text?: string, note?: string, focus?: boolean): HTMLElement | null;
-  close(): void;
   stop(): void;
 }
 
@@ -348,7 +347,6 @@ export function makePop(p: Page, marks: Marks): Pop {
       if (note) composers.get(key)?.note(note);
       return live.get(key)?.el ?? null;
     },
-    close: () => close(),
     stop() {
       for (const o of live.values()) {
         marks.giveBack(o.key, o.lent);

@@ -155,7 +155,7 @@ function matchRight(toks: Tok[], i: number): number {
 }
 
 /** 行内公式排版之前改写：\frac → \mfrac；\left … \right → 普通括号（里面包一层 {…}），\middle 跟着换。 */
-export function rewriteInline(toks: Tok[], inPair = false): Tok[] {
+function rewriteInline(toks: Tok[], inPair = false): Tok[] {
   const out: Tok[] = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];

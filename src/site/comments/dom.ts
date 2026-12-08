@@ -27,7 +27,7 @@ function icon(path: string, cls: string): SVGSVGElement {
 }
 
 /** 写评论的工具栏上的图标（16 格的线条）。 */
-export const TOOL_ICONS = {
+const TOOL_ICONS = {
   bold: "M4.5 3h4a2.5 2.5 0 0 1 0 5h-4zM4.5 8h4.8a2.6 2.6 0 0 1 0 5.2H4.5z",
   italic: "M7 3h5M4 13h5M10 3 6 13",
   code: "M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5",

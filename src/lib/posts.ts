@@ -32,7 +32,7 @@ export interface Catalog {
 }
 
 /** 文章，从新到旧。草稿只在开发服务器上出现。 */
-export async function getPosts(): Promise<Post[]> {
+async function getPosts(): Promise<Post[]> {
   const all = await getCollection("posts", ({ data }) => import.meta.env.DEV || !data.draft);
   return all.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 }

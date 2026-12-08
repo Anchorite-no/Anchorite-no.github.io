@@ -26,7 +26,7 @@ import { prepareInline } from "./tex-rewrite.ts";
 const RESTORE = String.raw`\def\mfrac##1##2{\genfrac{}{}{}{}{##1}{##2}}`;
 const STANDARD = String.raw`\genfrac{}{}{}{}{#1}{#2}`;
 
-export const INLINE_MACROS: Record<string, string> = {
+const INLINE_MACROS: Record<string, string> = {
   // 显示样式里（作者写了 \displaystyle）：照 TeX 的规矩；行内文字这一级：满号、贴着分数线；上下标里：照 TeX 的规矩。
   // \genfrac 第四个参数 1 = 行内文字样式的间距；分子分母里写 \textstyle，字号就和外面一样，不缩到七成。
   // 代价：分母不再按 TeX 的「紧排」走，分母里的上标（1/(1+e^{-x})）高约 1 像素。

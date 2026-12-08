@@ -55,8 +55,6 @@ export interface Marks {
    * 不然是读者刚做的（新出现的线从句首画到句尾、新的标记从句末长出来，已经画着的不动、只换数）。
    */
   refresh(loaded?: boolean): void;
-  /** 重新量、重新摆（窗口变了、字体到了、折叠块开收了）。 */
-  layout(): void;
   /** 这一句评论的标记（没有评论的句子没有）。 */
   pin(key: string): HTMLElement | null;
   /** 标记此刻在哪（相对 .post-body；借给评论框时标记里空了，宽高按借走之前的）。 */
@@ -337,7 +335,6 @@ export function makeMarks(p: Page, open: (key: string) => void): Marks {
 
   return {
     refresh,
-    layout,
     pin: (key) => marks.get(key)?.pin ?? null,
     pinBox(key) {
       const m = marks.get(key);

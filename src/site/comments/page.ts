@@ -202,7 +202,7 @@ export function takeLikes(p: Page, set: LikeSet): void {
  * 记录，saveKept）：小窗口被拦、整页跳去登录的话，回来时 main.ts 照它重新打开那一块（文末、小条、浮层、某一条的
  * 回复框），字放回去；登好了、没登上、关了小窗口，这份记录就扔掉。
  */
-export async function signIn(p: Page, keep: () => void): Promise<void> {
+async function signIn(p: Page, keep: () => void): Promise<void> {
   keep();
   markLogin();
   try {
@@ -237,7 +237,7 @@ export function authFor(p: Page): Auth {
 }
 
 /** 登录了就是那个人；没有就登录（小窗口）。只有写评论要登录，喜欢不用。 */
-export async function needMe(p: Page): Promise<Me> {
+async function needMe(p: Page): Promise<Me> {
   if (p.me) return p.me;
   const me = await p.api.login();
   p.me = me;
@@ -277,7 +277,7 @@ function markLogin(): void {
 }
 
 /** 登录完了（登上、没登上、关了小窗口）：登录前记下的那一份用不着了。 */
-export function dropKept(): void {
+function dropKept(): void {
   try {
     sessionStorage.removeItem(KEPT);
   } catch {
@@ -302,7 +302,7 @@ export function takeKept(post: string): Kept | null {
  * 这个帖子（还没有就开一个）。开了的放进这一篇的数据里，一句话的找好位置。只被喜欢过的句子已经在数据里、还没有帖子
  * （id 是空的）：开了以后填上它的 id，线和气泡还是原来那一份。
  */
-export async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
+async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
   const key = threadKey(ref);
   const have = ref.kind === "post" ? p.data.post : p.data.quotes.find((t) => t.key === key);
   if (have?.id) return have;
@@ -351,7 +351,7 @@ export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: stri
  * 把喜欢设成 on（已经是就什么都不做）。先在本地改（同一帧看得见），失败了改回来再抛出去；成功了用服务给的数
  * （别人同时也点了的话，数跟着对上）。不用登录。
  */
-export async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThread): Promise<void> {
+async function setHeart(p: Page, key: string, on: boolean, ref?: QuoteThread): Promise<void> {
   if (p.mine.has(key) === on) return;
   const flip = (v: boolean) => {
     if (v) p.mine.add(key);

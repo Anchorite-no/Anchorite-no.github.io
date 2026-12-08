@@ -143,7 +143,7 @@ function parse(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
-export function load(url: URL): Promise<Document | null> {
+function load(url: URL): Promise<Document | null> {
   const k = pageKey(url);
   let p = cache.get(k);
   if (!p) {

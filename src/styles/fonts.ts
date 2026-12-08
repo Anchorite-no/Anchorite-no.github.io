@@ -11,10 +11,10 @@ import latinItalic from "@fontsource-variable/source-serif-4/files/source-serif-
 import latin from "@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url";
 
 /** 比中文小多少就放大多少（见上面量的数）。 */
-export const SERIF_SIZE_ADJUST = 1.12;
+const SERIF_SIZE_ADJUST = 1.12;
 
 /** 和 global.css 里 --font-text 的第一个名字一致。 */
-export const SERIF_FAMILY = "Text Serif";
+const SERIF_FAMILY = "Text Serif";
 
 const LATIN =
   "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
@@ -35,7 +35,7 @@ const face = (src: string, style: "normal" | "italic", range: string) =>
  * 粗体单独一份（Georgia Bold 对 Source Serif 4 的 600：站里的标题、加粗、表头都是 600），不然浏览器拿常规体
  * 合成加粗，宽度也没对过。站名是 650，比 600 只宽 0.9%，不另做。
  */
-export const FALLBACK_FAMILY = "Text Serif Fallback";
+const FALLBACK_FAMILY = "Text Serif Fallback";
 
 interface Fallback {
   local: string;
@@ -68,7 +68,7 @@ export const serifFaces = [
  * 正文的衬线（放大以后）是 56 / 75，原来行内代码只有旁边英文的 77% 高，看着小一号。按 x 高对齐放大 1.143 倍（56 / 49）。
  * 只放大 Consolas：Mac 的 Menlo、Linux 的 DejaVu 一类本来 x 高就在 0.55 上下，不用补。
  */
-export const MONO_FAMILY = "Code Consolas";
+const MONO_FAMILY = "Code Consolas";
 const CONSOLAS_ADJUST = 1.143;
 
 const mono = (local: string, style: "normal" | "italic", weight: string) =>

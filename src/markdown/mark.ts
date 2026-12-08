@@ -38,7 +38,7 @@ function edgeChar(node: PhrasingContent | undefined, side: "first" | "last"): st
 }
 
 /** 把一串行内节点里成对的 == 换成 mark 节点。不成对的 == 留成文字。 */
-export function markPhrasing(children: PhrasingContent[]): PhrasingContent[] {
+function markPhrasing(children: PhrasingContent[]): PhrasingContent[] {
   if (!children.some((c) => c.type === "text" && c.value.includes("=="))) return children;
 
   const pieces: Piece[] = [];
