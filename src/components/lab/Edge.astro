@@ -1,0 +1,91 @@
+---
+// 实验室「到头了」：锁住的方块拖不走但有阻力，代码块横着滚到头再接着滚会被拉开一点（src/lab/edge.ts）。
+---
+
+<section class="exp" id="edge" aria-labelledby="edge-h">
+  <h2 id="edge-h">到头了</h2>
+  <p>这块是锁住的，拖不走，但拖它会有阻力。下面这段代码横着滚到头以后再接着滚，也是一样。</p>
+  <div class="well locked-well">
+    <div class="locked" data-locked tabindex="0" role="img" aria-label="锁住的方块">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.75"></rect>
+        <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.75"></path>
+      </svg>
+    </div>
+  </div>
+  <pre class="code" data-edge tabindex="0" aria-label="橡皮筋函数"><code><span class="edge-inner" data-edge-inner><span class="k">export const</span> <span class="f">rubber</span> = (x: <span class="k">number</span>, d: <span class="k">number</span>, c = <span class="n">0.55</span>) =&gt; (<span class="n">1</span> - <span class="n">1</span> / ((x * c) / d + <span class="n">1</span>)) * d; <span class="c">// 手越界 x，内容只走这么多：越拉越沉，永远到不了 d</span>
+<span class="k">export const</span> <span class="f">rubberRate</span> = (x: <span class="k">number</span>, d: <span class="k">number</span>, c = <span class="n">0.55</span>) =&gt; c / ((x * c) / d + <span class="n">1</span>) ** <span class="n">2</span>; <span class="c">// 斜率：松手时手的速度要乘它</span></span></code></pre>
+</section>
+
+<style>
+  .locked-well {
+    display: grid;
+    place-items: center;
+    height: 220px;
+    margin-bottom: 16px;
+  }
+
+  .locked {
+    display: grid;
+    place-items: center;
+    width: 132px;
+    height: 88px;
+    border-radius: 18px;
+    background: var(--object);
+    box-shadow: var(--shadow-rest);
+    color: var(--muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition:
+      scale var(--ms-settle) var(--ease-settle),
+      box-shadow var(--ms-calm) var(--ease-calm);
+  }
+
+  .locked[data-lifted] {
+    scale: var(--lift-wide);
+    box-shadow: var(--shadow-lift);
+    cursor: grabbing;
+    transition:
+      scale var(--ms-tap) var(--ease-tap),
+      box-shadow var(--ms-tap) var(--ease-tap);
+  }
+
+  .code {
+    margin: 0;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--well);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.75;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  /* overflow: clip：里面那一层挪出 code 的部分被裁掉、不往外报溢出，可滚动的宽度两头都不变。 */
+  .code code {
+    display: block;
+    width: max-content;
+    overflow: clip;
+    font: inherit;
+  }
+
+  /* 橡皮筋挪的是这一层。 */
+  .edge-inner {
+    display: block;
+  }
+
+  .code .k {
+    color: var(--accent);
+  }
+
+  .code .f {
+    font-weight: 600;
+  }
+
+  .code .c {
+    color: var(--muted);
+  }
+</style>

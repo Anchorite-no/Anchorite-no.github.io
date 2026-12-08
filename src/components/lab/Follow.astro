@@ -1,0 +1,99 @@
+---
+// 实验室「跟手」：悬停的高亮跟着指针，划得越快跟得越紧（src/lab/tabs.ts）。
+
+const tabs = ["首页", "文章", "笔记", "项目", "关于"];
+---
+
+<section class="exp" id="follow" aria-labelledby="follow-h">
+  <h2 id="follow-h">跟手</h2>
+  <p>鼠标在这一排上快快地扫过去，再慢慢地挪。打开跟手加速以后，划得越快，高亮跟得越紧。</p>
+  <div class="well tabs-well">
+    <nav class="tabs" data-tabs aria-label="示例导航">
+      <span class="tabs-hl" data-hl></span>
+      <span class="tabs-ul" data-ul></span>
+      {
+        tabs.map((t, i) => (
+          <button type="button" data-tab data-press aria-current={i === 0 ? "page" : undefined}>
+            {t}
+          </button>
+        ))
+      }
+    </nav>
+  </div>
+  <label class="switch">
+    <input type="checkbox" data-pace checked />
+    <span>跟手加速</span>
+  </label>
+</section>
+
+<style>
+  .tabs-well {
+    padding: 8px;
+    border-radius: 16px;
+    overflow-x: auto;
+  }
+
+  .tabs {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    width: max-content;
+  }
+
+  .tabs button {
+    position: relative;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-size: 0.9375rem;
+    font-weight: 520;
+    color: var(--muted);
+  }
+
+  .tabs button[aria-current="page"] {
+    color: var(--ink);
+  }
+
+  .tabs-hl,
+  .tabs-ul {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  .tabs-hl {
+    border-radius: 10px;
+    background: var(--object);
+    box-shadow: var(--shadow-rest);
+    opacity: 0;
+  }
+
+  .tabs-ul::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 5px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+
+  .switch input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+</style>

@@ -1,0 +1,100 @@
+---
+// 实验室「甩出去」：方块一比一跟手，松手按速度落到最近的角，飞的时候能抓住（src/lab/fling.ts）。
+---
+
+<section class="exp" id="fling" aria-labelledby="fling-h">
+  <h2 id="fling-h">甩出去</h2>
+  <p>把方块拖到任意一个角，或者朝一个方向甩出去。它在飞的时候，伸手把它抓住。</p>
+  <div class="well room" data-room>
+    <span class="slot" data-slot></span>
+    <span class="slot" data-slot></span>
+    <span class="slot" data-slot></span>
+    <span class="slot" data-slot></span>
+    <span class="aim" data-aim></span>
+    <div class="tile" data-tile tabindex="0" role="button" aria-label="可以拖动的方块，方向键换角">
+      <span class="grip"></span>
+    </div>
+  </div>
+</section>
+
+<style>
+  .room {
+    height: 380px;
+    overflow: hidden;
+  }
+
+  @media (max-width: 560px) {
+    .room {
+      height: 320px;
+    }
+  }
+
+  .slot,
+  .tile {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 120px;
+    height: 76px;
+    border-radius: 16px;
+  }
+
+  .slot {
+    box-shadow: inset 0 0 0 1.5px var(--line);
+    transition:
+      box-shadow var(--ms-calm) var(--ease-calm),
+      background-color var(--ms-calm) var(--ease-calm);
+  }
+
+  .slot[data-next] {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+
+  .aim {
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--ms-calm) var(--ease-calm);
+  }
+
+  .aim[data-on] {
+    opacity: 0.9;
+  }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    background: var(--object);
+    box-shadow: var(--shadow-rest);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    /* 方块比按钮大（超过 72 像素），落定不冲过头。 */
+    transition:
+      scale var(--ms-settle) var(--ease-settle),
+      box-shadow var(--ms-calm) var(--ease-calm);
+  }
+
+  .tile[data-lifted] {
+    scale: var(--lift);
+    box-shadow: var(--shadow-lift);
+    cursor: grabbing;
+    transition:
+      scale var(--ms-tap) var(--ease-tap),
+      box-shadow var(--ms-tap) var(--ease-tap);
+  }
+
+  .grip {
+    width: 28px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+</style>

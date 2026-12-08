@@ -1,0 +1,97 @@
+/*
+ * 实验室（src/pages/lab.astro）里几个实验共用的样子：每一节的标题和说明、放演示的台面、药丸按钮。
+ * 每个实验是一个组件（src/components/lab/），组件里的 <style> 只管得到自己写的元素，几个实验都用到的放在这里，由 lab.astro 引入。
+ * 只有实验室用到这些类名。按钮悬停浮起来那一条不在这里，在用到它的组件里（见 Press.astro）。
+ */
+
+.exp {
+  margin-top: 88px;
+}
+
+.intro + .exp {
+  margin-top: 48px;
+}
+
+.exp h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.exp > p {
+  margin: 0 0 20px;
+  max-width: 36em;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.well {
+  position: relative;
+  background: var(--well);
+  border-radius: 20px;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--object);
+  box-shadow: var(--shadow-rest);
+}
+
+.pill {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: var(--object);
+  box-shadow: var(--shadow-rest);
+  font-size: 0.9375rem;
+  font-weight: 560;
+}
+
+/* 按下去贴回台面：阴影收回去，底色浓一点。悬停时才浮起来（Press.astro、Panel.astro 里那一条）。 */
+.icon-btn[data-pressed],
+.pill[data-pressed] {
+  background: var(--object-pressed);
+  box-shadow: var(--shadow-rest);
+}
+
+.pill[aria-disabled="true"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.pill[aria-disabled="true"][data-pressed] {
+  background: var(--hover);
+}
+
+.pill.small {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 0.875rem;
+}
+
+.pill.quiet {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+
+.pill.quiet[data-pressed] {
+  background: var(--hover);
+}
+
+/* 文字换成「已复制」「没能复制」时按钮宽度不变，旁边的按钮不跟着挪。 */
+.pill.copy {
+  min-width: 7em;
+}
+
+.pill[data-state="done"] {
+  color: var(--accent);
+}

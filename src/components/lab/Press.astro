@@ -1,0 +1,70 @@
+---
+// 实验室「按下」：按下去缩一点、拖出去松手不算、不能用的也回应（src/motion/press.ts，由 src/lab/main.ts 接上）。
+// 几个实验共用的样子（一节、台面、药丸按钮）在 src/styles/lab.css。
+---
+
+<section class="exp" id="press" aria-labelledby="press-h">
+  <h2 id="press-h">按下</h2>
+  <p>按住不放；按住以后拖出去再松手，这一下就不算。灰色的那个现在不能用。</p>
+  <div class="well press-well">
+    <button class="icon-btn" type="button" data-press aria-label="收藏">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>
+      </svg>
+    </button>
+    <button class="pill" type="button" data-press>发布</button>
+    <button class="pill" type="button" data-press aria-disabled="true">发送</button>
+    <button class="row" type="button" data-press data-wide>
+      <span>为什么界面上的大东西不该回弹</span>
+      <time datetime="2026-12-02">12 月 2 日</time>
+    </button>
+  </div>
+</section>
+
+<style>
+  .press-well {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  .row {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    text-align: left;
+  }
+
+  .row time {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * 按钮悬停浮起来那一条留在组件里、带着作用域（多一级属性）：它要压过 global.css 里脚本接管之前按住时的 :active。
+   * 放进 lab.css 就压不过了。手感面板（Panel.astro）的药丸按钮也有一条一样的。
+   */
+  @media (hover: hover) {
+    .row:hover {
+      background: var(--hover);
+    }
+    /* 有实体的按钮迎着指针浮起来一点：影子变大，自己也大一点。按着的时候让给按下的样子。 */
+    .icon-btn:not([data-pressed]):hover,
+    .pill:not([aria-disabled="true"], [data-pressed]):hover {
+      scale: var(--float);
+      box-shadow: var(--shadow-lift);
+    }
+  }
+
+  .row[data-pressed] {
+    background: var(--hover-strong);
+  }
+</style>

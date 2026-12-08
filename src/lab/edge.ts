@@ -3,21 +3,17 @@
 // 代码块：横着滚到头再接着滚，内容被拉开一点再弹回。只补没有原生回弹的环境（Windows 的滚轮和触控板）。
 
 import { feel, NUDGE, ROOM, WHEEL } from "../motion/feel.ts";
-import { run, stop } from "../motion/loop.ts";
-import { band, bandRate, rubber, unband, unrubber } from "../motion/rubber.ts";
+import { run } from "../motion/loop.ts";
+import { rubber, unrubber } from "../motion/rubber.ts";
 import { Spring } from "../motion/spring.ts";
-import { VelocityTracker } from "../motion/velocity.ts";
-import { coalesced, q } from "./dom.ts";
+import { q } from "./dom.ts";
+import { grip, PUSH } from "./drag.ts";
 
 export function initLocked(root: ParentNode): void {
   const tile = q("[data-locked]", root);
   const well = tile.parentElement ?? tile;
   const sx = new Spring();
   const sy = new Spring();
-  const hand = new VelocityTracker();
-  let dragging = -1;
-  let raw = [0, 0];
-  let off = [0, 0];
 
   const d = () => Math.min(well.clientWidth, well.clientHeight) * ROOM;
   const render = () => {
@@ -31,59 +27,13 @@ export function initLocked(root: ParentNode): void {
     return !(sx.settled(0, 0.05) && sy.settled(0, 0.05));
   };
 
-  tile.addEventListener("pointerdown", (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    e.preventDefault();
-    tile.setPointerCapture(e.pointerId);
-    dragging = e.pointerId;
-    stop(tick);
-    // 抓住正在回弹的它：换回手应当在的位置，它就停在手里，不跳。
-    const c = feel().rubber;
-    raw = [unband(sx.x, 0, 0, d(), c), unband(sy.x, 0, 0, d(), c)];
-    off = [e.clientX - raw[0], e.clientY - raw[1]];
-    sx.hold(sx.x);
-    sy.hold(sy.x);
-    hand.reset();
-    hand.add(e.timeStamp / 1000, raw[0], raw[1]);
-    tile.dataset.lifted = "";
-  });
-
-  tile.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== dragging) return;
-    const c = feel().rubber;
-    for (const m of coalesced(e)) {
-      raw = [m.clientX - off[0], m.clientY - off[1]];
-      hand.add(m.timeStamp / 1000, raw[0], raw[1]);
-    }
-    sx.hold(band(raw[0], 0, 0, d(), c));
-    sy.hold(band(raw[1], 0, 0, d(), c));
-    render();
-  });
-
-  const drop = (e: PointerEvent) => {
-    if (e.pointerId !== dragging) return;
-    dragging = -1;
-    hand.add(e.timeStamp / 1000, raw[0], raw[1]);
-    const c = feel().rubber;
-    const [vx, vy] = hand.velocity();
-    sx.release(vx * bandRate(raw[0], 0, 0, d(), c));
-    sy.release(vy * bandRate(raw[1], 0, 0, d(), c));
-    delete tile.dataset.lifted;
-    run(tick);
-  };
-  tile.addEventListener("pointerup", drop);
-  tile.addEventListener("pointercancel", drop);
+  // 一比一的区间只有原位这一点：往哪拖都是越界，都打橡皮筋。
+  const drag = grip(tile, sx, sy, () => [0, 0, d()], { tick, render, drop: () => run(tick) });
 
   // 键盘：方向键推它一下，推不动，被顶回来。手正拿着它时不理键盘。
   tile.addEventListener("keydown", (e) => {
-    if (dragging >= 0) return;
-    const push: Record<string, [number, number]> = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    const k = push[e.key];
+    if (drag.held()) return;
+    const k = PUSH[e.key];
     if (!k) return;
     e.preventDefault();
     sx.v += k[0] * NUDGE;
