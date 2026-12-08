@@ -23,7 +23,7 @@ export function takeDraft(p: Page, key: string): string | undefined {
  * 发出去的那个框里，这段字还在不在：就是它，或者读者在它前面、后面又接着写了。只对同一个框这样认；别的框、草稿里
  * 只认一模一样的，字面上碰巧含着（「好」在「好像不太对」里）不算，那样会把没发出去的那一条丢掉。宁可重复。
  */
-const holds = (all: string, text: string): boolean => all === text || all.startsWith(text) || all.endsWith(text);
+export const holds = (all: string, text: string): boolean => all === text || all.startsWith(text) || all.endsWith(text);
 
 /**
  * 往一句话发、发的途中框被关掉、没发出去：字记回这一句的草稿（这一句后来又写了别的，接在后面，不盖掉），连同为什么

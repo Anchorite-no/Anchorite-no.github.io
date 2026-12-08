@@ -19,7 +19,7 @@ import type { Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import { dropReplies, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { saveKept, takeDraft } from "./drafts.ts";
+import { holds, saveKept, takeDraft } from "./drafts.ts";
 import { changed, type Page } from "./page.ts";
 import { alignAcross, goesUp } from "./place.ts";
 import { followQuote, holdBox, quoteBox, releaseBox, sayFailed } from "./quote-box.ts";
@@ -231,7 +231,7 @@ export function makePop(p: Page, marks: Marks): Pop {
       if (c) {
         p.boxes.set(key, c);
         const d = takeDraft(p, key);
-        if (d && !c.value().includes(d)) c.append(d);
+        if (d && !holds(c.value(), d)) c.append(d);
         sayFailed(p, key, c);
       }
       for (const sp of [o.x, o.y, o.w, o.h, o.look]) sp.release(sp.v);
