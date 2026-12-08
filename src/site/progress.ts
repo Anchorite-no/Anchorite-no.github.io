@@ -9,6 +9,7 @@
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
+import { PAGE } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
 import { onReading, readNow } from "./reading.ts";
@@ -23,7 +24,7 @@ export function initProgress(): void {
 
   /** 此刻该多长（像素）。在组里的文章上是 0：那里换成分段的那条（src/site/series-line.ts）。 */
   const goal = (): number => {
-    if (document.querySelector("main[data-swap] template[data-series]")) return 0;
+    if (document.querySelector(`${PAGE} template[data-series]`)) return 0;
     return readNow() * line.clientWidth;
   };
 

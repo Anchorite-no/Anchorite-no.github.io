@@ -3,10 +3,11 @@
 // 都去那一种。从哪种列表点进文章，回去就是那一种：身后那一条列表正是它，「身后有列表就退回去」
 // （src/nav/router.ts）认得出，回到刚才的位置（来去同路）。没有 JS、本机存不了时就是按时间。只改链接，不拦点击。
 
+import { PAGE } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
-import { stored } from "./storage.ts";
+import { KEYS, stored } from "./storage.ts";
 
-const view = stored("anchorite:list-view");
+const view = stored(KEYS.listView);
 const PATHS: Record<string, string> = { time: "/", folders: "/folders/" };
 
 function preferred(): string {
@@ -23,7 +24,7 @@ function apply(): void {
 
 /** 这一页是哪种列表（看切换里当前的那一个），记下来。不是列表就不动。 */
 function remember(): void {
-  const here = document.querySelector<HTMLAnchorElement>("main[data-swap][data-list] a[data-list-view][aria-current]");
+  const here = document.querySelector<HTMLAnchorElement>(`${PAGE}[data-list] a[data-list-view][aria-current]`);
   if (!here) return;
   // 存不了就不记，下次还是按时间。
   view.set(here.dataset.listView ?? "time");

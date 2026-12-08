@@ -4,10 +4,10 @@
 import { applyFeelCss } from "../motion/css.ts";
 import { DEFAULTS, setFeel, type Feel } from "../motion/feel.ts";
 import { RANGES, type Ranges } from "../motion/feel-ranges.ts";
-import { stored } from "./storage.ts";
+import { KEYS, stored } from "./storage.ts";
 
 /** 存着的手感（实验室的面板往里写，src/lab/panel.ts）。 */
-export const store = stored("lab-feel");
+export const store = stored(KEYS.feel);
 
 /**
  * 只认识的键、只要有限的数字，并且夹在滑块的范围里（src/motion/feel-ranges.ts）：本机存的东西可能是旧版本留下的，也可能被改坏了。

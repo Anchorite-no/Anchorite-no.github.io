@@ -1,6 +1,8 @@
 // 这一篇读了几成。顶栏下沿的进度线（progress.ts）和组的那条线（series-line.ts）画的是同一个数：都从这里取，
 // 该重画的时候也都由这里叫。
 
+import { PAGE } from "../nav/logic.ts";
+
 /** 读了几成：滚了多远 ÷ 滚到正文底边碰到屏幕底边要滚多远。 */
 export function readFraction(scrolled: number, proseBottom: number, viewport: number): number {
   const room = proseBottom - viewport;
@@ -9,7 +11,7 @@ export function readFraction(scrolled: number, proseBottom: number, viewport: nu
 }
 
 /** 此刻这一页的正文；不是文章页就没有。 */
-export const prose = (): Element | null => document.querySelector("main[data-swap] .prose");
+export const prose = (): Element | null => document.querySelector(`${PAGE} .prose`);
 
 /** 此刻读了几成；不是文章页是 0。 */
 export function readNow(): number {

@@ -1,6 +1,7 @@
 // 顶栏上当前栏目下面的那条线：换栏目时是同一条线滑过去。这一页属于哪一栏，看 main 上的 data-section（Site.astro）。
 
 import { Follower } from "../motion/follow.ts";
+import { pageMain } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 
 export function initNavLine(): void {
@@ -9,7 +10,7 @@ export function initNavLine(): void {
   if (!nav || !ul) return;
   const items = [...nav.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
   const line = new Follower(ul, nav);
-  const section = () => document.querySelector<HTMLElement>("main[data-swap]")?.dataset.section;
+  const section = () => pageMain()?.dataset.section;
   // 线停在这一页所属的那一栏下面；哪一栏都不属于的页面（实验室不在顶栏上）停在第一栏下面。
   const under = () => items.find((a) => a.dataset.section === section()) ?? items[0];
   line.place(under());

@@ -6,6 +6,7 @@ import Segmented from "../../components/Segmented.astro";
 import Site from "../../layouts/Site.astro";
 import { monthDay, ymd } from "../../lib/date.ts";
 import { nextIn } from "../../lib/groups.ts";
+import { OPEN_GROUPS } from "../../nav/logic.ts";
 import { dateMorph, getCatalog, postUrl, titleMorph, yearMorphOf, type Group, type Post } from "../../lib/posts.ts";
 import "../../styles/post/index.css";
 // 文章里 ```stage 代码块换成的日期舞台（src/markdown/stage.ts）：样子和动起来的脚本。
@@ -160,14 +161,14 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
       轴吸在哪（--rail-top，post/rail.css）要在第一次画出来之前定好：src/site/rail.ts 是模块脚本，页面画出来以后才跑，
       刷新、后退回到文章中间时，头一帧轴会先画在顶栏下面 32，再跳到大标题那一行（量到 118 → 146）。
       解析到这里时上面的东西都在了，量法和 rail.ts 的 settle 一样，之后上面变高变矮由它接着管。
-      这一条历史记着组的目录开着（刷新、后退回来，src/site/groups.ts 的 KEY）：先照着打开再量。不然模块脚本晚一步
-      打开目录，轴从 181 跳到 382，读者在文章中间看不见目录，说不出为什么跳。
+      这一条历史记着组的目录开着（刷新、后退回来，src/site/groups.ts；键是 src/nav/logic.ts 的 OPEN_GROUPS，构建时传进来）：
+      先照着打开再量。不然模块脚本晚一步打开目录，轴从 181 跳到 382，读者在文章中间看不见目录，说不出为什么跳。
     */}
     {
       marks.length >= 2 && (
-        <script is:inline>
+        <script is:inline define:vars={{ openKey: OPEN_GROUPS }}>
           (function (rail) {
-            var open = history.state && history.state.open;
+            var open = history.state && history.state[openKey];
             if (Array.isArray(open))
               document.querySelectorAll("details[data-group]").forEach(function (d) {
                 if (open.indexOf(d.dataset.group) >= 0) d.open = true;

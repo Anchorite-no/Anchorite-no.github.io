@@ -36,14 +36,19 @@ import { center, Trace } from "./trace.ts";
 
 const VIEWS: View[] = ["list", "post"];
 
-/** 慢放时时间慢几倍（默认开着）。原速、3 倍都还快，比过 5 倍后取 4 倍。 */
+/** 慢放时时间慢几倍（默认开着）。 */
 const SLOW = 4;
 /** 「打开，第几帧就返回」。 */
 const QUICK = 5;
 /** 自己放：进了屏幕多久开始第一程、打开以后停多久、回到列表以后停多久（毫秒，真实时间）。 */
 const PLAY = { first: 700, open: 1400, list: 1100 };
-/** 第 0 轮整页淡出再淡入一共多久（毫秒，不算慢放）：和 src/styles/date-stage.css 里第 0 轮那两段 CSS 过渡加起来一样。 */
-const FADE = 640;
+/**
+ * 第 0 轮整页淡出再淡入的两段时长（毫秒，不算慢放）：离开的一页淡掉 out，要去的那一页等它淡完再用 in 出来。
+ * 照抄 src/styles/date-stage.css 里第 0 轮那两段 CSS 过渡（220ms、420ms），改了两边一起改。
+ */
+const FADE_PART = { out: 220, in: 420 };
+/** 第 0 轮整页淡出再淡入一共多久（毫秒，不算慢放）。 */
+const FADE = FADE_PART.out + FADE_PART.in;
 
 /** 这一轮飞的频率（赫兹）。 */
 const freqOf = (R: Round): number => (R.fly ? flyFreq() : moveFreq());

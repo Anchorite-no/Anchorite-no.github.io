@@ -1,5 +1,12 @@
 // 这台电脑上记的东西（localStorage）。浏览器禁止存数据时读写都会抛错，这里一律吞掉：读不到当没存过，存不了就只是不记住。
 
+/**
+ * 站里在本机存的键，都在这里登记。键名不能改：改了读者这台电脑上已经存下的就读不到了，所以写法不统一也不改。
+ * read：读完过哪几篇（src/site/series-line.ts）；listView：首页最后用的是哪种排法（list-view.ts）；
+ * feel：在实验室调过的手感（saved-feel.ts，src/lab/panel.ts 往里写）。
+ */
+export const KEYS = { read: "anchorite:read", listView: "anchorite:list-view", feel: "lab-feel" } as const;
+
 export interface Stored {
   get(): string | null;
   set(v: string): void;

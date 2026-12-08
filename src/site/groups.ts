@@ -12,30 +12,27 @@
 
 import { headOf } from "../motion/head.ts";
 import { onArrive } from "../motion/morph/swap.ts";
-import { pageKey } from "../nav/logic.ts";
+import { OPEN_GROUPS, pageKey, pageMain } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 import { goalOf, onFold } from "./fold.ts";
 import { stringList } from "./storage.ts";
-
-/** 记在历史里的键：开着的组的 id。文章页轴后面的内联脚本（src/pages/posts/[slug].astro）也照它先打开，改了两处一起改。 */
-const KEY = "open";
 
 const groupsIn = (root: ParentNode) => [...root.querySelectorAll<HTMLDetailsElement>("details[data-group]")];
 
 /** 这一条历史记着哪几组开着。 */
 function saved(): Set<string> {
-  const v = (history.state as Record<string, unknown> | null)?.[KEY];
+  const v = (history.state as Record<string, unknown> | null)?.[OPEN_GROUPS];
   return new Set(stringList(v));
 }
 
 /** 把此刻开着（或正在开）的组记进这一条历史。 */
 function save(): void {
-  const main = document.querySelector("main[data-swap]");
+  const main = pageMain();
   if (!main) return;
   const open = groupsIn(main)
     .filter(goalOf)
     .map((d) => d.dataset.group ?? "");
-  history.replaceState({ ...((history.state as object | null) ?? {}), [KEY]: open }, "");
+  history.replaceState({ ...((history.state as object | null) ?? {}), [OPEN_GROUPS]: open }, "");
 }
 
 export function initGroups(): void {

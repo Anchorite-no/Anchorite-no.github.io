@@ -11,6 +11,7 @@
 //   旁边一个「重新加载」（失败在原地说清楚）。
 
 import { pressable } from "../motion/press.ts";
+import { pageMain } from "../nav/logic.ts";
 import { LiveElement, defineElement } from "../site/live-element.ts";
 
 class HtmlEmbed extends LiveElement {
@@ -50,7 +51,7 @@ class HtmlEmbed extends LiveElement {
     const doc = this.#readable();
     const sameSite = new URL(this.#src, location.href).origin === location.origin;
     // 同一个站点的文件却读不到（浏览器的错误页），或者读到的是博客自己的页面（文件不在了，返回了 404 页）：没加载出来。
-    if (sameSite && (!doc || doc.querySelector("main[data-swap]"))) {
+    if (sameSite && (!doc || pageMain(doc))) {
       this.#fail();
       return;
     }

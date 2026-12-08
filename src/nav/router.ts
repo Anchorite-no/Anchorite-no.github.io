@@ -13,12 +13,16 @@ import { relayout } from "../motion/morph/engine.ts";
 import { morphSwap } from "../motion/morph/swap.ts";
 import { viaOf, type Via } from "../motion/morph/via.ts";
 import { release, yieldScroll } from "../site/raise.ts";
-import { shouldHandle, drivesFocus, pageKey, sideOf, stepTrail, backTo, revealAt, hashId, type Trail } from "./logic.ts";
+import { shouldHandle, drivesFocus, pageKey, sideOf, stepTrail, backTo, revealAt, hashId, PAGE, pageMain, type Trail } from "./logic.ts";
 
 /** 取一页最多等多久（毫秒）：过了就整页跳过去，让浏览器自己处理（它有加载指示和停止按钮）。 */
 const FETCH_TIMEOUT = 10_000;
 /** 新页面的样式表最多等多久（毫秒）才换页：等不到也换，不能一直卡着。 */
 const STYLE_WAIT = 3_000;
+/** 浏览器没有 requestIdleCallback 时，「空闲时再做」改成过这么久（毫秒）再做。 */
+const IDLE_FALLBACK = 200;
+/** 滚动停下多久（毫秒）才把滚动位置写进这一条历史的 state：停下才写一次，不是每滚一下都写（内存里的 positions 每次都记）。 */
+const SAVE_SCROLL = 150;
 
 const cache = new Map<string, Promise<Document | null>>();
 const preloaded = new Set<string>();
@@ -178,7 +182,7 @@ const newKey = () => Math.random().toString(36).slice(2, 10);
 const state = () => (history.state as State | null) ?? {};
 const trailOf = (s: State): Trail => (s.list ? { depth: s.depth, list: s.list } : { depth: s.depth });
 /** 此刻显示的这一页是不是列表（data-list）：从它点出去的文章，身后最近的列表就是它。 */
-const onList = () => !!document.querySelector("main[data-swap][data-list]");
+const onList = () => !!document.querySelector(`${PAGE}[data-list]`);
 
 /** 作废还在等数据的导航，撤掉那个链接「在等」的样子。 */
 function cancelWaiting(): void {
@@ -191,7 +195,7 @@ function cancelWaiting(): void {
 function copyOfThisPage(): Document {
   const doc = document.implementation.createHTMLDocument(document.title);
   doc.head.replaceWith(doc.importNode(document.head, true));
-  const main = document.querySelector("main[data-swap]");
+  const main = pageMain();
   if (main) doc.body.append(doc.importNode(main, true));
   for (const el of doc.querySelectorAll("[data-pressed], [data-pending]")) {
     el.removeAttribute("data-pressed");
@@ -201,7 +205,7 @@ function copyOfThisPage(): Document {
 }
 
 export function initRouter(): void {
-  if (!document.querySelector("main[data-swap]")) return;
+  if (!pageMain()) return;
   const first = pageKey(new URL(location.href));
   shown = first;
   // 首屏这一页也进缓存，之后后退回来不用再取。空闲时再做，不压在第一次点击上；离开之前没做完就当场补上。
@@ -209,7 +213,7 @@ export function initRouter(): void {
     snapshot = null;
     if (shown === first && !cache.has(first)) cache.set(first, Promise.resolve(copyOfThisPage()));
   };
-  const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200));
+  const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, IDLE_FALLBACK));
   idle(() => snapshot?.());
 
   // 刷新、从别处后退回来：滚动位置交给浏览器自己恢复（它等页面撑开再恢复，比脚本靠谱）。
@@ -241,7 +245,7 @@ export function initRouter(): void {
     () => {
       positions.set(entry, scrollY);
       clearTimeout(saving);
-      saving = window.setTimeout(() => history.replaceState({ ...state(), scroll: scrollY }, ""), 150);
+      saving = window.setTimeout(() => history.replaceState({ ...state(), scroll: scrollY }, ""), SAVE_SCROLL);
     },
     { passive: true },
   );
@@ -365,8 +369,8 @@ async function go(
 
   const doc = await load(url);
   if (id !== seq) return;
-  const next = doc?.querySelector<HTMLElement>("main[data-swap]");
-  const main = document.querySelector<HTMLElement>("main[data-swap]");
+  const next = doc ? pageMain(doc) : null;
+  const main = pageMain();
   if (!doc || !next || !main) {
     location.assign(url.href);
     return;
@@ -420,7 +424,7 @@ async function go(
   // 焦点：回到列表时落在刚才那一行的链接上；进了文章落在标题上（读屏会念出来）。不滚动。
   // 框画不画由这一程是不是键盘来的定（见 keyed）；标题那边 CSS 里一律不画（global.css）。
   // focusVisible 还没进 TypeScript 自带的类型；Chrome 144、Safari 18.4、Firefox 104 起认它。
-  const incoming = document.querySelector<HTMLElement>("main[data-swap]");
+  const incoming = pageMain();
   const row = moved.map((m) => m.closest("a")).find((a) => a && incoming?.contains(a));
   const focus = row ?? incoming?.querySelector<HTMLElement>("h1") ?? incoming;
   if (focus) {
@@ -452,7 +456,7 @@ export function onRoute(fn: () => void): void {
  * 不是列表、或者列表里没有那一篇，就是顶上。新页面已经排好、还没滚的时候量。
  */
 function rowOf(leaving: string): number {
-  const main = document.querySelector<HTMLElement>("main[data-swap][data-list]");
+  const main = document.querySelector<HTMLElement>(`${PAGE}[data-list]`);
   const row = main && [...main.querySelectorAll<HTMLAnchorElement>("a[href]")].find((a) => pageKey(new URL(a.href)) === leaving);
   if (!row) return 0;
   const r = row.getBoundingClientRect();

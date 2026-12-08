@@ -15,14 +15,21 @@ import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
 import { lendSource } from "../motion/morph/swap.ts";
 import { initPress } from "../motion/press.ts";
-import { pageKey, shouldHandle } from "../nav/logic.ts";
+import { PAGE, pageKey, shouldHandle } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
 import { onReading, prose, readNow } from "./reading.ts";
-import { stored, stringList } from "./storage.ts";
+import { KEYS, stored, stringList } from "./storage.ts";
+
+/**
+ * 整条线淡出的保底计时（毫秒）：等不到透明度过渡结束的事件（过渡被取消、样式没跟上）也到点拿掉。按 CSS 里 calm 那条曲线
+ * 的时长（--ms-calm，随手感变）再多等 FADE_SLACK；读不到那个变量时当它是 CALM_FALLBACK。
+ */
+const CALM_FALLBACK = 300;
+const FADE_SLACK = 120;
 
 /** 读完过的文章（本机记着）。 */
-const readStore = stored("anchorite:read");
+const readStore = stored(KEYS.read);
 function readIds(): Set<string> {
   try {
     return new Set(stringList(JSON.parse(readStore.get() ?? "[]")));
@@ -61,7 +68,7 @@ let line: Line | null = null;
 /** 正在淡出的那几条：淡完之前又回到那一组，就是那一条从此刻的透明度掉头回来，不另做一条。 */
 const fading = new Set<Line>();
 
-const template = () => document.querySelector<HTMLTemplateElement>("main[data-swap] template[data-series]");
+const template = () => document.querySelector<HTMLTemplateElement>(`${PAGE} template[data-series]`);
 
 /** 正文的底边进过屏幕，就算读完过。 */
 function checkRead(L: Line): void {
@@ -177,7 +184,7 @@ function follow(): void {
 /** 淡多久（毫秒）：CSS 里 calm 那条曲线的时长（随手感变），再留一点余量。 */
 function calmMs(): number {
   const v = getComputedStyle(document.documentElement).getPropertyValue("--ms-calm");
-  return (parseFloat(v) || 300) + 120;
+  return (parseFloat(v) || CALM_FALLBACK) + FADE_SLACK;
 }
 
 function leave(L: Line): void {

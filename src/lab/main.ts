@@ -1,4 +1,5 @@
 import { initPress } from "../motion/press.ts";
+import { PAGE } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 import { initEdge, initLocked } from "./edge.ts";
 import { initFling } from "./fling.ts";
@@ -25,7 +26,7 @@ const ready = new WeakSet<HTMLElement>();
  * 所以每次换页以后都找一下此刻的那一页，是新换进来的实验室就初始化。
  */
 function boot(): void {
-  const root = document.querySelector<HTMLElement>("main[data-swap] [data-lab]");
+  const root = document.querySelector<HTMLElement>(`${PAGE} [data-lab]`);
   if (!root || ready.has(root)) return;
   ready.add(root);
   for (const [name, init] of parts) {

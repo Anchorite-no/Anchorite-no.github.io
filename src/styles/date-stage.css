@@ -256,6 +256,7 @@
 /*
  * 第 0 轮：整页淡出，再淡入，固定时长（那一轮本来的做法）。--k 是慢放的倍数。
  * 离开的一页先淡掉，要去的那一页等它淡完再慢慢出来。
+ * 220ms、420ms 这两个数 src/demos/date-stage/element.ts 的 FADE_PART 也抄了一份（它按两段加起来等这一程走完），改了两边一起改。
  */
 .date-demo date-stage[data-live][data-fade] .page {
   transition: opacity calc(220ms * var(--k, 1)) ease;

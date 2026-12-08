@@ -55,3 +55,47 @@ export function scrollAt(row: number, stops: number[], max: number): number {
 export function swell(dy: number, sigma: number): number {
   return sigma > 0 ? Math.exp(-((dy / sigma) ** 2)) : 0;
 }
+
+/** 量「每一行对应多少像素」时，在这一行上下各取多远（行）求差。 */
+const ROW_PROBE = 0.001;
+
+/** 第 `row` 行附近，每一行对应页面多少像素（按 `stops`、`max` 这一张落点表）。 */
+export function pxPerRow(row: number, stops: number[], max: number): number {
+  return (scrollAt(row + ROW_PROBE, stops, max) - scrollAt(row - ROW_PROBE, stops, max)) / (2 * ROW_PROBE);
+}
+
+/**
+ * 窄屏目录上下的留白（像素）：收着时这么多，开足时翻一倍（`foldPad`）。和 src/styles/post/rail-narrow.css 里的
+ * --pad 是同一个数，改了两边一起改。
+ */
+export const FOLD_PAD = 4;
+/**
+ * 窄屏目录展开以后离顶栏底下、离屏幕底至少留多少（像素）。和 rail-narrow.css 里 .rail-marks 的 max-height
+ * 少掉的 16（上下各一份）是同一个数，改了两边一起改。
+ */
+export const FOLD_MARGIN = 8;
+
+/** 窄屏目录开到 `q` 成（0 到 1）时上下的留白（像素）。 */
+export function foldPad(q: number): number {
+  return FOLD_PAD + FOLD_PAD * q;
+}
+
+/**
+ * 窄屏目录里面滚到哪，第 `middle` 行正好在中间：`step` 是此刻的行高，`pad` 是此刻的留白，`view` 是目录看得见的高，
+ * `full` 是目录里面的总高。滚不到的那部分夹住（0 到 `full - view`）。
+ */
+export function centered(middle: number, step: number, pad: number, view: number, full: number): number {
+  return Math.min(Math.max(pad + middle * step - view / 2, 0), Math.max(full - view, 0));
+}
+
+/**
+ * 窄屏目录展开时整块往上挪多少（像素，负的是往上）：读到的那一节（展开那一刻在第 `anchor` 行）留在原来那个点旁边，
+ * 行高从 `gap` 变成 `step`，它就往下多走了 anchor ×（step − gap），留白从 FOLD_PAD 长到 `pad` 多出来的那点也一起挪回去。
+ * 挪完底板出了屏幕就夹回来：上沿不高过顶栏底下（`bar`）再留 FOLD_MARGIN，下沿不低过屏幕底（`view`）再留 FOLD_MARGIN。
+ * `top` 是这一列此刻的上沿，`height` 是目录此刻的高。两头都放不下时上沿优先。
+ */
+export function foldShift(f: { anchor: number; step: number; gap: number; pad: number; bar: number; top: number; view: number; height: number }): number {
+  const lo = f.bar + FOLD_MARGIN - f.top;
+  const hi = f.view - FOLD_MARGIN - f.height - f.top;
+  return Math.max(Math.min(-f.anchor * (f.step - f.gap) - (f.pad - FOLD_PAD), hi), lo);
+}

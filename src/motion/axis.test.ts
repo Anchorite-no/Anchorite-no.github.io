@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hereAt, scrollAt, spreadStops, swell } from "./axis.ts";
+import { centered, FOLD_MARGIN, FOLD_PAD, foldPad, foldShift, hereAt, pxPerRow, scrollAt, spreadStops, swell } from "./axis.ts";
 
 test("落点：末尾几节滚不到顶、都夹在滚到底那一处时，在最后那段能滚的距离里分开", () => {
   // 加宽以后这一篇：最后两节的落点 1801、2300 都超过最多能滚的 1719
@@ -68,4 +68,50 @@ test("鼓起：手正对着最鼓，越远越小，对称", () => {
   assert.ok(swell(14, 28) > swell(28, 28));
   assert.ok(swell(80, 28) < 0.001);
   assert.equal(swell(-20, 28), swell(20, 28));
+});
+
+test("每一行对应多少像素：就是这一行所在那一段的落点之差，开头、末尾各按半行算", () => {
+  const stops = [300, 900, 1500];
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  // 第 0 行正中到第 1 行正中之间是 600 像素
+  assert.ok(near(pxPerRow(1, stops, 2400), 600));
+  assert.ok(near(pxPerRow(2.2, stops, 2400), 600));
+  // 开头那半行走 300 像素，一行就是 600；末尾那半行走 900，一行就是 1800
+  assert.ok(near(pxPerRow(0.25, stops, 2400), 600));
+  assert.ok(near(pxPerRow(2.75, stops, 2400), 1800));
+  // 末尾滚不动的：0
+  assert.ok(near(pxPerRow(2.75, stops, 1500), 0));
+});
+
+test("窄屏目录的留白：收着时 FOLD_PAD，开足时翻一倍", () => {
+  assert.equal(foldPad(0), FOLD_PAD);
+  assert.equal(foldPad(1), 2 * FOLD_PAD);
+  assert.equal(foldPad(0.5), 1.5 * FOLD_PAD);
+});
+
+test("窄屏目录滚到哪：第 middle 行在中间，滚不到的夹住", () => {
+  // 行高 40、留白 8、看得见 200、总高 808（20 行）：第 10 行的顶在 408，减去半屏 100
+  assert.equal(centered(10, 40, 8, 200, 808), 308);
+  // 开头几行：不往上滚出头
+  assert.equal(centered(1, 40, 8, 200, 808), 0);
+  // 末尾几行：最多滚到底
+  assert.equal(centered(19, 40, 8, 200, 808), 608);
+  // 放得下、不用滚的：0
+  assert.equal(centered(3, 40, 8, 400, 300), 0);
+});
+
+test("窄屏目录展开时整块挪多少：读到的那一节留在原地，出了屏幕就夹回来", () => {
+  const base = { gap: 9, bar: 60, view: 800, height: 300 };
+  // 第 2 行、行高从 9 长到 37、留白多了 4：往上挪 2 × 28 + 4 = 60，上下都还在屏幕里
+  assert.equal(foldShift({ ...base, anchor: 2, step: 37, pad: 8, top: 300 }), -60);
+  // 往上挪太多会顶到顶栏：上沿停在顶栏底下 FOLD_MARGIN
+  const top = 150;
+  assert.equal(foldShift({ ...base, anchor: 6, step: 37, pad: 8, top }), base.bar + FOLD_MARGIN - top);
+  // 这一列太靠下：下沿停在屏幕底上面 FOLD_MARGIN
+  const low = 600;
+  assert.equal(foldShift({ ...base, anchor: 0, step: 9, pad: FOLD_PAD, top: low }), base.view - FOLD_MARGIN - base.height - low);
+  // 上下都放不下：上沿优先
+  assert.equal(foldShift({ ...base, height: 2000, anchor: 0, step: 9, pad: FOLD_PAD, top: 300 }), base.bar + FOLD_MARGIN - 300);
+  // 收着（留白、行高都是原样）：不挪
+  assert.ok(foldShift({ ...base, anchor: 3, step: 9, pad: FOLD_PAD, top: 300 }) === 0);
 });

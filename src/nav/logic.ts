@@ -1,5 +1,23 @@
 // 同文档导航里不碰页面的判断：这一下点击接不接管、两页在顶栏上谁在哪边、历史里身后的列表在第几条、
 // 新页面滚到哪。都是给输入看输出，测试在 logic.test.ts；路由器本身在 router.ts。
+// 开头还登记了导航和各处脚本之间对接用的字符串（此刻的那一页、历史里记的键）。
+
+/**
+ * 此刻的那一页：布局（src/layouts/Site.astro）里的 main，换页时只换它，顶栏不换。换页引擎（src/motion/morph/swap.ts）
+ * 把 data-swap 从离开的那一页挪到进来的那一页，所以按它找到的总是此刻的那一页。只在某种页面上有的东西从它里面找。
+ */
+export const PAGE = "main[data-swap]";
+
+/** `root` 里此刻的那一页（默认是这个文档；也可以是取回来的另一页）。 */
+export function pageMain(root: ParentNode = document): HTMLElement | null {
+  return root.querySelector<HTMLElement>(PAGE);
+}
+
+/**
+ * 历史记录里记「哪几组开着」的键（src/site/groups.ts）。文章页轴后面的内联脚本（src/pages/posts/[slug].astro）
+ * 在模块脚本跑之前就照它把目录打开，构建时从这里取。
+ */
+export const OPEN_GROUPS = "open";
 
 export interface ClickInfo {
   button: number;

@@ -2,17 +2,13 @@
 // 样子本身写在 CSS 里（[data-pressed]），这里只管什么时候算「按着」。
 // 点不能用的东西（aria-disabled）照样按下，松手后轻摇一下，不触发动作。
 
-import { SHAKE } from "./feel.ts";
+import { SHAKE, SLOP } from "./feel.ts";
 import { run } from "./loop.ts";
 import { Spring } from "./spring.ts";
 
-/**
- * 拖出元素多远才算出去了（像素）。鼠标和笔在元素外松手，浏览器就不会给它发 click，所以按下的样子
- * 也要在一出边界就退回去，和结果一致：余量为 0 时直接问浏览器指针底下是谁（和它判定点击用的是同一个
- * 命中测试，按下时缩小、按着时补回来的那圈边都算在内）。触屏的点击按手势判定，手指稍微挪一点仍算点击，
- * 给宽一点，量的是按下时的范围。
- */
-const SLOP: Record<string, number> = { mouse: 0, pen: 0, touch: 16 };
+// 拖出元素多远才算出去了：余量在 feel.ts 的 SLOP。鼠标和笔在元素外松手，浏览器就不会给它发 click，所以按下的样子
+// 也要在一出边界就退回去，和结果一致：余量为 0 时直接问浏览器指针底下是谁（和它判定点击用的是同一个
+// 命中测试，按下时缩小、按着时补回来的那圈边都算在内）。触屏的余量量的是按下时的范围。
 
 const bound = new WeakSet<HTMLElement>();
 let ready = false;

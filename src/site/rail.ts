@@ -12,10 +12,11 @@
 //
 // 文章页自己引入这个脚本（换页时由路由补进来），每次换进来（route 事件）找这一页的轴初始化，离开时收掉。
 
-import { hereAt, scrollAt, spreadStops, swell } from "../motion/axis.ts";
+import { centered, foldPad, foldShift, hereAt, pxPerRow, scrollAt, spreadStops, swell } from "../motion/axis.ts";
 import { moveAim, moveFreq, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { raisedHere, yieldScroll } from "./raise.ts";
+import { PAGE } from "../nav/logic.ts";
 import { anchorTop, onRoute, pushJump, setScroller } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
 
@@ -44,7 +45,7 @@ function init(): void {
   stop?.();
   stop = null;
   // 这一篇不到两个小标题就没有轴（模板不输出）。
-  const rail = document.querySelector<HTMLElement>("main[data-swap] [data-rail]");
+  const rail = document.querySelector<HTMLElement>(`${PAGE} [data-rail]`);
   const prose = rail?.parentElement?.querySelector<HTMLElement>(".prose");
   const inner = rail?.querySelector<HTMLElement>("[data-rail-inner]");
   const list = rail?.querySelector<HTMLElement>(".rail-marks");
@@ -117,7 +118,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
   };
   const offTick = (dt: number): boolean => {
     off.step(0, moveFreq(), dt, moveAim());
-    const done = off.settled(0, 0.0005);
+    const done = off.settled(0, RAIL.settle);
     if (done) off.hold(0);
     drawHere();
     return !done;
@@ -134,8 +135,6 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
     base = reading();
     drawHere();
   };
-  /** 第 row 行附近，每一行对应页面多少像素（按这一张落点表）。 */
-  const pxPerRow = (row: number, s: number[], m: number) => (scrollAt(row + 0.001, s, m) - scrollAt(row - 0.001, s, m)) / 0.002;
   const place = () => {
     const was = { stops, max };
     max = Math.max(document.documentElement.scrollHeight - innerHeight, 0);
@@ -179,7 +178,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
     }
     const to = reading();
     if (first) return mark();
-    if (Math.abs(to - base) >= 0.0005) rebase(to);
+    if (Math.abs(to - base) >= RAIL.settle) rebase(to);
   };
   place();
   const watch = new ResizeObserver(place);
@@ -239,7 +238,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
   const tick = (dt: number): boolean => {
     close.step(want, moveFreq(), dt, moveAim());
     draw();
-    return !close.settled(want, 0.001);
+    return !close.settled(want, RAIL.near);
   };
   document.addEventListener(
     "pointermove",
@@ -247,7 +246,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
       if (e.pointerType !== "mouse") return;
       const r = list.getBoundingClientRect();
       const by = RAIL.reach;
-      const over = (e.target as Element | null)?.closest?.("a[data-rail-tick]");
+      const over = e.target instanceof Element ? e.target.closest("a[data-rail-tick]") : null;
       const inside = e.clientX >= r.left - by && e.clientX <= r.right + by && e.clientY >= r.top - by && e.clientY <= r.bottom + by;
       want = inside || (over instanceof HTMLAnchorElement && rail.contains(over)) ? 1 : 0;
       y = e.clientY;
@@ -290,7 +289,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
     openAt = scrollY;
     base = row;
     drawHere();
-    if (fold.x > 0.0005) drawFold();
+    if (fold.x > RAIL.open) drawFold();
     if (!done) return true;
     jump = null;
     if (j.head) light(j.head);
@@ -339,30 +338,27 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
   let middle = 0;
   let pin = -1;
   let pinY = NaN;
-  /** 目录里面滚到哪，第 middle 行正好在中间（按此刻的行高和留白；滚不到的那部分浏览器会夹住）。 */
-  const centered = (step: number, pad: number) =>
-    Math.min(Math.max(pad + middle * step - list.clientHeight / 2, 0), Math.max(list.scrollHeight - list.clientHeight, 0));
+  /** 目录里面滚到哪，第 middle 行正好在中间（按此刻的行高和留白）。 */
+  const middleAt = (step: number, pad: number) => centered(middle, step, pad, list.clientHeight, list.scrollHeight);
   /** 从此刻接着管目录滚到哪：记下此刻和「该在的地方」差多少（这一帧不跳）。 */
   const takeScroll = () => {
     const step = ticks[0].getBoundingClientRect().height;
-    bias = list.scrollTop - centered(step, 4 + 4 * fold.x);
+    bias = list.scrollTop - middleAt(step, foldPad(fold.x));
     q0 = fold.x;
     managed = true;
   };
   const drawFold = () => {
     const q = fold.x;
     rail.style.setProperty("--q", q.toFixed(4));
-    if (q <= 0.0005) {
+    if (q <= RAIL.open) {
       rail.style.removeProperty("--shift");
       return;
     }
     const step = ticks[0].getBoundingClientRect().height;
     const top = inner.getBoundingClientRect().top;
-    // 上下的留白也跟着从 4 长到 8，多出来的那点一起挪回去。
-    const pad = 4 + 4 * q;
-    const lo = bar + 8 - top;
-    const hi = innerHeight - 8 - list.offsetHeight - top;
-    const shift = Math.max(Math.min(-anchor * (step - gap) - (pad - 4), hi), lo);
+    // 上下的留白也跟着翻一倍，多出来的那点一起挪回去。
+    const pad = foldPad(q);
+    const shift = foldShift({ anchor, step, gap, pad, bar, top, view: innerHeight, height: list.offsetHeight });
     rail.style.setProperty("--shift", `${shift.toFixed(2)}px`);
     if (pin >= 0) {
       const row = pad + (pin + 0.5) * step;
@@ -372,12 +368,12 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
       list.scrollTop = Math.min(Math.max(row - pinY, edge + step + pad - list.clientHeight), edge - pad);
     } else if (managed && list.scrollHeight > list.clientHeight + 1) {
       const k = q >= q0 ? (q0 < 1 ? (1 - q) / (1 - q0) : 0) : q / q0;
-      list.scrollTop = centered(step, pad) + bias * k;
+      list.scrollTop = middleAt(step, pad) + bias * k;
     }
   };
   const folding = (dt: number): boolean => {
     fold.step(unfold, moveFreq(), dt, moveAim());
-    const done = fold.settled(unfold, 0.0005);
+    const done = fold.settled(unfold, RAIL.open);
     if (done) {
       fold.x = unfold;
       fold.v = 0;
@@ -399,7 +395,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
     if (to === unfold) return;
     if (open) openAt = scrollY;
     // 从静止起步才重新认「读到的那一节」；半路掉头是同一程，沿用原来的，回到展开时的那个地方。
-    if (fold.x <= 0.0005 && open) {
+    if (fold.x <= RAIL.open && open) {
       const root = getComputedStyle(document.documentElement);
       gap = parseFloat(getComputedStyle(rail).getPropertyValue("--gap")) || 0;
       bar = parseFloat(root.getPropertyValue("--head")) || 0;
@@ -435,9 +431,9 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
   list.addEventListener(
     "focusin",
     (e) => {
-      const a = (e.target as Element | null)?.closest?.("a[data-rail-tick]");
+      const a = e.target instanceof Element ? e.target.closest("a[data-rail-tick]") : null;
       const i = a instanceof HTMLAnchorElement ? ticks.indexOf(a) : -1;
-      if (i < 0 || !narrow.matches || !a?.matches(":focus-visible") || Math.abs(fold.x - unfold) <= 0.0005) return hands();
+      if (i < 0 || !narrow.matches || !a?.matches(":focus-visible") || Math.abs(fold.x - unfold) <= RAIL.open) return hands();
       managed = false;
       pin = i;
       pinY = NaN;
@@ -476,7 +472,7 @@ function initMarks({ rail, prose, inner, list, here, toggle }: Parts, on: { sign
   rail.addEventListener(
     "click",
     (e) => {
-      const a = (e.target as Element | null)?.closest?.("a[data-rail-tick]");
+      const a = e.target instanceof Element ? e.target.closest("a[data-rail-tick]") : null;
       if (!(a instanceof HTMLAnchorElement) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const i = ticks.indexOf(a);
       const head = heads[i];

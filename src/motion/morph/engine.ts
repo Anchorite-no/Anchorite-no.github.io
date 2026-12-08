@@ -125,7 +125,7 @@ export function capture(el: HTMLElement, key: string): { mover: Mover; resting: 
     release(m);
     movers.delete(key);
   }
-  // 同一个节点正在按别的名字飞（一串日期里跟着同伴出现的那部分按同伴认，见 besideKey）：换成这个名字接着飞，
+  // 同一个节点正在按别的名字飞（一串日期里跟着同伴出现的那部分按同伴认，见 swap.ts 的 besideKey）：换成这个名字接着飞，
   // 不另起一根弹簧。两根弹簧管同一个节点，会各画各的。
   for (const [k, o] of movers) {
     if (o.el !== el) continue;

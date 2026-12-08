@@ -40,6 +40,9 @@ import { appear, enter, leave, leavingPages, showing, type Leaving } from "./fad
 import { roll } from "./unroll.ts";
 import { viaIn, type Via } from "./via.ts";
 
+/** 借给下一次换页的来源（lendSource）借出去多久（毫秒）还没换页就作废。 */
+const LEND_TTL = 10_000;
+
 export interface SwapOptions {
   /** 正在离开的这一页、要去的那一页（pageKey）。 */
   leaving: string;
@@ -67,7 +70,7 @@ export type Arrive = (main: HTMLElement, from: { leaving: string; old: HTMLEleme
 /**
  * 借给下一次换页的来源：页面内容（main）以外、用户刚点的那个东西身上的 data-morph（顶栏那条线上长出来的篇名）。
  * 换页只在两页的内容之间配对，顶栏不换、不在里面；点下去的那一刻借出来，下一次换页把它当旧页面上的一个候选，
- * 而且排在最前面（用户点的那个东西飞过去）。只给下一次用；借了 10 秒还没换页（比如开在了新标签页）就作废。
+ * 而且排在最前面（用户点的那个东西飞过去）。只给下一次用；借了 LEND_TTL 还没换页（比如开在了新标签页）就作废。
  */
 let lent: { els: HTMLElement[]; at: number } | null = null;
 export function lendSource(els: HTMLElement[]): void {
@@ -301,7 +304,7 @@ function pairUp(oldMain: HTMLElement, newMain: HTMLElement, opts: SwapOptions): 
     else olds.set(id, [el]);
   }
   for (const list of olds.values()) list.sort((a, b) => Number(!!leftAt?.contains(b)) - Number(!!leftAt?.contains(a)));
-  if (lent && performance.now() - lent.at < 10_000) {
+  if (lent && performance.now() - lent.at < LEND_TTL) {
     for (const el of lent.els) {
       if (!el.isConnected || oldMain.contains(el)) continue;
       const id = el.dataset.morph ?? "";
