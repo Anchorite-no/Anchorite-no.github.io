@@ -16,7 +16,7 @@
 // （按钮那一排 ↔ 评论框）是 CSS 淡入淡出，框本身是同一个，一路变过去。任何时候再选、再点都从此刻接着走。
 
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
-import { threadKey, type QuoteThread } from "../../lib/thread.ts";
+import { checkRef, QUOTE, threadKey, type QuoteThread } from "../../lib/thread.ts";
 import { boost, COMMENT, MARK, moveAim, moveFreq } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
@@ -74,6 +74,19 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     copyBtn.setAttribute("aria-label", on ? "已复制" : "复制");
     copyBtn.title = on ? "已复制" : "复制";
   };
+  // 不能用（选得太长）时点了：press.ts 让它轻摇，这里在小条上说为什么、怎么办。要在 pressable 之前挂上，它会拦下后面的。
+  for (const [b, what] of [
+    [likeBtn, "点喜欢"],
+    [talkBtn, "评论"],
+  ] as const) {
+    b.addEventListener(
+      "click",
+      () => {
+        if (b.getAttribute("aria-disabled") === "true") showErr(`选得太长了，最多 ${QUOTE.max} 字，选短一点再${what}。`);
+      },
+      true,
+    );
+  }
   for (const b of [likeBtn, talkBtn, copyBtn, findBtn]) pressable(b);
   const err = h("p", { class: "cm-error cm-bar-error", role: "status", "aria-live": "polite" });
   // 透明度放在外面一层（按钮自己的 transition 是按下的缩放）：心一组，只有右键菜单才有的分隔线、复制、搜索一组。
@@ -93,7 +106,17 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     // 看不见的那一组（写评论时的心；小条里被裁在外面的复制、搜索）Tab 走不进去。
     likeFade.inert = look === "compose";
     menuOnly.inert = look === "compose" || bar.dataset.menu !== "on";
-    if (bar.dataset.state === "off") void getComputedStyle(menuOnly).opacity;
+    // 选的这一段登录服务不收（太长）：心、评论一出来就是不能用的样子。判断和发出去之前查的是同一条（checkRef）。
+    // 复制、搜索照常。
+    const refused = !!target && typeof checkRef(target.ref) === "string";
+    for (const b of [likeBtn, talkBtn]) {
+      if (refused) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+    if (bar.dataset.state === "off") {
+      void getComputedStyle(menuOnly).opacity;
+      void getComputedStyle(talkBtn).color;
+    }
   };
   const inner = h("div", { class: "cm-bar-in" }, [row, err]);
   const writeBox = h("div", { class: "cm-bar-compose" });
@@ -125,6 +148,8 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
   const HX = new Spring(0);
   const HY = new Spring(0);
   let talkLent = false;
+  /** 评论按钮上的 translate 是不是借去、还回时 paint 写的。 */
+  let talkMoved = false;
   /**
    * 评论按钮还回那一排，框里换回按钮那一排（心淡回来）。fly：收起途中又选字、点句子，看得见：从此刻在框里的位置
    * 飞回去，和去的时候同一条路；看不见了（off）直接放回去。
@@ -164,9 +189,15 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     bar.style.opacity = String(Math.min(1, s * COMMENT.show));
     // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
     bar.style.visibility = s < COMMENT.gone && !goal.s ? "hidden" : "visible";
-    // 评论按钮离该在的地方还差的那一截（借去框里、还回那一排，都由弹簧走完）。
-    if (Math.abs(HX.x) > 0.01 || Math.abs(HY.x) > 0.01) talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
-    else talkBtn.style.removeProperty("translate");
+    // 评论按钮离该在的地方还差的那一截（借去框里、还回那一排，都由弹簧走完）。走完了只清自己写的那一次：不能用时
+    // 点了的轻摇（press.ts 的 shake）也写在这个按钮的 translate 上，小条同时在长高，每帧清掉会把轻摇吃掉。
+    if (Math.abs(HX.x) > 0.01 || Math.abs(HY.x) > 0.01) {
+      talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
+      talkMoved = true;
+    } else if (talkMoved) {
+      talkBtn.style.removeProperty("translate");
+      talkMoved = false;
+    }
   };
 
   const tick = (dt: number): boolean => {
@@ -262,10 +293,16 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     return { chip: talkBtn.offsetLeft + talkBtn.offsetWidth + row.offsetLeft, menu: row.offsetLeft * 2 + row.offsetWidth, h: inner.offsetHeight };
   };
 
-  /** 出错的话：在小条现在的宽里折行（只露出两个按钮时也不被裁掉一半），小条长高。 */
+  /**
+   * 出错的话：在小条现在的宽里折行，小条长高。只露出两个按钮时那么窄，一行放不下几个字：话至少这么宽，小条往右拉开到
+   * 装得下（两边各留 inner 的内边距加这一行的外边距，共 20），不让最后一个字被裁掉一截。
+   */
   const showErr = (msg: string) => {
-    err.style.maxWidth = `${Math.max(goal.w - 20, 80)}px`;
+    const w = Math.max(goal.w - 20, 80);
+    err.style.maxWidth = `${w}px`;
     err.textContent = msg;
+    goal.w = Math.max(goal.w, w + 20);
+    goal.x = clampX(goal.x, goal.w);
     goal.h = inner.offsetHeight;
     run(tick);
   };

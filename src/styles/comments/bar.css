@@ -41,7 +41,8 @@
 /*
  * 按钮那一排里淡入淡出的两组（评论按钮不在里面：它去评论框当标题、又飞回来，一路看得见）。写评论时（data-look）
  * 心和菜单那一组原地淡掉；小条（data-menu off）没有分隔线、复制、搜索：它们在小条的宽外面被裁着，小条长成评论框、
- * 右键菜单退回小条时也不露出来。看不见了（off）直接复原，下次出来不是半透明的。
+ * 右键菜单退回小条时也不露出来。看不见了（off）直接复原，下次出来不是半透明的；按钮能不能用的颜色也在这时直接换好，
+ * 出来时不再淡。
  */
 .cm-fade,
 .cm-bar-error {
@@ -55,7 +56,8 @@
 }
 
 .cm-bar[data-state="off"] .cm-fade,
-.cm-bar[data-state="off"] .cm-bar-error {
+.cm-bar[data-state="off"] .cm-bar-error,
+.cm-bar[data-state="off"] .cm-act {
   transition: none;
 }
 
@@ -132,6 +134,11 @@
   height: 16px;
   stroke-width: 1.35;
   stroke-linecap: round;
+}
+
+/* 不能用（选得太长）：淡一点。还能点、能用键盘走到，点了轻摇（press.ts）、小条上说为什么。 */
+.cm-act[aria-disabled="true"] {
+  color: var(--muted);
 }
 
 .cm-act[aria-pressed="true"] .cm-icon-heart {

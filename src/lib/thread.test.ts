@@ -97,6 +97,17 @@ test("外面送来的描述：收拾空白，截短前后文，坏的说清楚�
   assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "字".repeat(QUOTE.max + 1), prefix: "", suffix: "" }), "string");
 });
 
+test("一句多长：收拾完空白以后按字数算（选字的小条用同一条规则决定心、评论能不能点）", () => {
+  const quote = (q: string) => checkRef({ kind: "quote", post: "a", quote: q, prefix: "", suffix: "" });
+  // 跨段选的：段落之间的换行、缩进收成一个空格（空格也算一个字），正好上限的照收，多一个字就不收。
+  const half = "字".repeat(QUOTE.max / 2);
+  assert.equal(typeof quote(`${half.slice(1)}\n\n    ${half}`), "object");
+  assert.equal(typeof quote(`${half}\n\n    ${half}`), "string");
+  // 按字数，不按 UTF-16 的长度：一个表情是一个字。
+  assert.equal(typeof quote("😀".repeat(QUOTE.max)), "object");
+  assert.equal(typeof quote("😀".repeat(QUOTE.max + 1)), "string");
+});
+
 test("GitHub 的一条评论：读列表时带着回复；发完读回来的没有回复那一段，回复数是 0", () => {
   const raw = {
     id: "DC_1",
