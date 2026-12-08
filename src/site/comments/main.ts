@@ -79,7 +79,7 @@ function init(): void {
   });
 
   // 页面打开以后读者自己动过没有（滚、按键、按下鼠标）：动过了，评论读进来时就不把页面拉到接着写的那一块、
-  // 也不把光标放进去（放进看不见的框，读者按空格翻页就打进去了），只把字放回去、框展开（第 10 条）。
+  // 也不把光标放进去（放进看不见的框，读者按空格翻页就打进去了），只把字放回去、框展开（不和浏览器抢）。
   let moved = false;
   // 按下鼠标也算（拖滚动条、中键滚动不发 wheel）；不听 scroll：浏览器刷新时恢复滚动位置也会发。
   for (const type of ["wheel", "touchstart", "keydown", "pointerdown"] as const) addEventListener(type, () => (moved = true), { once: true, passive: true, signal: ac.signal });
@@ -98,8 +98,8 @@ function init(): void {
   };
 
   /**
-   * 喜欢读回来了：摆上去（读进来的，线和气泡直接摆好，不从无到有长出来）。没读到：什么也不说（原来在心后面说「喜欢的数
-   * 没读到。再读一次」，用户看了说一个喜欢后面跟一长串小字特别奇怪），心照常在、照常能点，后台隔一会儿再读
+   * 喜欢读回来了：摆上去（读进来的，线和气泡直接摆好，不从无到有长出来）。没读到：什么也不说（在心后面说「喜欢的数
+   * 没读到。再读一次」的话，一个喜欢后面跟一长串小字，看着奇怪），心照常在、照常能点，后台隔一会儿再读
    * （LIKES_RETRY），几次都没读到就等网络回来、页面回到前台时再读；读到了照常摆上。
    */
   let likesTry = 0;
@@ -129,7 +129,7 @@ function init(): void {
 
   const load = async () => {
     section.loading();
-    // 评论和喜欢一起去读，各自回来各自放：喜欢慢、没读到，都不拦着评论（第 12 条）。
+    // 评论和喜欢一起去读，各自回来各自放：喜欢慢、没读到，都不拦着评论（阅读第一）。
     const likes = readLikes();
     try {
       p.data = await api.load(p.post);
@@ -151,7 +151,7 @@ function init(): void {
   /**
    * 写评论的框没加载出来、读者点了刷新，或者点了「登录」、小窗口被拦、整页跳去登录：回来以后重新打开之前写着的那一块，
    * 字放回去，返回那个框。那一块找不到了（文章改过、那一句锚不上了，要回复的那条没了）：字放进文末的框，框里说一句
-   * 为什么，不让字悄悄没了（第 7 条）。
+   * 为什么，不让字悄悄没了（失败在原地说清楚）。
    */
   const reopen = (k: Kept): Composer | null => {
     if (k.where === "post") return section.resume(k.text, undefined, !moved);
@@ -168,7 +168,7 @@ function init(): void {
       const item = sectionEl.querySelector<HTMLElement>(`.cm-item[data-id="${CSS.escape(k.id)}"]`);
       box = replyIn(item, k.text);
       // 文末的评论在页面下面：刷新时浏览器恢复滚动位置那一刻评论还没读进来，可能停不到这里。滚到屏幕中间：
-      // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（第 10 条）。
+      // 这一刻回复框还是 0 高，长开以后下面还要一截。读者已经自己滚开了就不拉过去（不和浏览器抢）。
       if (item && !moved) item.scrollIntoView({ block: "center" });
     }
     if (box) return box;
@@ -186,7 +186,7 @@ function init(): void {
   /**
    * 整页登录回来：换令牌，登好了各处的框由「登录」原地变回「发送」。写着的字和那一块在 load 里已经照登录前记下的放回去了
    * （和刷新回来是同一份记录，page.ts 的 signIn）。box：放回去的那个框，是去登录之前记的（Kept.login）：没登上（码过期、
-   * 用过了，在 GitHub 上点了取消、没登就回来了），在这个框里说，「登录」就在旁边（第 7 条）。
+   * 用过了，在 GitHub 上点了取消、没登就回来了），在这个框里说，「登录」就在旁边（失败在原地说清楚）。
    */
   const resume = async (box: Composer | null = null) => {
     let why = "没登录上，再点一下登录。";

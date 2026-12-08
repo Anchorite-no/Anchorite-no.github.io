@@ -65,7 +65,7 @@ export const serifFaces = [
 
 /**
  * 代码：Consolas（VS Code 在 Windows 的默认）。它的 x 高很矮：量过 100 像素的字，Consolas 的 x / H 是 49 / 64，
- * 正文的衬线（放大以后）是 56 / 75，原来行内代码只有旁边英文的 77% 高，看着小一号。按 x 高对齐放大 1.143 倍（56 / 49）。
+ * 正文的衬线（放大以后）是 56 / 75，不调的话行内代码只有旁边英文的 77% 高，看着小一号。按 x 高对齐放大 1.143 倍（56 / 49）。
  * 只放大 Consolas：Mac 的 Menlo、Linux 的 DejaVu 一类本来 x 高就在 0.55 上下，不用补。
  */
 const MONO_FAMILY = "Code Consolas";

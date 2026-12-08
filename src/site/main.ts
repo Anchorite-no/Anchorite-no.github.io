@@ -8,7 +8,7 @@
 //   换页完（onRoute）都找一下此刻的那一页，是它的就接上，离开时收掉（rail.ts、comments/main.ts、src/lab/main.ts）。
 // - 页面里的一小块、一页上可能有好几个的（代码块的换行开关、文章里的演示）：自定义元素，进页面、离开页面时自己起停
 //   （live-element.ts）。
-// 新页面放进文档之前就要摆好的（哪几组开着、正在开收的框）挂在 src/motion/morph.ts 的 onArrive 上。
+// 新页面放进文档之前就要摆好的（哪几组开着、正在开收的框）挂在 src/motion/morph/swap.ts 的 onArrive 上。
 //
 // 下面的先后有讲究：折叠块的标题要先标上能按（markSummaries），再接按下的样子（initPress）。
 

@@ -1,6 +1,6 @@
 ---
 // 一行标题切成一段一段排出来（src/lib/segments.ts）：每一段包一个 data-seg，换页时换行变了，各段各自走到新的行上
-// （src/motion/morph.ts）；空格照原样是空格，不包。列表里的标题、文章页的大标题、「下一篇」、顶栏上各段的篇名都用它。
+// （src/motion/morph/engine.ts）；空格照原样是空格，不包。列表里的标题、文章页的大标题、「下一篇」、顶栏上各段的篇名都用它。
 import { titleSegments } from "../lib/segments.ts";
 
 interface Props {

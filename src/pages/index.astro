@@ -27,7 +27,7 @@ const years = byYear(entries);
         <h2 data-enter>
           {/*
             data-lag：回到列表时，年份和月日一起慢半拍（标题先回到那一行，倒着放打开时的先后）。
-            data-whole：年份和月日是一串日期，看着要同时到（路短的年份实际晚一点到，见 src/motion/morph.ts）。
+            data-whole：年份和月日是一串日期，看着要同时到（路短的年份实际晚一点到，见 src/motion/whole.ts 的 matchPart）。
           */}
           <span data-morph={yearMorph(year)} data-lag data-whole="date">{year} 年</span>
         </h2>

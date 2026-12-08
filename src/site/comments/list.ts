@@ -1,6 +1,6 @@
 // 一条评论长什么样：头像、名字、（博主）、多久以前、正文；下面是喜欢和回复。回复只有一层（Discussions 就这样），
 // 回复一条回复，算回复它上面那条顶层评论，开头带上 @那个人。
-// 喜欢：点了同一帧心就填上、数加一（先在本地改），没点上再改回来，旁边一句为什么（第 6、7 条）。
+// 喜欢：点了同一帧心就填上、数加一（先在本地改），没点上再改回来，旁边一句为什么（反馈即时、失败在原地说清楚）。
 
 import { ago } from "../../lib/date.ts";
 import { commentLikeKey, type Comment, type QuoteThread, type Thread } from "../../lib/thread.ts";
@@ -16,8 +16,8 @@ import { splash, type Splash } from "./splash.ts";
  * 心形按钮：key() 是喜欢的那样东西（src/lib/thread.ts：整篇、一句话和帖子同名，评论是 c: 加 id），数和填没填按此刻的
  * 数据画。不用登录（登录服务记数）；喜欢一句话时带上那一句的描述（ref），还没人评论过的句子服务靠它记下原文。
  * 每点一下，读者要的那一头（want）翻过来，同一帧照它画；后面一个同步过程把服务对到读者最后要的那一头：
- * 等网络的时候再点，就是改主意（点回去就是不要了），不会被忽略、也不会排队一下一下去切（第 4、6 条）。
- * words：按钮上写着的字（喜欢这一句、喜欢这一篇）：单独一个心在评论区顶上看不出是什么（第 11 条）。评论上的心
+ * 等网络的时候再点，就是改主意（点回去就是不要了），不会被忽略、也不会排队一下一下去切（随时可打断、反馈即时）。
+ * words：按钮上写着的字（喜欢这一句、喜欢这一篇）：单独一个心在评论区顶上看不出是什么（看得见才算有）。评论上的心
  * 跟着评论，看得懂，只写数。
  */
 export function heartButton(p: Page, key: () => string, label: string, words?: string, ref?: () => QuoteThread | undefined): HTMLElement {
@@ -42,7 +42,7 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   };
   paint();
   pressable(btn);
-  // 这一处早先点的没点上、那时按钮已经不在页面上了（浮层关了、正在缩回去）：重新画出来、浮层又被点回来时说（第 7 条）。
+  // 这一处早先点的没点上、那时按钮已经不在页面上了（浮层关了、正在缩回去）：重新画出来、浮层又被点回来时说（失败在原地说清楚）。
   const recall = () => {
     const missed = p.likeMissed.get(key());
     if (!missed) return;
@@ -146,7 +146,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
   const setOpen = (v: boolean, focus = true) => {
     open = v;
     reply.setAttribute("aria-expanded", String(v));
-    // 只挤放不下的那一截（用户选的：到底时一律往上挤，「回复」被带上去，再点一下点到的是回复框）；挤的时候「回复」那一行
+    // 只挤放不下的那一截（到底时一律往上挤的话，「回复」被带上去，再点一下点到的是回复框）；挤的时候「回复」那一行
     // （来处，看得见在回谁）留在屏幕里。
     if (box) grow(box, v ? 1 : 0, undefined, lift);
     if (v && focus) composer?.focus();

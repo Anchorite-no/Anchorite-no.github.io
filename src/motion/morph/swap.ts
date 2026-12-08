@@ -617,7 +617,7 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
   // 频率倍数都定下来了：半路被接手、接着走的那几根按最后的倍数摆瞄准点，接手那一刻的加速度接得上。
   for (const { mover } of moving) keep(mover, fr * mover.pace);
-  // 标题换行的走法（见文件开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
+  // 标题换行的走法（见 engine.ts 开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
   for (const p of pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
   paint(list);
   run(tick);

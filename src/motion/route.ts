@@ -237,7 +237,7 @@ async function loadScripts(doc: Document, key: string): Promise<boolean> {
 interface State extends Trail {
   key?: string;
   scroll?: number;
-  /** 离开这一页时是从哪一处走的（见 morph.ts 的 Via）。 */
+  /** 离开这一页时是从哪一处走的（见 src/motion/morph/via.ts 的 Via）。 */
   via?: Via;
 }
 
@@ -560,7 +560,7 @@ declare global {
 
 /**
  * 换页完成了（新的一页已经在文档里）叫 `fn`。常驻的东西靠它跟上新的一页；只在某种页面上有的（文章左边的轴、评论、
- * 实验室）每次找一下此刻的那一页，是它的就接上。新页面放进文档之前要先摆好的，挂在 morph.ts 的 onArrive 上。
+ * 实验室）每次找一下此刻的那一页，是它的就接上。新页面放进文档之前要先摆好的，挂在 src/motion/morph/swap.ts 的 onArrive 上。
  */
 export function onRoute(fn: () => void): void {
   addEventListener("route", () => fn());

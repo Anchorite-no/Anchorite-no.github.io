@@ -8,7 +8,7 @@
 //   撑满框的页面，量出来就是框本身的高，不会越量越高；这种页面给固定的 height、写 fit="fixed"。
 //   iframe 刚插进页面、还没开始加载真正的文件时，里面是浏览器先放的空白页（about:blank，同源、已经「加载完」），不量它。
 // - 没加载出来（断网时浏览器放的错误页、文件不在了返回的博客 404 页）：不把那一页显示在文章中间，在原地说一句，
-//   旁边一个「重新加载」（第 7 条）。
+//   旁边一个「重新加载」（失败在原地说清楚）。
 
 import { pressable } from "../motion/press.ts";
 import { LiveElement, defineElement } from "../site/live-element.ts";
@@ -66,7 +66,7 @@ class HtmlEmbed extends LiveElement {
     const root = doc.documentElement;
     // 框正好包住内容，里面竖着用不着滚：只关竖着的滚动。不关的话 Windows 上会卡在一条空滚动条上——框先比内容矮，出了滚动条，
     // 内容变窄（800 → 785）、按宽度缩放的图跟着变矮，量出来刚好放得下；可滚动条一撤，内容变宽又放不下，滚动条只好一直留着。
-    // 横着的留给浏览器：写死宽度的动画在窄屏上比框宽，还能横着滑过去看全（第 9、10 条）。
+    // 横着的留给浏览器：写死宽度的动画在窄屏上比框宽，还能横着滑过去看全（先是一个好网页、不和浏览器抢）。
     root.style.overflowY = "hidden";
     const measure = () => {
       // 横着出了滚动条时它占掉底下一截（innerHeight − clientHeight），量高度时补上，不让它盖住内容。

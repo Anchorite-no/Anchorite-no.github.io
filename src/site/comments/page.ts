@@ -1,6 +1,6 @@
 // 一篇文章上评论的状态，和几处（小条、浮层、文末）都要用的动作：登录、发评论、喜欢（不用登录，登录服务记数）。
 // 动作先在本地改好、通知各处重画（读者的那一下同一帧就看得见），再去问服务；失败了改回来，把原因交给调用的那一处
-// 在原地说（第 6、7 条）。
+// 在原地说（反馈即时、失败在原地说清楚）。
 
 import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
@@ -45,7 +45,7 @@ export interface Page {
   mine: Set<string>;
   /**
    * 读者要的那一头（每样东西一份）：点了、还没和服务对上时有值，各处的心（文末、浮层、小条、评论）都照它画；对上了拿掉。
-   * 各样东西各对各的：连着喜欢几句，哪一句都不丢（第 4 条）。
+   * 各样东西各对各的：连着喜欢几句，哪一句都不丢（随时可打断）。
    */
   wants: Map<string, { on: boolean; ref?: QuoteThread }>;
   /** 正在对的那个过程（每样东西一个）。 */
@@ -88,7 +88,7 @@ export function takeDraft(p: Page, key: string): string | undefined {
 
 /**
  * 往一句话发、发的途中框被关掉、没发出去：字记回这一句的草稿（这一句后来又写了别的，接在后面，不盖掉），连同为什么
- * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（第 7 条）。读者自己取消的（登录窗口关了）不算失败。
+ * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（失败在原地说清楚）。读者自己取消的（登录窗口关了）不算失败。
  */
 export function keepFailed(p: Page, key: string, text: string, e: unknown): void {
   const cancel = e instanceof ApiError && e.kind === "cancel";
@@ -140,8 +140,8 @@ export function shownCount(p: Page, key: string): number {
 
 /**
  * 点一下心：读者要的那一头翻过来，同一帧各处照它画；这样东西还没有在对的过程就起一个，把服务对到读者最后要的那一头
- * （对的时候又点了就接着对：等网络时再点就是改主意，不被忽略、不排队一下一下去切，第 4、6 条）。返回对完的那一刻；
- * 没点上抛出去，点的那一处在原地说（第 7 条）。
+ * （对的时候又点了就接着对：等网络时再点就是改主意，不被忽略、不排队一下一下去切，随时可打断、反馈即时）。返回对完的那一刻；
+ * 没点上抛出去，点的那一处在原地说（失败在原地说清楚）。
  */
 export function flipHeart(p: Page, key: string, ref?: QuoteThread): Promise<void> {
   // 又点了一下：早先没点上的那句话作废（不然按钮已经是喜欢了，旁边还说刚才没点上）。
@@ -324,7 +324,7 @@ async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
 
 /**
  * 发一条（replyTo：回复哪一条顶层评论）。要已经登录（没登录时框上是「登录」，点了只登录，见 signIn）。登录早就过期了
- * （隔几天回来、令牌换不了新的）：当场当成没登录，各处的框变回「登录」，没发出去的话在框里说（第 7 条）。
+ * （隔几天回来、令牌换不了新的）：当场当成没登录，各处的框变回「登录」，没发出去的话在框里说（失败在原地说清楚）。
  * html：编辑器渲染好的样子，只有开发时的假数据拿来显示（真的由 GitHub 按 Markdown 渲染）。
  */
 export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string, html?: string): Promise<{ thread: Thread; comment: Comment }> {

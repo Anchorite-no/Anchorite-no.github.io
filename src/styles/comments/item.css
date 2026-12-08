@@ -6,7 +6,7 @@
 
 /*
  * 一条评论、文末的一组：上下的留白和顶上的分隔线画在里面（::before、::after），框自己上下不留内边距、没有边框。
- * 新的一条从 0 高长出来（grow.ts 改 height）：高是 0 就真的看不见，不剩一截内边距和线（原来第一帧冒出 25 像素）。
+ * 新的一条从 0 高长出来（grow.ts 改 height）：高是 0 就真的看不见，不剩一截内边距和线（不然第一帧冒出 25 像素）。
  */
 .cm-item::before,
 .cm-item::after,
@@ -14,7 +14,7 @@
 .comments-thread::after {
   content: "";
   display: block;
-  /* 线在留白外面（和原来的 border-top + padding 一样：线 1、空 12）。 */
+  /* 线在留白外面（线 1、空 12，和 border-top + padding 一样）。 */
   box-sizing: content-box;
   height: 12px;
 }

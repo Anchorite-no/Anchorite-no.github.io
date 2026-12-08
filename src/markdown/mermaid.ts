@@ -3,7 +3,7 @@
 // 只认流程图、状态图、时序图、类图、ER 图和 xychart；别的（pie、gantt……）画不了，原样留下代码，下面用一句话说清楚。
 //
 // 它吐出来的 SVG 要收拾三件事：
-// - 开头 @import 了 Google Fonts：去掉，字用站点自己的（post/blocks.css 里给 .diagram text 设字体），不向外网要东西。
+// - 开头 @import 了 Google Fonts：去掉，字跟着正文的字体（post/blocks.css 里只给 .diagram .mono 设等宽），不向外网要东西。
 // - 内嵌的 <style> 对整页生效（`svg { … }`、`text { … }`）：选择器全部限定到这张图自己身上。
 // - 一页里几张图的 id 会撞（都叫 arrowhead）：id 和引用它的地方都加上这张图的前缀。
 

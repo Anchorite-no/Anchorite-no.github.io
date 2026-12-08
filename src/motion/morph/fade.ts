@@ -1,3 +1,6 @@
+// 换页时整页和新内容的透明度：离开的一页原地淡掉（leave），拿回来的一页从此刻的透明度接着变回来（appear），
+// 新页面里标了 data-enter 的东西淡入、从下面升上来（enter）。
+
 import { boost, moveAim, moveFreq, ROUTE } from "../feel.ts";
 import { run } from "../loop.ts";
 import { Spring } from "../spring.ts";

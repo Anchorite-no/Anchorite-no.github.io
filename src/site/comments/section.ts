@@ -1,8 +1,8 @@
 // 文末的评论：对整篇说的话，和对各句说的话（每一组上面是那一句的原文，点它回到正文里那一句）。
 // 找不回位置的句子（文章改过）也在这里，原文划掉。
 //
-// 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，第 9 条）；脚本接管以后换成下面这些。
-// 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
+// 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，先是一个好网页）；脚本接管以后换成下面这些。
+// 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（失败在原地说清楚）。
 
 import { feel } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
@@ -36,8 +36,8 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   const count = h("span", { class: "comments-count" });
   title?.append(count);
   const status = h("p", { class: "comments-status", role: "status", "aria-live": "polite" });
-  // 「喜欢这一篇」和「评论」同一行，跟在标题、评论数后面隔开一段（用户：「喜欢这一篇，可以放到跟那个标题的评论同级」
-  // 「就放在评论后面，多一点就行」）。挂在 .comments 下面，网格把它放到标题那一行（comments/end.css）。
+  // 「喜欢这一篇」和「评论」同一行，和评论同级，跟在标题、评论数后面
+  // 隔开一点。挂在 .comments 下面，网格把它放到标题那一行（comments/end.css）。
   const like = h("div", { class: "comments-like" });
   title?.after(like);
   const head = h("div", { class: "comments-head" });
@@ -48,7 +48,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   let composer: Composer | null = null;
 
   /**
-   * 「喜欢这一篇」跟在评论数后面：数变了（发出第一条、9 条变 10 条），它从原地走到新位置，不一帧跳过去（第 5 条）。
+   * 「喜欢这一篇」跟在评论数后面：数变了（发出第一条、9 条变 10 条），它从原地走到新位置，不一帧跳过去（速度不断）。
    * 画出来的位置先不变（平移补上排版的变化），再由弹簧走回 0；连着变几次，从此刻的位置和速度接着走。
    * 第一次画（读进来）不走：心和数是一起出现的。
    */
@@ -142,12 +142,12 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     status.textContent = "";
     head.replaceChildren();
     const t = p.data.post;
-    // 心只建一次：重画这一块（整页登录回来接着写）时不换掉它，旁边「没点上」的话、正在溅的墨点都留着（第 1 条）。
+    // 心只建一次：重画这一块（整页登录回来接着写）时不换掉它，旁边「没点上」的话、正在溅的墨点都留着（同一个东西不换人）。
     if (!like.firstChild) like.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
       auth: authFor(p),
-      // 读到底点开：框的底边不动，往上长（用户选的「读到底往上长」，src/motion/raise.ts）。
+      // 读到底点开：框的底边不动，往上长（src/motion/raise.ts）。
       lift: { stick: true },
       keep: (text) => saveKept({ post: p.post, where: "post", text }),
       text: text ?? composer?.value() ?? "",
@@ -214,7 +214,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
 
   return {
     loading() {
-      // 读的时候不写「正在读」：写评论的框已经能用，读到了评论从下面长出来（第 8 条：不加说明的小字）。
+      // 读的时候不写「正在读」：写评论的框已经能用，读到了评论从下面长出来（克制，不加说明的小字）。
       status.textContent = "";
     },
     failed(e, retry) {
@@ -227,7 +227,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     render: () => render(),
     resume(text, note, bring = true) {
       render(text);
-      // bring：滚过来、光标放进去。读者已经去了别处就都不做，只把字放回去、框展开（第 10 条）。
+      // bring：滚过来、光标放进去。读者已经去了别处就都不做，只把字放回去、框展开（不和浏览器抢）。
       if (bring) composer?.focus();
       if (note) composer?.note(note);
       if (bring) el.scrollIntoView({ block: "start" });
