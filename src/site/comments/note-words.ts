@@ -81,7 +81,7 @@ export function signinPlan(e: Why, loadSaid: string | null): SigninPlan | null {
  * 选到的 [start, end)（已经扩成整句）太长、不收时说什么。一句一句量了再说，说的办法照做了就行：
  * - 只有一句：选短没有用，照实说不能。这一句自己不超、连上多选的标点才超：说是哪一头的标点别选；
  * - 每一句自己都超了：也是不能；
- * - 有几句自己就超了：去掉它们。去掉以后剩下的哪一段还是太长，就连「再少选几句」一起说；
+ * - 有几句自己就超了：去掉它们。去掉以后剩下的哪一段还是太长，就连「剩下的也要少选一点」一起说；
  * - 几句加起来才超：少选几句。
  * 每一句从哪到哪和选字时是同一套找法（句首的引号、括号算在这一句里），字数和收不收的那道检查是同一种数法
  * （空白收成一个空格，按字不按编码单元）。
@@ -102,8 +102,8 @@ export function longWords(text: string, start: number, end: number, what: string
     at = Math.max(s[1], at + 1);
   }
   const over = each.filter((s) => s.n > max);
-  // 里面一个字都没有（一长串符号）：怎么选都扩回这一整句。
-  if (!each.length) return `这一句有 ${total} 字，最多 ${max} 字，不能${what}。`;
+  // 里面一个字都没有（一长串符号）：分不出哪是一句，只照实说太长，不出主意。
+  if (!each.length) return `选到的一共 ${total} 字，最多 ${max} 字，不能${what}。`;
   if (each.length === 1) {
     const [one] = each;
     // 字数报这一句自己的：和别的句子一起选上时报的也是它，同一句话不出两个数。
@@ -111,21 +111,20 @@ export function longWords(text: string, start: number, end: number, what: string
     // 这一句自己不超，连上不归它的标点（开头的「……」、句末连着的第二个标点）才超：说清是哪一头，光「少选一点」
     // 读者不知道该少选哪儿，收短另一头又会扩回整句。
     const where = start < one.from && end > one.to ? "两头" : start < one.from ? "开头" : "结尾";
-    return `连${where}的标点一共 ${total} 字，最多 ${max} 字，别选${where}的标点再${what}。`;
+    // 多出来的不一定是标点（也可能是表情、箭头这类符号）：全是标点才叫标点。
+    const kind = /^[\p{P}\s]*$/u.test(text.slice(start, one.from) + text.slice(one.to, end)) ? "标点" : "符号";
+    return `连${where}的${kind}一共 ${total} 字，最多 ${max} 字，别选${where}的${kind}再${what}。`;
   }
   if (!over.length) return `选到的这几句一共 ${total} 字，最多 ${max} 字，少选几句再${what}。`;
   if (over.length === each.length) return `选到的每一句都超过 ${max} 字，不能${what}。`;
-  // 去掉超了的那几句，剩下的是一段一段挨着的短句：哪一段整段选上还是太长，光去掉不够。
+  // 去掉超了的那几句，选区剩下一段一段（两头多选的符号也算在里面）：哪一段整段选上还是太长，光去掉不够。
   let still = false;
-  let run: { from: number; to: number } | null = null;
-  for (const s of each) {
-    if (s.n > max) run = null;
-    else {
-      run = run ? { from: run.from, to: s.to } : { from: s.from, to: s.to };
-      if (count(run.from, run.to) > max) still = true;
-    }
+  let from = start;
+  for (const s of [...over, null]) {
+    if (count(from, s ? s.from : end) > max) still = true;
+    if (s) from = s.to;
   }
   const which =
     over.length === 1 ? `其中一句自己就有 ${over[0].n} 字，最多 ${max} 字，去掉它` : `其中 ${over.length} 句自己就超过 ${max} 字，去掉它们`;
-  return still ? `${which}，再少选几句。` : `${which}再${what}。`;
+  return still ? `${which}，剩下的也要少选一点。` : `${which}再${what}。`;
 }

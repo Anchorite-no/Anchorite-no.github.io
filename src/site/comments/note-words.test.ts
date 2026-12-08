@@ -77,7 +77,7 @@ test("选得太长时说什么：一句一句量，说的办法要做得到", ()
   assert.equal(longWords(all, 0, all.length, "评论"), "选到的每一句都超过 500 字，不能评论。");
   // 去掉超了的那一句，剩下的整段选上还是太长：连「再少选几句」一起说。
   const rest = long(520) + "。" + three;
-  assert.equal(longWords(rest, 0, rest.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它，再少选几句。");
+  assert.equal(longWords(rest, 0, rest.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它，剩下的也要少选一点。");
 });
 
 test("选得太长时说什么：每一句从哪到哪和选字时一样", () => {
@@ -98,9 +98,15 @@ test("选得太长时说什么：每一句从哪到哪和选字时一样", () =>
   assert.equal(longWords(tail, 0, tail.length, "评论"), "连结尾的标点一共 501 字，最多 500 字，别选结尾的标点再评论。");
   const both = "……" + long(498) + "……";
   assert.equal(longWords(both, 0, both.length, "评论"), "连两头的标点一共 502 字，最多 500 字，别选两头的标点再评论。");
-  // 里面一个字都没有：怎么选都扩回这一整句，说不能。
+  // 多出来的不是标点：叫符号。
+  const emoji = long(499) + "。😀";
+  assert.equal(longWords(emoji, 0, emoji.length, "评论"), "连结尾的符号一共 501 字，最多 500 字，别选结尾的符号再评论。");
+  // 里面一个字都没有：分不出哪是一句，只说太长（一长串「…」其实少选就行，一长串「—」怎么选都不行，都不说错）。
   const dashes = "—".repeat(600) + "。";
-  assert.equal(longWords(dashes, 0, dashes.length, "评论"), "这一句有 601 字，最多 500 字，不能评论。");
+  assert.equal(longWords(dashes, 0, dashes.length, "评论"), "选到的一共 601 字，最多 500 字，不能评论。");
+  // 去掉超了的那一句，剩下的连上开头多选的标点还是太长：不说「去掉它再评论」。
+  const ledRest = "……" + long(498) + "。" + long(520) + "。";
+  assert.equal(longWords(ledRest, 0, ledRest.length, "评论"), "其中一句自己就有 521 字，最多 500 字，去掉它，剩下的也要少选一点。");
   // 句子之间的问号叹号、空白不另算一句。
   const marks = long(300) + "？！ " + long(300) + "。";
   assert.equal(longWords(marks, 0, marks.length, "评论"), "选到的这几句一共 604 字，最多 500 字，少选几句再评论。");
