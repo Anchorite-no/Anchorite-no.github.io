@@ -104,3 +104,31 @@ test("去、回、再去：再去时按此刻重算会不一样，所以同一�
 test("变得太少不算", () => {
   assert.equal(shareOf(0.2, 400, 60, 0, Y, ROOM), 0);
 });
+
+test("贴底（文末的框）读到了底：长出来的整截都往上挤，框的底边不动；离底远了还是只挤放不下的", () => {
+  // 长 115，长完下沿离界线还有 5（放得下）：读到了底也整截往上挤。
+  assert.equal(shareOf(115, 600, -5, 0, Y, ROOM, 0, 1), 1);
+  // 不贴底的同一处：放得下就不动。
+  assert.equal(shareOf(115, 600, -5, 0, Y, ROOM, 0, 0), 0);
+  // 护栏照旧：上沿只挤到顶栏下 room。
+  const k = shareOf(115, 100, -5, 0, Y, ROOM, 0, 1);
+  assert.ok(Math.abs(100 - k * 115 - ROOM) < 1e-9, `上沿停在 ${100 - k * 115}`);
+  // 收起和别的一样：到底时打开挤上去几成，收回来正好是那几成（读到底是 1）。
+  assert.equal(shareOf(-115, 600, 0, 0, Y + 115, ROOM, 0, 1), 1);
+});
+
+test("贴底的程度连续：差几像素只差一点，不一刀切", () => {
+  // 贴底的程度 s 从 1 连续减到 0（kOf 按离底的距离给），k 跟着连续减，到 0 时就是只挤放不下的。
+  const at = (s: number) => shareOf(115, 600, -5, 0, Y, ROOM, 0, s);
+  assert.equal(at(1), 1);
+  assert.equal(at(0), 0);
+  let last = at(1);
+  for (let s = 1; s >= 0; s -= 1 / 64) {
+    const k = at(s);
+    assert.ok(k <= last + 1e-12, "离底越远挤得越少");
+    assert.ok(last - k < 0.02, `相邻两档只差一点（${last} → ${k}）`);
+    last = k;
+  }
+  // 本来就放不下的：贴底只会让它挤得更多，不会更少。
+  assert.ok(shareOf(115, 600, 60, 0, Y, ROOM, 0, 0.5) >= shareOf(115, 600, 60, 0, Y, ROOM, 0, 0));
+});

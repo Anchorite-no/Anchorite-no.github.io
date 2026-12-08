@@ -101,6 +101,8 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     head.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
+      // 读到底点开：框的底边不动，往上长（用户选的「读到底往上长」，src/motion/raise.ts）。
+      lift: { stick: true },
       keep: (text) => saveKept({ post: p.post, where: "post", text }),
       text: text ?? composer?.value() ?? "",
       onSend: async (body, html) => {

@@ -55,7 +55,7 @@ export interface ComposeOptions {
   keep(text: string): void;
   /**
    * 框变高、长出屏幕时视角往上抬，要留在屏幕里的那一块（src/motion/raise.ts、grow.ts 的 Lift）：默认是框自己；
-   * 回复框是「回复」那一行（看得见在回谁）。
+   * 回复框是「回复」那一行（看得见在回谁）。stick：读到底时贴着底往上长（文末的框）。
    */
   lift?: Lift;
 }
@@ -186,7 +186,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   const el = h("div", { class: "cm-compose" }, [box]);
   /** 出错的那一行长出来、收回去：和框一样跟（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
-  const lift: Lift = { keep: o.lift?.keep ?? box };
+  const lift: Lift = { keep: o.lift?.keep ?? box, stick: o.lift?.stick };
 
   let ed: MdEditor | null = null;
   let open = false;
@@ -308,7 +308,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 半路掉头、滚动还在跟着：同一程，接着按原来那几成走（原路回去）。从静止起步、或者读者已经接手了，按此刻重新定。
     if (!raise?.following()) {
       raise?.done();
-      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep);
+      raise = new Raise(box, Math.max(H.x, 0), open ? openHeight() : closedH, o.lift?.keep, o.lift?.stick);
     } else raise.retarget(open ? openHeight() : closedH);
     run(tick);
   };
@@ -509,7 +509,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 同一帧里别的变化（它收回去的途中打字多了一行）照常同一帧跟上，不跟着一起丢掉（丢一次，后面就再也贴不回底）。
     const d = now - restH - (isGrowing(err) ? e - errH : 0);
     const shift = performance.now() - typedAt < RAISE.typed ? scrollY - typedY : 0;
-    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, shift);
+    if (open && !animating && !Number.isNaN(restH)) nudge(box, d, o.lift?.keep, shift, o.lift?.stick);
     // 基准挪到处理完的此刻：同一次输入后框要是又长一次（公式字体晚到、重排），shift 只算这两次之间编辑器滚的，
     // 不把这里刚滚的那一截也算成编辑器的。
     typedY = scrollY;

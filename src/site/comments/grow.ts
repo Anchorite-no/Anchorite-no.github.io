@@ -14,9 +14,13 @@ import { run } from "../../motion/loop.ts";
 import { Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 
-/** 长出屏幕的那一截把视角往上抬（src/motion/raise.ts）；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）。 */
+/**
+ * 长出屏幕的那一截把视角往上抬（src/motion/raise.ts）；keep：挤的时候要留在屏幕里的那一块（默认是长的东西自己）；
+ * stick：读到底时贴着底，长出来的整截都往上挤（文末的评论框）。
+ */
 export interface Lift {
   keep?: HTMLElement;
+  stick?: boolean;
 }
 
 interface Growing {
@@ -30,7 +34,7 @@ interface Growing {
 
 const growing = new Map<HTMLElement, Growing>();
 
-const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep) : null);
+const raiseFor = (el: HTMLElement, from: number, to: number, lift?: Lift) => (lift ? new Raise(el, from, to, lift.keep, lift.stick) : null);
 
 const tick = (dt: number): boolean => {
   const f = feel();

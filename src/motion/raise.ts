@@ -4,14 +4,21 @@
 // 回复框上那样挤会把「回复」带上去，再点一下点到的是回复框、收不回来，用户选了「只挤放不下的」；看了并排对比以后，
 // 文末的框也选了「只挤放不下的」：要选的是展开时让谁出屏幕——贴底是正文末尾出去、下面的评论不动；只挤放不下的是
 // 下面的评论被推下去、你点的地方不动。和到没到底无关，也就没有「差 2 像素结果完全相反」。
+// 上线以后用户在文末读到底点开框，框下面还空着约 120 像素（页面底的留白），框只长 115，放得下，于是一点不挤、往下长，
+// 用户：「评论框展开怎么还是往下？」，选了「读到底往上长」。所以文末的框（stick）读到底时贴着底：长出来的整截都往上挤，
+// 框的底边不动；离底远了还是只挤放不下的。中间不一刀切：离底 0 到 RAISE.room 之间，贴底的程度从 1 连续减到 0（读到底
+// 以后往回轻轻滚了一点、触控板惯性停在差几像素的地方，人眼分不出和到底的区别，结果也只差一点）。
+// 回复框、新的一条照旧只挤放不下的（到底时挤「回复」会再点点不着，见上）。
 //
 // 一程开始时定好这一程的高度变化有几成算到滚动上（k），中途不变：长高的东西的上沿、下沿，上面、下面的东西，速度都是
 // 它长高的速度乘一个固定的数；它的速度连续，它们就都连续，不会走到一半一个突然停、另一个突然动。
-// - 长高：k = 长完以后超出界线（屏幕底往上 RAISE.room）的那一截 / 长高的量。最多挤到要看得见的那一块（默认是长高的东西
-//   自己；回复框是「回复」那一行，看得见在回谁）碰到顶栏下 RAISE.room，剩下的往下长。
+// - 长高：k = 长完以后超出界线（屏幕底往上 RAISE.room）的那一截 / 长高的量；贴底的（stick）读到了底，长高的整截都算
+//   超出，k = 1，离底越远越接近只挤放不下的。最多挤到要看得见的那一块（默认是长高的东西自己；回复框是「回复」那一行，看得见在回谁）碰到顶栏下
+//   RAISE.room，剩下的往下长。
 //   页面还没比屏幕高（滚不动）是 0：滚动的上限要等页面撑满屏幕才开始涨，按比例跟会先被夹住、半路换方向。
 // - 变矮：只落回不得不落的：离底的距离不够它缩的（不跟着往上滚，浏览器就要在半路把页面夹回底上，上面的东西突然开始往下掉），
-//   k 就是差的那几成。原来挤上去一截的，收起时正好原路落回；离底够远就是 0，你点的东西留在原处。
+//   k 就是差的那几成；离底够远就是 0，你点的东西留在原处。贴底的（文末的框）替它挤上去、还没落回的那一份（lifted，展开、
+//   出错那一行、打字多一行都记在框上），页面还停在那儿的，原路落回那一份，两个取大。
 // - 半路掉头（展开一半点到别处、收到一半又点回来）还是同一程：沿用一开始定的 k，来回几次都是同一个比例、原路走，
 //   速度不突变。不按此刻重算：此刻离底多远已经被这一程自己挪过，第二次掉头会算成 0，上面的东西一帧里刹住。
 // - 只管在页面里排着的东西：挂在浮层、小条里的（fixed、absolute）长高不撑长页面，不动滚动。
@@ -147,8 +154,11 @@ function hook(): void {
  * 这一程的高度变化有几成算到滚动上（0 到 1）。纯函数，测试用。
  * `d`：这一程变多少（长高是正的）；`top`：要看得见的那一块的上沿离顶栏底下多远；`over`：照原样长完以后，它的下沿超出
  * 界线（屏幕底往上 room）多少；`gap`：页面离底还有多远；`y`：页面滚到了哪；`hidden`：要看得见的那一块的上沿在屏幕底
- * 下面多远（看得见就是 0 或负的）。
+ * 下面多远（看得见就是 0 或负的）；`stuck`：贴底的程度（0 到 1，kOf 按 stick 和离底的距离定：到底是 1，离底 room
+ *   以外是 0，中间连续）。
  * - 长高：超出界线的那一截摊成这一程的比例，最多挤到要看得见的那一块碰到顶栏下 room；放得下就是 0。
+ *   贴底的：算作超出的那一截往「长高的整截」靠，靠几成看 stuck；到底时整截都算超出（页面的底贴着屏幕的底，框的底边
+ *   不动），护栏照旧。
  *   要看得见的那一块在屏幕下面看不见（发出去的那一条加在列表最后，列表很长）：只有刚压在屏幕底下 room 以内的才抬，
  *   按 1 − hidden / room 打折，越往下抬得越少，过了 room 就不抬（远在屏幕外的，抬了只是把读者手底下的东西平白挪走）。
  *   连续地减到 0，不在哪条线上一刀切：屏幕底以内 1 像素抬一整条、以外 1 像素一动不动，人眼分不出这两个位置。
@@ -156,14 +166,15 @@ function hook(): void {
  *   d / room 像素。打折的距离用 room，不用 d：用 d 的话白抬能到半条。
  *   页面还没比屏幕高（滚不动）也是 0：滚动的上限要等页面撑满屏幕才开始涨，按比例跟会先被夹住、半路换方向。
  * - 变矮：只落回不得不落的——离底的距离不够它缩的，浏览器就要在半路把页面夹回底上（上面的东西突然开始往下掉），
- *   k 就是差的那几成，最多滚回顶上。原来挤上去的，收起时正好原路落回；离底够远就是 0，你点的东西留在原处。
+ *   k 就是差的那几成，最多滚回顶上；离底够远就是 0，你点的东西留在原处。贴底的挤上去过一截时，Raise 另按 lifted 原路落回。
  */
-export function shareOf(d: number, top: number, over: number, gap: number, y: number, room: number, hidden = 0): number {
+export function shareOf(d: number, top: number, over: number, gap: number, y: number, room: number, hidden = 0, stuck = 0): number {
   if (Math.abs(d) < 0.5 || top < 0) return 0;
   let k: number;
   if (d > 0) {
     if (y + gap < 1) return 0;
-    k = Math.min(Math.max(Math.min(over, top - room) / d, 0), 1) * Math.max(1 - Math.max(hidden, 0) / room, 0);
+    const out = over + stuck * Math.max(d - over, 0);
+    k = Math.min(Math.max(Math.min(out, top - room) / d, 0), 1) * Math.max(1 - Math.max(hidden, 0) / room, 0);
   } else k = Math.min(1 - gap / -d, y / -d);
   return Math.min(Math.max(k, 0), 1);
 }
@@ -174,7 +185,7 @@ export function shareOf(d: number, top: number, over: number, gap: number, y: nu
  * 一下子长高的（打字多一行）：变之前下沿就已经在界线以外了，这一下没把原来看得见的东西挤出去，不挤，光标交给编辑器
  * 自己滚进来（不然在长评论的中间每打一行回车，正盯着的那一行就往上爬一行）。
  */
-function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, grown = 0, shift = 0): number {
+function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: number, stick: boolean, grown = 0, shift = 0): number {
   const top = keep.getBoundingClientRect().top + ahead(keep) - headOf();
   // 要看得见的那一块的上沿在屏幕底下面多远（看得见是负的）：刚压在下面的少抬、再远就不抬（shareOf 的 hidden）。
   // 按屏幕底算，不按界线：压在屏幕底边、还看得见的「回复」，点开以后照样挤。
@@ -184,7 +195,9 @@ function kOf(el: HTMLElement, keep: HTMLElement, d: number, gap: number, y: numb
   // 变之前的下沿：此刻的减去长出来的，再加回编辑器刚把光标滚进屏幕的那一截（shift）。
   // 差不到一像素算正好在界线上（上一下刚挤到这儿，下沿按屏幕像素取整，量到 670.2 对 670）：接着挤。
   if (grown > 0 && bottom + shift - grown > line + slack()) return 0;
-  return shareOf(d, top, bottom + d - grown - line, gap, y, RAISE.room, hidden);
+  // 贴底的程度：差不到一个物理像素算到底（1），再往上每离底 1 像素少 1 / room，离底 room 以外是 0。
+  const stuck = stick ? Math.min(Math.max(1 - Math.max(gap - slack(), 0) / RAISE.room, 0), 1) : 0;
+  return shareOf(d, top, bottom + d - grown - line, gap, y, RAISE.room, hidden, stuck);
 }
 
 /** 在页面里排着（长高会撑长页面），不是挂在浮层、小条这种叠在上面的东西里。 */
@@ -216,6 +229,31 @@ function pin(): () => void {
   };
 }
 
+/**
+ * 贴底的（文末的框）挤上去了多少、那时页面停在哪（按长高的东西记）：收起时页面还停在那儿（读者没滚、别的东西也没挪过
+ * 页面）、它还在屏幕里，就原路落回这么多，回到展开之前的样子（来去同路）。只按「不落就会被夹回底」算的话，离底一点点时
+ * 展开、再收起，页面会停在底上，框的下沿比展开前高一截（量到离底 16 时高 15）。回复框不记：它收起时只落回不得不落的，
+ * 「回复」留在手底下，再点一下就点得回来（用户选的「只挤放不下的」）。
+ */
+const lifted = new WeakMap<HTMLElement, { by: number; at: number }>();
+
+/**
+ * 页面刚替贴底的那一块（keep，文末的框：框自己展开、里面出错那一行、打字多一行都记在框上，一个整体一份）实际挪了 delta：
+ * 加进它那一份。按实际挪的算（被夹住的不算）；记录对不上挪之前的位置（读者滚过、别的东西挪过）就从 0 记起。
+ * 每一下都记，挤得多挤得少一样记：没有「挤没挤」的门槛，差一像素的两个起点结果也只差一像素。
+ */
+function bump(keep: HTMLElement, before: number, delta: number): void {
+  const l = lifted.get(keep);
+  const by = l && Math.abs(before - l.at) <= slack() ? l.by : 0;
+  lifted.set(keep, { by: Math.max(by + delta, 0), at: scrollY });
+}
+
+/** keep 那一份此刻还能原路落回多少：页面还停在记下的地方才算，不超过滚得回去的。 */
+function liftedNow(keep: HTMLElement): number {
+  const l = lifted.get(keep);
+  return l && Math.abs(scrollY - l.at) <= slack() ? Math.min(l.by, scrollY) : 0;
+}
+
 /** 同一时刻还没走完的几程（不管跟不跟滚动）：估别的东西长完以后在哪，要算上它们。 */
 const runs = new Set<Raise>();
 
@@ -237,19 +275,32 @@ export class Raise {
   private round = -1;
   private el: HTMLElement;
   private unpin = () => {};
+  private keep: HTMLElement;
+  private stick = false;
 
-  /** `el` 这一程从 `from` 高变到 `to` 高，`keep` 是要看得见的那一块（默认 el）。在页面变之前调。 */
-  constructor(el: HTMLElement, from: number, to: number, keep: HTMLElement = el) {
+  /** `el` 这一程从 `from` 高变到 `to` 高，`keep` 是要看得见的那一块（默认 el），`stick`：读到底时贴着底。在页面变之前调。 */
+  constructor(el: HTMLElement, from: number, to: number, keep: HTMLElement = el, stick = false) {
     this.h = from;
     this.to = to;
     this.el = el;
+    this.keep = keep;
+    this.stick = stick;
     const d = to - from;
     if (Math.abs(d) < 0.5 || !inFlow(el)) return;
     const r = el.getBoundingClientRect();
     // 关锚定只看长高的东西自己此刻在不在屏幕里（不像 kOf 那样按 keep、算上别的程）：在屏幕下面的，浏览器挑的锚点在
     // 屏幕里、在它上面，它长高时锚定不会挪页面，用不着关；在屏幕里的才可能有锚点落在它下面。
     if (keep.getBoundingClientRect().top >= headOf() && r.top < root().clientHeight) this.unpin = pin();
-    if (!quiet) this.k = kOf(el, keep, d, end() - scrollY, scrollY);
+    // 贴底的变矮：替这一块挤上去、还没落回的那一份（lifted），页面还停在那儿、它还在屏幕里，就原路落回；同时在收的别的程
+    // （框和里面出错那一行一起收）要还的先扣掉，不还两遍。和 kOf 的「只落回不得不落的」取大。
+    let back = 0;
+    const kt = keep.getBoundingClientRect().top;
+    if (stick && d < 0 && kt >= headOf() && kt < root().clientHeight) {
+      let free = liftedNow(keep);
+      for (const o of runs) free -= o.owes(keep);
+      back = Math.min(Math.max(free, 0) / -d, 1);
+    }
+    if (!quiet) this.k = Math.max(kOf(el, keep, d, end() - scrollY, scrollY, stick), back);
     runs.add(this);
     if (!this.k) return;
     takenOver();
@@ -260,6 +311,12 @@ export class Raise {
     live++;
     this.round = round;
     hook();
+  }
+
+  /** 贴底的、正在收、替 `keep` 还要落回多少（还没走完的那一截乘 k）。 */
+  owes(keep: HTMLElement): number {
+    if (!this.stick || this.keep !== keep || !this.k || this.round !== round || this.to >= this.h) return 0;
+    return this.k * (this.h - this.to);
   }
 
   /** 这一程走完以后会把 `el` 在屏幕上挪多少：它在 el 前面（不包着 el）才挪。 */
@@ -289,8 +346,10 @@ export class Raise {
     if (takenOver()) return;
     want += this.k * dh;
     want = Math.min(Math.max(want, 0), end());
+    const before = scrollY;
     window.scrollTo({ top: want, behavior: "instant" });
     set = scrollY;
+    if (this.stick) bump(this.keep, before, scrollY - before);
   }
 
   /** 这一程完了。 */
@@ -305,21 +364,23 @@ export class Raise {
 
 /**
  * `el` 刚一下子长高了 `d`（已经写进页面了，比如打字多了一行）：同一帧跟上，和一程一程长高同一条规矩。
- * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）。
+ * `keep`：要看得见的那一块（默认 el；回复框是「回复」那一行）；`stick`：读到底时贴着底（按变之前到没到底）。
  * 挪多少、从哪挪都按此刻：编辑器打字时会自己把光标滚进屏幕（ProseMirror 的 scrollIntoView），那一下要留着（试过按打字前
  * 的位置放：回车、粘贴出来的那一行被拉回屏幕底下）。可「变之前在不在界线外」要按变之前答：`shift` 是编辑器
  * 这一下替它滚了多少（打字前、或者上一次处理完长高时记下的位置，到此刻），判断时加回去。不然同一个起点，打一行停在屏幕底、粘贴一大段却被多挤一截。
  * 浏览器的滚动锚定这时不来叠加：焦点所在的编辑区就是它挑的锚点，往下长、上沿不动
  * （量过：文末的框、只挤放不下的回复框，打字时都没多挪）。
  */
-export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, shift = 0): void {
+export function nudge(el: HTMLElement, d: number, keep: HTMLElement = el, shift = 0, stick = false): void {
   if (d < 0.5 || quiet || !inFlow(el)) return;
   const e = end();
   const y = scrollY - shift;
-  const k = kOf(el, keep, d, e - d - y, y, d, shift);
+  const k = kOf(el, keep, d, e - d - y, y, stick, d, shift);
   if (!k) return;
   const before = scrollY;
   window.scrollTo({ top: Math.min(scrollY + k * d, e), behavior: "instant" });
+  // 贴底的：打字多一行挤上去的也记进那一块那一份，收起时一起原路落回。
+  if (stick) bump(keep, before, scrollY - before);
   // 记下是这里放的：窄屏上的轴不因为它醒过来。正在跟的那几程也接着从这里算（记实际挪了多少，被夹住的不算）。
   if (live) want += scrollY - before;
   set = scrollY;
