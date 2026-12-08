@@ -23,18 +23,18 @@
 // 分得开；月日最快时每帧五十多像素，小点把路补上。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
 //
 // 自己播。用户（2026-12-04）：「这个动画应该可以自己动，而不是我每次要点」「它默认带一些轨迹，就是那种教学一样的轨迹，
-// 以及比较慢一点的速度」。所以这个舞台和 demo.ts 里「读者动它才动」不一样：它是讲课用的，像动图一样自己放。
+// 以及比较慢一点的速度」。所以这个舞台和 src/site/live-element.ts 里「读者动它才动」不一样：它是讲课用的，像动图一样自己放。
 // 舞台有一半进了屏幕才放：打开、停一会儿、回到列表、停一会儿，一遍遍放，默认放慢 4 倍；出了屏幕就不再起下一程。
 // 读者一点舞台里的行或「文章」就接手，自动播放停下（「自动播放」弹起来），再按它接着放。系统开了「减少动态效果」时
 // 默认不自己放。data-play="turn" 的舞台（第 8 轮）自己放的是「打开，第 5 帧就返回」。
-// 其余照 demo.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
+// 其余照 live-element.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
 
 import { boost, feel, flyAim, flyFreq, ROUTE } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { matchPart, paceTo, settleTime } from "../motion/morph.ts";
 import { pressable } from "../motion/press.ts";
 import { Spring, type StepOptions } from "../motion/spring.ts";
-import { Demo, defineDemo } from "./demo.ts";
+import { LiveElement, defineElement } from "../site/live-element.ts";
 
 type Kind = "year" | "md" | "title";
 type View = "list" | "post";
@@ -254,7 +254,7 @@ function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: numbe
   return (lo + hi) / 2;
 }
 
-class DateStage extends Demo {
+class DateStage extends LiveElement {
   #round = 0;
   #view: View = "list";
   #row = -1;
@@ -945,4 +945,4 @@ class DateStage extends Demo {
   }
 }
 
-defineDemo("date-stage", DateStage);
+defineElement("date-stage", DateStage);

@@ -1,17 +1,18 @@
-// 文章里的动画演示：每个演示是一个自定义元素（<spring-dot> 这样），在 .mdx 文章里用组件放进去
-// （src/components/demos/）。为什么是自定义元素：
+// 随页面起停的自定义元素：进页面时接上，离开页面时收掉。文章里的演示（src/demos，<spring-dot> 这样，在 .mdx 文章里
+// 用 src/components/demos/ 的组件放进去）和正文代码块的换行开关（code-wrap.ts）都是它。为什么是自定义元素：
 // - 文章是同文档换页的（src/motion/route.ts），文章里直接写的 <script> 换页进来时不跑；组件的脚本是模块，换页时会补加载。
 // - 浏览器在元素进页面、离开页面时各叫一次 connectedCallback / disconnectedCallback，同文档换页、换回来都一样，
-//   演示在这两处起停，不用自己去听换页事件、找自己那一块。
-// - 没有 JS、打印、阅读模式：组件先输出的静态样子就是演示的 DOM 本身（停在起点，下面一句图注说演示的是什么）。
+//   在这两处起停，不用自己去听换页事件、找自己那一块。
+// - 没有 JS、打印、阅读模式：组件先输出的静态样子就是它的 DOM 本身（演示停在起点，下面一句图注说演示的是什么）。
 //   有 JS 时就在这同一份 DOM 上让它动起来，不另做一份替换掉它；能操作的样子（手型、悬停、按下、可聚焦、读屏的角色）
 //   也是这时才接上，没有 JS 时它只是一张图，不假装能点。
 //
-// 规矩（CLAUDE.md、.claude/skills/ui-method）：读者动它才动，不自动循环；位置、大小走 src/motion 的弹簧，改目标时
-// 瞄准点从此刻出发（Spring.release）；随时能打断；按下的同一帧有反应；到头了有阻力；能用键盘；触屏上不和滚动抢
+// 文章里的演示还要守的规矩（CLAUDE.md、.claude/skills/ui-method）：读者动它才动（讲课用的日期舞台例外：进屏就自己放，
+// 读者一点就接手，见 src/demos/date-stage.ts）；位置、大小走 src/motion 的弹簧，改目标时瞄准点从此刻出发
+// （Spring.release）；随时能打断；按下的同一帧有反应；到头了有阻力；能用键盘；触屏上不和滚动抢
 // （手指抬起、没被拿去滚动才算点）；「减少动态效果」时弹簧快一点到位（boost）。
 
-export abstract class Demo extends HTMLElement {
+export abstract class LiveElement extends HTMLElement {
   #live = false;
   #cleanups: (() => void)[] = [];
 
@@ -59,6 +60,6 @@ export abstract class Demo extends HTMLElement {
 }
 
 /** 同一个名字只注册一次（同一个模块在一个文档里只跑一次，这里再保险一下）。 */
-export function defineDemo(name: string, ctor: CustomElementConstructor): void {
+export function defineElement(name: string, ctor: CustomElementConstructor): void {
   if (!customElements.get(name)) customElements.define(name, ctor);
 }

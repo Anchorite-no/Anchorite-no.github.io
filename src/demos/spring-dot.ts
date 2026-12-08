@@ -5,12 +5,12 @@
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { boost, feel, NUDGE } from "../motion/feel.ts";
 import { Spring } from "../motion/spring.ts";
-import { Demo, defineDemo } from "./demo.ts";
+import { LiveElement, defineElement } from "../site/live-element.ts";
 
 /** 键盘一次挪多少（轨道长的几分之一）。 */
 const STEP = 0.1;
 
-class SpringDot extends Demo {
+class SpringDot extends LiveElement {
   #spring = new Spring(0);
   #target = 0;
   #track!: HTMLElement;
@@ -129,4 +129,4 @@ class SpringDot extends Demo {
   }
 }
 
-defineDemo("spring-dot", SpringDot);
+defineElement("spring-dot", SpringDot);

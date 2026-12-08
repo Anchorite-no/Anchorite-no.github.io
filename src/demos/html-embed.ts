@@ -11,9 +11,9 @@
 //   旁边一个「重新加载」（第 7 条）。
 
 import { pressable } from "../motion/press.ts";
-import { Demo, defineDemo } from "./demo.ts";
+import { LiveElement, defineElement } from "../site/live-element.ts";
 
-class HtmlEmbed extends Demo {
+class HtmlEmbed extends LiveElement {
   #frame!: HTMLIFrameElement;
   #src = "";
   #height = "";
@@ -122,4 +122,4 @@ class HtmlEmbed extends Demo {
   }
 }
 
-defineDemo("html-embed", HtmlEmbed);
+defineElement("html-embed", HtmlEmbed);

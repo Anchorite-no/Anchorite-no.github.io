@@ -6,7 +6,7 @@
 // - 长到一半再点：从此刻的高度和速度掉头（第 4、5 条）。
 // - 只管这一块，不记住。没有 JS 就没有开关，代码照常横着滚；打印时一律折行（prose.css）。
 
-import { Demo, defineDemo } from "../demos/demo.ts";
+import { LiveElement, defineElement } from "./live-element.ts";
 import { boost, feel } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
 import { pressable } from "../motion/press.ts";
@@ -18,7 +18,7 @@ const ICON =
   '<path d="M2 3.5h12"/><path d="M2 8h9.25a2.25 2.25 0 0 1 0 4.5H7.5"/><path d="M9.25 10.75 7.5 12.5l1.75 1.75"/><path d="M2 12.5h2.5"/>' +
   "</svg>";
 
-class CodeBlock extends Demo {
+class CodeBlock extends LiveElement {
   #pre!: HTMLPreElement;
   #button!: HTMLButtonElement;
   /** 正在变高变矮时框的高度；没在动时是 null，框按内容自己排。 */
@@ -153,4 +153,4 @@ class CodeBlock extends Demo {
   }
 }
 
-defineDemo("code-block", CodeBlock);
+defineElement("code-block", CodeBlock);
