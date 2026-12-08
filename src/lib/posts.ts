@@ -11,7 +11,6 @@ export interface Group {
   /** 文件夹的路径（相对 posts 目录）。 */
   id: string;
   title: string;
-  description?: string;
   members: Post[];
   date: Date;
   year: number;
@@ -71,7 +70,6 @@ export async function getCatalog(): Promise<Catalog> {
     groups.set(dir, {
       id: dir,
       title: folderTitle(dir),
-      description: meta.get(dir)?.description,
       members: [...list].sort((a, b) => byName(inGroup(a), inGroup(b))),
       date,
       year: date.getUTCFullYear(),
