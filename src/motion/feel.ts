@@ -20,7 +20,7 @@ export interface Feel {
   sink: number;
   float: number;
   lift: number;
-  /** 按钮那么大的东西落定时的阻尼比（小于 1 会冲过头一点）。 */
+  /** 按钮那么大（72 像素以内）的东西落定时的阻尼比（小于 1 会冲过头一点）。整行、卡片、面板不晃。 */
   bounce: number;
   /** 橡皮筋系数。 */
   rubber: number;
@@ -46,9 +46,6 @@ export const DEFAULTS: Feel = {
   paceFrom: 140,
   paceMax: 24,
 };
-
-/** 能落定时冲过头的最大尺寸（像素）：按钮那么大。整行、卡片、面板不晃。 */
-export const BOUNCY_MAX = 72;
 
 /** 整行那么宽的东西按下、拿起时只动这么多（相对按钮的幅度）。 */
 export const WIDE = 0.25;
@@ -167,10 +164,9 @@ export const RAIL = { reach: 24, sigma: 28, grow: 9, idle: 1, hold: 0.6, settle:
  * below：选区的小条离选区最后一行多远（像素，在下面：上面是触屏系统菜单的位置）；
  * grow：小条第一次出现、读者自己发的第一条评论的标记从多大长出来（相对原大）；
  * pop：评论框最宽多少（像素）；draw：线从句首画到句尾的那根弹簧的频率（Hz，比位置慢一点，看得清画的方向）；
- * settle：选完多久没再动算选好了（秒；触屏、键盘选字没有松手这一下，靠它）；
- * lost：小窗口登录发出去多久没回来算被拦了（秒）。
+ * settle：选完多久没再动算选好了（秒；触屏、键盘选字没有松手这一下，靠它）。
  */
-export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35, lost: 1.5 };
+export const COMMENT = { below: 8, grow: 0.5, pop: 420, draw: 2.2, settle: 0.35 };
 
 /**
  * 评论区里的东西长高，长完会超出屏幕的那一截把视角往上抬（src/motion/raise.ts）。
@@ -215,7 +211,6 @@ export const SPLASH = {
 } as const;
 
 let current: Feel = { ...DEFAULTS };
-const subs = new Set<(f: Feel) => void>();
 
 export function feel(): Feel {
   return current;
@@ -223,12 +218,6 @@ export function feel(): Feel {
 
 export function setFeel(patch: Partial<Feel>): void {
   current = { ...current, ...patch };
-  for (const fn of subs) fn(current);
-}
-
-export function onFeel(fn: (f: Feel) => void): () => void {
-  subs.add(fn);
-  return () => subs.delete(fn);
 }
 
 /**

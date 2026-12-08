@@ -10,10 +10,6 @@ export function monthDay(d: Date): string {
   return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`;
 }
 
-export function fullDate(d: Date): string {
-  return `${d.getUTCFullYear()} 年 ${monthDay(d)}`;
-}
-
 /** 按年分组，年份从新到旧，组内保持原来的顺序。 */
 export function byYear<T extends { date: Date }>(items: T[]): [number, T[]][] {
   const groups = new Map<number, T[]>();

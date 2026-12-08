@@ -28,7 +28,6 @@ import type { MdEditor, Tool } from "./editor.ts";
 
 export interface Composer {
   el: HTMLElement;
-  send: HTMLButtonElement;
   /** 展开、把光标放进去。 */
   focus(): void;
   clear(): void;
@@ -82,8 +81,8 @@ const LOGIN_HINT = "登录 GitHub 后发表评论";
 
 export interface ComposeOptions {
   placeholder: string;
-  /** 要登录才能发（见 Auth）。不给就照旧：点「发送」时才去登录。 */
-  auth?: Auth;
+  /** 要登录才能发（见 Auth）。 */
+  auth: Auth;
   /**
    * 登录以后「发送」左边放不放自己的头像（和从它长出来的「退出登录」），默认放。小条、浮层里的框窄（最宽 420）：
    * 头像那 36 会把最后一个工具挤出去（量过：工具要 286，放了头像只剩 257），不放；那里登没登录看按钮是「登录」还是
@@ -91,9 +90,7 @@ export interface ComposeOptions {
    */
   account?: boolean;
   /** 发出去：成功 resolve；失败 reject（ApiError 的 message 是给读者看的话）。cancel 不算错，回到原样。 */
-  onSend(markdown: string, html: string, send: HTMLButtonElement): Promise<void>;
-  /** 框变高变矮了（外面的小条要跟着）。 */
-  onResize?(): void;
+  onSend(markdown: string, html: string): Promise<void>;
   /** 一开始就有的字（Markdown）。 */
   text?: string;
   /** 一开始就展开（小条里点了「评论」、点了「回复」）；这种由外面收，焦点离开时自己不收。 */
@@ -223,7 +220,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
   // 占位字照样出来。
   const initial = o.text ?? "";
-  const needsLogin = () => !!o.auth && !o.auth.me();
+  const needsLogin = () => !o.auth.me();
   const hint = () => (needsLogin() ? LOGIN_HINT : o.placeholder);
   const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": hint() }, [initial]);
   const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
@@ -402,7 +399,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     const to = open ? openHeight() : closedH;
     H.step(to, f.move * boost(), dt, { aim: f.aim / boost() });
     const span = Math.max(openHeight() - closedH, 1);
-    paintProgress(open ? (H.x - closedH) / span : (H.x - closedH) / span);
+    paintProgress((H.x - closedH) / span);
     if (H.settled(to, 0.3)) {
       animating = false;
       H.hold(to);
@@ -419,12 +416,10 @@ export function makeComposer(o: ComposeOptions): Composer {
       raise?.at(restH);
       raise?.done();
       raise = null;
-      o.onResize?.();
       return false;
     }
     box.style.height = `${Math.max(H.x, 0).toFixed(2)}px`;
     raise?.at(Math.max(H.x, 0));
-    o.onResize?.();
     return true;
   };
 
@@ -655,7 +650,6 @@ export function makeComposer(o: ComposeOptions): Composer {
     typedY = scrollY;
     restH = now;
     errH = e;
-    o.onResize?.();
     // 框变了（宽度变了重新折行、字体晚到）：光标按此刻重新量。
     cursor.update();
   }).observe(box);
@@ -898,8 +892,6 @@ export function makeComposer(o: ComposeOptions): Composer {
     if (b) void useTool(b.dataset.tool as Tool);
   });
 
-  // ---- 发送 ----
-
   // ---- 登录 ----
 
   /**
@@ -969,7 +961,6 @@ export function makeComposer(o: ComposeOptions): Composer {
   let shownLogin: boolean | undefined;
   let shownAvatar = "";
   const paintAuth = () => {
-    if (!o.auth) return;
     const me = o.auth.me();
     const login = !me;
     const avatar = me?.avatar ?? "";
@@ -1016,7 +1007,6 @@ export function makeComposer(o: ComposeOptions): Composer {
   let signing = false;
   const keepHere = () => o.keep(ed ? ed.markdown() : stubText().trim());
   const signin = async () => {
-    if (!o.auth) return;
     if (signing) return void o.auth.login(keepHere).catch(() => {});
     signing = busy = true;
     // 上一次没登上、没发出去的那句收回（重新来了）；字是从哪儿搬过来的那句说明留着。
@@ -1064,7 +1054,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     // 用键盘打开的：焦点挪到「退出登录」上（它在头像左边，按 Tab 是往右走的）。
     if (meOpen && e.detail === 0) outBtn.focus();
   });
-  outBtn.addEventListener("click", () => o.auth?.logout());
+  outBtn.addEventListener("click", () => o.auth.logout());
   // 焦点离开这一组（键盘 Tab 走了）、按 Esc：收回去。
   meWrap.addEventListener("focusout", (e) => {
     if (!(e.relatedTarget instanceof Node && meWrap.contains(e.relatedTarget))) setMeOpen(false);
@@ -1080,7 +1070,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   // 万一又放回页面上，碰到它时（按下、拿到焦点）重新挂上、按此刻画。
   let unwatch: (() => void) | null = null;
   const watchAuth = () => {
-    if (unwatch || !o.auth) return;
+    if (unwatch) return;
     unwatch = o.auth.watch(() => {
       if (el.isConnected) return paintAuth();
       unwatch?.();
@@ -1119,7 +1109,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     setErr("");
     paintSend();
     try {
-      await o.onSend(e.markdown(), e.html(), send);
+      await o.onSend(e.markdown(), e.html());
     } catch (x) {
       sayFailed(x);
     } finally {
@@ -1157,7 +1147,6 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   return {
     el,
-    send,
     focus,
     clear() {
       if (ed) ed.clear();

@@ -314,11 +314,6 @@
   color: var(--ink);
 }
 
-.cm-act[aria-busy] {
-  color: var(--muted);
-  cursor: progress;
-}
-
 .cm-sep {
   width: 1px;
   height: 16px;

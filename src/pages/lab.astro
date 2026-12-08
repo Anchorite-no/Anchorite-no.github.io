@@ -438,7 +438,7 @@ const tabs = ["首页", "文章", "笔记", "项目", "关于"];
     cursor: grab;
     touch-action: none;
     user-select: none;
-    /* 方块比按钮大（BOUNCY_MAX），落定不冲过头。 */
+    /* 方块比按钮大（超过 72 像素），落定不冲过头。 */
     transition:
       scale var(--ms-settle) var(--ease-settle),
       box-shadow var(--ms-calm) var(--ease-calm);
