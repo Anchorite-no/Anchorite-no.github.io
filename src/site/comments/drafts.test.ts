@@ -71,10 +71,10 @@ test("没发出去、框已经关了：字记回草稿，后来又写的接在�
   keepFailed(p, "k", "第一段", why);
   assert.equal(p.drafts.get("k"), "第一段");
   // 草稿里已经带着这一段、后面又接着写了：草稿原样留着，后写的不丢。
+  // 草稿只认一模一样的。字面上以它开头、碰巧含着它的都照样接在后面：宁可重复，不丢。
   p.drafts.set("k", "第一段，又接着写的");
   keepFailed(p, "k", "第一段", why);
-  assert.equal(p.drafts.get("k"), "第一段，又接着写的");
-  // 只是碰巧含着这几个字：不算已经有了，照样接在后面。
+  assert.equal(p.drafts.get("k"), ["第一段，又接着写的", "第一段"].join(String.fromCharCode(10, 10)));
   p.drafts.set("k", "我觉得好看");
   keepFailed(p, "k", "好", why);
   assert.equal(p.drafts.get("k"), ["我觉得好看", "好"].join(String.fromCharCode(10, 10)));
@@ -95,7 +95,8 @@ test("这一句的框正开着：字接在框里（已经在了就不接），�
   keepFailed(p, "k", "没发出去的", why);
   assert.equal(now(), "又写的没发出去的");
   assert.deepEqual(said, [[why, true]]);
-  keepFailed(p, "k", "没发出去的", why);
+  // 开着的就是发出去的那个框：字还在里面（在它前面又写了别的也认得出），不再接一遍。
+  keepFailed(p, "k", "没发出去的", why, box);
   assert.equal(now(), "又写的没发出去的");
   keepFailed(p, "k", "别的", new ApiError("登录窗口关掉了", "cancel"));
   assert.equal(now(), "又写的没发出去的别的");

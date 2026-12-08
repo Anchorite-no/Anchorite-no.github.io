@@ -42,7 +42,7 @@ export function quoteBox(p: Page, o: QuoteBoxOptions): Composer {
       try {
         sent = await post(p, o.ref, body, undefined, html);
       } catch (e) {
-        if (o.closed(k)) keepFailed(p, o.key, body, e);
+        if (o.closed(k)) keepFailed(p, o.key, body, e, k);
         throw e;
       } finally {
         p.sending.delete(k);
