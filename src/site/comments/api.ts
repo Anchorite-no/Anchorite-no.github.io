@@ -2,22 +2,14 @@
 //
 // 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复由浏览器拿着读者自己的令牌直接去 GitHub。
 // 喜欢不用登录，也找登录服务（它记数，src/lib/thread.ts 的 LikeSet）：认的是这个浏览器自己生成的记号（readerId）。
-// 开发时把登录服务的地址设成空（PUBLIC_COMMENTS_URL=，见下面 SERVICE）：用一套假的，存在这个浏览器里，登录一点就成，
+// 开发时把登录服务的地址设成空（PUBLIC_COMMENTS_URL=，见 src/config.ts）：用一套假的，存在这个浏览器里，登录一点就成，
 // 好在本地把界面全走一遍（慢一点回来，看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，
 // 每次都失败，看出错的样子；设成 likes，只有读喜欢失败；设成 login，发评论时像登录早就过期了一样：登录被扔掉、说登录过期了）。
 // 正式的站上地址设成空：不开评论（没有入口，正文照常）。不设就用线上那个服务。
 
+import { COMMENTS_SERVICE } from "../../config.ts";
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
-
-/**
- * 登录服务的地址（server/comments，部署在 comments.zjurun.xyz）。构建时给 PUBLIC_COMMENTS_URL 可以换；
- * 给空字符串就关掉：开发时用存在浏览器里的假数据，正式站上不开评论。
- */
-const SERVICE: string = (import.meta.env.PUBLIC_COMMENTS_URL as string | undefined) ?? "https://comments.zjurun.xyz";
-export const REPO = "Anchorite-no/Anchorite-no.github.io";
-/** 开不开评论：配了登录服务，或者在本地开发（用假的）。构建时文章页按它决定放不放文末那一块。 */
-export const COMMENTS_ON = !!SERVICE || import.meta.env.DEV;
 
 export interface Me {
   login: string;
@@ -442,6 +434,6 @@ class Real implements Api {
 export function makeApi(): Api | null {
   // 开发时想不碰真数据地试（喜欢、发评论都是公开的）：localStorage 里 anchorite-comments-fake 设成 1，用假的。
   if (import.meta.env.DEV && localStorage.getItem("anchorite-comments-fake") === "1") return new Fake();
-  if (SERVICE) return new Real(SERVICE);
+  if (COMMENTS_SERVICE) return new Real(COMMENTS_SERVICE);
   return import.meta.env.DEV ? new Fake() : null;
 }

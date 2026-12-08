@@ -11,7 +11,7 @@ import "../../styles/prose.css";
 // 文章里 ```stage 代码块换成的日期舞台（src/markdown/stage.ts）：样子和动起来的脚本。
 import "../../styles/date-stage.css";
 import "../../styles/comments.css";
-import { COMMENTS_ON, REPO } from "../../site/comments/api.ts";
+import { COMMENTS_ON, REPO } from "../../config.ts";
 
 export async function getStaticPaths() {
   const { posts, groupOf } = await getCatalog();
