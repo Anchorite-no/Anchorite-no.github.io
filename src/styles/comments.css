@@ -314,10 +314,16 @@
   max-height: 18em;
   overflow-y: auto;
   padding: 8px 12px;
-  outline: none;
   color: var(--ink);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+/* 编辑区拿到焦点不画描边：框自己的边变深就是焦点。要写成 :focus-visible（比全站那条高一级）：线上文章页先加载评论的
+   样式、后加载全站的，全站的 :focus-visible 和 .cm-editor 一样高、排在后面，点进框就套上一圈 2 像素的黑框，被框裁得
+   只剩文字和工具栏之间的一条黑线（开发服务器上顺序相反，看不到）。鼠标点进可编辑区也算 :focus-visible。 */
+.cm-editor:focus-visible {
+  outline: none;
 }
 
 /* 展开以后至少能写四五行。 */
