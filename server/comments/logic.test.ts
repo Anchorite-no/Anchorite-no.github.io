@@ -57,6 +57,15 @@ test("到时间就忘；拿出来就删", () => {
   assert.equal(m.take("k", 50), undefined);
 });
 
+test("小表里个别的另给过期时间：查不到的记短一点", () => {
+  const m = new TtlMap<string | null>(100);
+  m.set("在", "v", 0);
+  m.set("不在", null, 0, 10);
+  assert.equal(m.get("不在", 9), null);
+  assert.equal(m.get("不在", 10), undefined, "到它自己的时间就忘");
+  assert.equal(m.get("在", 10), "v", "别的照平常的时间");
+});
+
 test("GitHub 的回答换成绝对时间；出错的说出错在哪", () => {
   assert.deepEqual(toGrant({ access_token: "t", expires_in: 28800, refresh_token: "r", refresh_token_expires_in: "15811200" }, 1000), {
     token: "t",

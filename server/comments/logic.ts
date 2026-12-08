@@ -111,7 +111,7 @@ export function ipKey(ip: string): string {
     .join(":")}::/64`;
 }
 
-/** 到时间就忘的小表：一次性的码、读者令牌认出的是谁、文章在不在，都用它记一会儿。 */
+/** 到时间就忘的小表：一次性的码、读者令牌认出的是谁、文章在不在，都用它记一会儿。`ttlMs` 是平常记多久，个别的在 set 时另给。 */
 export class TtlMap<V> {
   private items = new Map<string, { value: V; until: number }>();
   private readonly ttlMs: number;
@@ -129,8 +129,8 @@ export class TtlMap<V> {
     return it.value;
   }
 
-  set(key: string, value: V, now: number): void {
-    this.items.set(key, { value, until: now + this.ttlMs });
+  set(key: string, value: V, now: number, ttlMs = this.ttlMs): void {
+    this.items.set(key, { value, until: now + ttlMs });
     if (this.items.size > 10000) for (const [k, it] of this.items) if (now >= it.until) this.items.delete(k);
   }
 
@@ -201,12 +201,12 @@ export function scriptJson(value: unknown): string {
 /**
  * 登录完 GitHub 把读者送回来的那一页。
  * - 小窗口登录的（读者还在文章页上）：结果交给打开它的那一页，只交给认得的那个网址来源。没登录上也交回去
- *   （{ error }），由文章页在登录按钮旁边说为什么、给「再登录一次」：错在哪就在哪说（第 7 条）。只有知道文章页
+ *   （{ error }），由文章页在登录按钮旁边说为什么、给「再登录一次」：错在哪就在哪说。只有知道文章页
  *   来源时（sure）才交。窗口不自己关：文章页收到了由它来关；消息丢了（文章页换了、没在听），窗口留着，
  *   过一会儿还开着就在原地说清楚，登录好了的给一个带码回文章的链接，登录照样能接上。
  * - 整页跳过来的（手机上小窗口被拦了）：带着一次性的码回到文章，文章再拿码换令牌，令牌不进网址和浏览历史。
  *   没登录上就在这一页说清楚，给回文章的链接。
- * - 什么都没带（后退回到了已经用过的登录）：安静地回到文章，不报错（第 10 条）。
+ * - 什么都没带（后退回到了已经用过的登录）：安静地回到文章，不报错（后退是浏览器的事，不和它抢）。
  */
 export function callbackPage(o: { origin: string; back: string; sure?: boolean; grant?: Grant; code?: string; error?: string }): string {
   const data = scriptJson(o);
