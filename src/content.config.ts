@@ -23,8 +23,8 @@ const posts = defineCollection({
 });
 
 // posts 底下第一层文件夹是分类，第二层文件夹是一组文章（再往里套的文件夹算进这一组，src/lib/groups.ts）。想给分类、
-// 组起名字，就在那个文件夹里放一个 _group.md（组还可以写一句简介，分类的简介没有地方用）；不放就用文件夹名。
-// id 就是这个文件夹的路径。组里按文件名排。
+// 组起名字，就在那个文件夹里放一个 _group.md；不放就用文件夹名。id 就是这个文件夹的路径。组里按文件名排。
+// description 现在没有地方显示：组的存进了 Group.description（src/lib/posts.ts），没有人读；分类的不存。
 const groups = defineCollection({
   loader: glob({
     pattern: "**/_group.md",
