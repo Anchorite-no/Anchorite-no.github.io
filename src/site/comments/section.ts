@@ -4,7 +4,7 @@
 // 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，先是一个好网页）；脚本接管以后换成下面这些。
 // 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（失败在原地说清楚）。
 
-import { moveAim, moveFreq } from "../../motion/feel.ts";
+import { COMMENT, moveAim, moveFreq } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
@@ -14,7 +14,7 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
+import { appendMissing, dropReplies, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
 import { saveKept } from "./drafts.ts";
 import { authFor, post, type Change, type Page } from "./page.ts";
@@ -98,7 +98,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     yieldScroll();
     scrollTo({ top: scrollY + r.top - head - 48, behavior: "smooth" });
     marks.hot(key);
-    setTimeout(() => marks.hot(null), 1600);
+    setTimeout(() => marks.hot(null), COMMENT.flash * 1000);
   };
 
   /** 各句那一组：按句子记着，有新评论时往里加，不整块重画。 */
@@ -117,7 +117,9 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   };
 
   const renderQuotes = () => {
+    const old = [...quotes.children];
     quotes.replaceChildren();
+    for (const c of old) dropReplies(c);
     groups.clear();
     const live = [...p.anchors.values()].filter((a) => a.thread.commentCount > 0).sort((a, b) => a.start - b.start);
     const lost = p.orphans.filter((t) => t.commentCount > 0);
@@ -163,9 +165,13 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
         paintCount();
       },
     });
+    // 换下来的那个框（重画这一块：整页登录、刷新回来接着写）不会再用：收掉，连同旧的评论里的回复框。
+    composer?.dispose();
     composer = k;
     head.append(k.el);
+    const old = [...list.children];
     list.replaceChildren(renderList(p, t));
+    for (const c of old) dropReplies(c);
     renderQuotes();
     paintCount();
   };
@@ -238,6 +244,9 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       p.listeners.delete(off);
       count.remove();
       for (const c of [like, head, status, list, quotes]) c.remove();
+      composer?.dispose();
+      dropReplies(list);
+      dropReplies(quotes);
       delete el.dataset.ready;
     },
   };

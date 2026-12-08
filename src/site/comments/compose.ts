@@ -10,20 +10,25 @@
 // 那个按钮长出来，左右边沿走到整行，按钮的图标留在最左边当前缀；别的工具在边沿走到它们之前淡掉。回车用上，Esc、
 // 点到别处原路缩回那个按钮（同一个东西不换人、因果看得见、来去同路）。
 //
-// 右边的按钮：没登录时是「登录」，点它只登录、不发；登好了同一个按钮原地变回「发送」（见 Auth）。空着点「发送」：
+// 右边的按钮：没登录时是「登录」，点它只登录、不发；登好了同一个按钮原地变回「发送」（见 compose-account.ts）。空着点「发送」：
 // 按钮轻摇一下、焦点回到输入框，不写字（克制，不加说明的小字；不能用的东西也回应）。
 // 没发出去：框里一行人话说为什么，「发送」还在原地，再点就是重试，写的字都在（失败在原地说清楚）。
 
-import { moveAim, moveFreq, RAISE } from "../../motion/feel.ts";
+import { COMPOSE, moveAim, moveFreq, RAISE } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../raise.ts";
 import { Spring } from "../../motion/spring.ts";
-import { ApiError, type Me } from "./api.ts";
-import { inputCaret, makeCaret, stubCaret, type CaretRect } from "./caret.ts";
-import { avatarSrc, bubble, githubIcon, h, toolIcon } from "./dom.ts";
-import { grow, isGrowing, type Lift } from "./grow.ts";
+import { makeCaret, stubCaret, type CaretRect } from "./caret.ts";
+import { makeAccount, type Auth } from "./compose-account.ts";
+import { makeAskers } from "./compose-asker.ts";
+import { makeNote } from "./compose-note.ts";
+import { makeStub, NL } from "./compose-stub.ts";
+import { bubble, githubIcon, h, toolIcon } from "./dom.ts";
+import { afterPress, loadEditor, preloadEditor, reachable } from "./editor-load.ts";
+import { isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
+import { LOAD_WORDS } from "./note-words.ts";
 
 export interface Composer {
   el: HTMLElement;
@@ -44,34 +49,12 @@ export interface Composer {
   failed(e: unknown, earlier?: boolean): void;
   /** 在写着的字后面接一段（空一行）：这一句早先发的途中关掉、没发出去的那段，回到读者眼前这个框里。 */
   append(md: string): void;
-}
-
-/**
- * 写评论要登录 GitHub（喜欢不用）。框看上去不像要登录，点「发送」才强制跳去登录页不合直觉；框灰着、按钮只有「使用
- * GitHub 登录」（giscus 的做法）也不用。能先写：没登录也能点开、能写，占位字写「登录 GitHub 后发表评论」，「发送」那个位置是带 GitHub
- * 标的「登录」，点它只登录、不发；登好了同一个按钮原地变回「发送」，写好的字都在。登录以后按钮左边是自己的头像，点它
- * 从左边长出「退出登录」，点那个才退出（点到别处收回）。
- * 按钮上只写「登录」：写全「用 GitHub 登录」有 139 宽，小条、浮层（最宽 420）里会把最后一个工具挤出去；GitHub 的标
- * 和占位字已经说了是 GitHub。读屏念全的。
- */
-export interface Auth {
-  /** 登录的人；没登录是 null。 */
-  me(): Me | null;
   /**
-   * 去登录，只登录、不发。keep：把框里写着的字和这个框在哪记下来（就是 ComposeOptions.keep），小窗口被拦、整页跳去
-   * 登录的话，回来时照它放回原处。登录中又调：不重开，把小窗口拉到前面。
+   * 收掉：框拿掉以后不会再用了才调（浮层缩回标记、小条收起或换了一个框、文末那一块重画、离开这一篇）。断开观察器，
+   * 拆掉自己画的光标、登录状态的监听、编辑器。正在发、正在登录、编辑器还在加载的，等手上的事做完再拆编辑器。
+   * 收回去还会再展开的框（回复框点「回复」收起）是同一个框，不收。
    */
-  login(keep: () => void): Promise<unknown>;
-  logout(): void;
-  /** 登录状态变了（这里、别处登录、退出、发现过期了）叫 fn。返回摘掉的函数。 */
-  watch(fn: () => void): () => void;
-}
-
-/** 没发出去时框里说的话：补救的入口就在旁边（「发送」；登录过期了是变回来的「登录」）。 */
-function failWords(e: unknown): string {
-  if (!(e instanceof ApiError)) return "没发出去：出了点问题，再点一下发送。";
-  if (e.kind === "login") return "没发出去：登录过期了。点「登录」重新登一下，写的字都在。";
-  return `没发出去：${e.message}，再点一下发送。`;
+  dispose(): void;
 }
 
 /** 没登录时的占位字。 */
@@ -105,45 +88,10 @@ export interface ComposeOptions {
   lift?: Lift;
 }
 
-/**
- * 能打纯文字的那一段里写着什么：自己按 DOM 读，div、p 起新的一行，br 是换行（Chrome 插多行字时会把行包成 div）。
- * 不用 innerText：浮层、小条刚打开那一刻是 visibility: hidden，innerText 会跳过看不见的字，读出来是空的。
- */
-const NL = String.fromCharCode(10);
-function plainText(root: Node): string {
-  let out = "";
-  const walk = (n: Node) => {
-    for (const c of n.childNodes) {
-      if (c.nodeType === Node.TEXT_NODE) out += (c as Text).data;
-      else if (c instanceof HTMLBRElement) out += NL;
-      else if (c instanceof HTMLElement) {
-        if ((c.tagName === "DIV" || c.tagName === "P") && out && !out.endsWith(NL)) out += NL;
-        walk(c);
-      }
-    }
-  };
-  walk(root);
-  return out;
-}
-
-/** 网站连得上吗：编辑器没加载出来以后，分清是断网了还是网站更新过、旧的代码没了。 */
-async function reachable(): Promise<boolean> {
-  try {
-    await fetch(location.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4000) });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 
-/** 链接、公式要一段字：输入框里的占位字、读屏念的名字。 */
-type AskTool = "link" | "math";
-const ASK: Record<AskTool, { hint: string; label: string }> = {
-  link: { hint: "https://", label: "链接地址" },
-  math: { hint: "LaTeX", label: "公式" },
-};
+/** 框离屏幕还有这么远（上下）就先去拿编辑器的代码。 */
+const NEAR = "600px 0px";
 
 const TOOLS: [Tool, string][] = [
   ["bold", "加粗"],
@@ -157,74 +105,13 @@ const TOOLS: [Tool, string][] = [
   ["math", "公式"],
 ];
 
-/** 编辑器的代码只加载一次，大家共用。 */
-let loading: Promise<typeof import("./editor.ts")> | null = null;
-/** 加载失败（断网、部署后旧的分包没了）就忘掉这次，下次再点重新拿。 */
-const loadEditor = () =>
-  (loading ??= import("./editor.ts").catch((e) => {
-    loading = null;
-    throw e;
-  }));
-
-/**
- * 读者可能要写了（选了字出小条、手靠近了框、评论区快到屏幕里了）：先把编辑器的代码拿过来，展开时不用等。
- * 拿和跑这一大包（Tiptap、ProseMirror、KaTeX）要占主线程好几帧：放到浏览器空下来的时候，正在滚就等滚停了再拿，
- * 不拖慢首屏和滚动（阅读第一）。真要写的时候（点开框）不等，直接拿。
- */
-let still = 0;
-
-/** 有一根手指或者鼠标键还按着；等松手的事。 */
-let pressing = false;
-let waiting: (() => void)[] = [];
-/** 松手了：等着的都做掉。有的按法等不到 pointerup（按在滚动条上、按着切走窗口），鼠标不带键地动了、窗口失焦也算松手，不一直卡着。 */
-const released = () => {
-  pressing = false;
-  const w = waiting;
-  waiting = [];
-  for (const fn of w) fn();
-};
-const opts = { capture: true, passive: true };
-addEventListener("pointerdown", () => (pressing = true), opts);
-addEventListener("pointerup", released, opts);
-addEventListener("pointercancel", released, opts);
-addEventListener("pointermove", (e) => pressing && !e.buttons && released(), opts);
-addEventListener("blur", released);
-
-/** 按着的时候等松手（点完）再做 `fn`，没按着就当场做。 */
-function afterPress(fn: () => void): void {
-  if (!pressing) return fn();
-  waiting.push(fn);
-}
-
-let lastScroll = 0;
-addEventListener("scroll", () => (lastScroll = Date.now()), { passive: true, capture: true });
-export function preloadEditor(): void {
-  if (loading || still) return;
-  const idle = (f: () => void) => ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 300));
-  const kick = () => {
-    const quiet = Date.now() - lastScroll;
-    if (quiet < 250) {
-      still = window.setTimeout(kick, 250 - quiet);
-      return;
-    }
-    still = 0;
-    idle(() => void loadEditor().catch(() => {}));
-  };
-  still = window.setTimeout(kick, 0);
-}
-
 export function makeComposer(o: ComposeOptions): Composer {
-  // 编辑器加载好之前的替身：那一段本身就能打字（纯文字），已经有的字（草稿）照样显示；加载好以后这些字交给编辑器，
-  // 按 Markdown 解析。第一次展开、网慢的时候打的字不丢。能打字的是段落本身（不是外面的框）：删光了段落还在，
-  // 占位字照样出来。
+  // 编辑器加载好之前的替身（compose-stub.ts）。
   const initial = o.text ?? "";
   const needsLogin = () => !o.auth.me();
   const hint = () => (needsLogin() ? LOGIN_HINT : o.placeholder);
-  const draft = h("p", { contenteditable: "plaintext-only", role: "textbox", "aria-label": o.placeholder, "aria-multiline": "true", "data-placeholder": hint() }, [initial]);
-  const stub = h("div", { class: "cm-md cm-editor cm-stub" }, [draft]);
-  const stubText = () => plainText(draft).replaceAll(String.fromCharCode(160), " ");
-  const paintStub = () => draft.classList.toggle("is-editor-empty", !stubText().trim());
-  paintStub();
+  const st = makeStub(initial, o.placeholder, hint());
+  const { draft, stub, text: stubText, paint: paintStub } = st;
   const edit = h("div", { class: "cm-edit" }, [stub]);
   const err = h("p", { class: "cm-error", role: "status", "aria-live": "polite" });
   err.hidden = true;
@@ -234,7 +121,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     pressable(b);
     return b;
   });
-  // 链接、公式的输入框放在这一层里（askers 一个工具一个，见下面「工具栏」）。
+  // 链接、公式的输入框放在这一层里（compose-asker.ts，一个工具一个）。
   const fieldRow = h("div", { class: "cm-field-row" });
   const toolRow = h("div", { class: "cm-tools", role: "toolbar", "aria-label": "格式" }, tools);
   const sendIcon = bubble();
@@ -268,7 +155,8 @@ export function makeComposer(o: ComposeOptions): Composer {
 
   let ed: MdEditor | null = null;
   let open = false;
-  let busy = false;
+  /** 发送中、登录中（登录那一块也读写它们，compose-account.ts）。 */
+  const flags = { busy: false, signing: false };
   /** 框的高度：开收时是弹簧，开好以后跟着内容（打字时直接长，不等弹簧）。 */
   const H = new Spring(0);
   let animating = false;
@@ -278,74 +166,21 @@ export function makeComposer(o: ComposeOptions): Composer {
   let errH = 0;
 
   const isEmpty = () => (ed ? ed.empty() : !stubText().trim());
+  /** 写着的字（Markdown）。 */
+  const value = () => (ed ? ed.markdown() : stubText().trim());
+  /** 收掉了（Composer.dispose）。 */
+  let gone = false;
+  /** 收掉了、手上没事了（不在发、不在登录、编辑器不在加载）：拆掉编辑器。 */
+  const finish = () => {
+    if (gone && !flags.busy && !mounting) ed?.destroy();
+  };
 
-  /**
-   * 框里那一行说为什么的话：出来时从 0 高长出来、去掉时收回去（框跟着它长、缩，不一下跳一行）；收到一半又要说，
-   * 从此刻掉头长回来。只在内容真的变了时才去掉（光标挪一下不算，话还没读完）。
-   */
-  let errShown = false;
-  /**
-   * 说的是哪一种：编辑器没加载出来（重新加载好了就收），没发出去、外面要说的一句（改了字才收），登录的事（改了字、
-   * 登好了都收）。
-   */
-  let errKind: "load" | "send" | "note" | "login" | null = null;
-  /**
-   * 外面要框里说的：note 是说明（字是从哪儿搬过来的、刚才没发出去），loginNote 是登录的事（没登录上、登录过期了），
-   * 两句都有就接着说。加载失败的话盖过它们时记着，加载好了放回来；读者改了字就都不要了；登好了只收登录那半句，
-   * 说明留着（字为什么在这里，登没登上都还是那样）。
-   */
-  let note = "";
-  let loginNote = "";
-  /**
-   * 编辑器没加载出来那句和它的补救入口：别的话要接在它后面说时，按原样再说一遍。loadPlus：后面接着「没登录上」
-   * （signin），重新点登录、登好了就收回那半句（unsayLoadLogin）。
-   */
-  let loadSaid: [string, [string, () => void] | undefined] = ["", undefined];
-  let loadPlus = false;
-  /** action：补救的入口，放在这句话后面（失败在原地说清楚）。 */
-  const setErr = (msg: string, kind: "load" | "send" | "note" | "login" | null = null, action?: [string, () => void]) => {
-    errKind = msg ? kind : null;
-    if (kind === "load") {
-      loadSaid = [msg, action];
-      loadPlus = false;
-    }
-    if (msg) {
-      err.replaceChildren(msg);
-      if (action) {
-        const b = h("button", { type: "button", class: "cm-link", "data-press": true }, [action[0]]);
-        pressable(b);
-        b.addEventListener("click", action[1]);
-        err.append(" ", b);
-      }
-      if (!errShown) {
-        errShown = true;
-        grow(err, 1, undefined, lift);
-      }
-    } else if (errShown) {
-      errShown = false;
-      grow(
-        err,
-        0,
-        () => {
-          if (!errShown) err.textContent = "";
-        },
-        lift,
-      );
-    }
-  };
-  /** 把说明、登录那半句说出来。编辑器没加载出来那句正说着：先不盖它（补救是「刷新」，网回来还要自己再去拿），记着，加载好了再说。 */
-  const unsayLoadLogin = () => {
-    if (errKind === "load" && loadPlus) setErr(loadSaid[0], "load", loadSaid[1]);
-  };
-  const sayNotes = () => {
-    if (errKind === "load") return;
-    const msg = [note, loginNote].filter(Boolean).join(" ");
-    setErr(msg, loginNote ? "login" : msg ? "note" : null);
-  };
+  /** 框里那一行说为什么的话（compose-note.ts）。 */
+  const said = makeNote(err, lift);
   const paintSend = () => {
     // 没登录：按钮是「登录」，空着也能点。
     send.setAttribute("aria-disabled", String(!needsLogin() && isEmpty()));
-    send.toggleAttribute("aria-busy", busy);
+    send.toggleAttribute("aria-busy", flags.busy);
   };
   const paintTools = () => {
     for (const b of tools) b.setAttribute("aria-pressed", String(!!ed && ed.active(b.dataset.tool as Tool)));
@@ -358,15 +193,15 @@ export function makeComposer(o: ComposeOptions): Composer {
    * 那个按钮长出来的，跟着那个按钮一起出来、退回去。
    */
   let rowK = 0;
-  const rise = (i: number) => clamp01((rowK - 0.35 - (i / (tools.length + 1)) * 0.4) / 0.25);
+  const rise = (i: number) => clamp01((rowK - COMPOSE.from - (i / (tools.length + 1)) * COMPOSE.spread) / COMPOSE.each);
   const paintRow = () => {
-    const live = askers.filter((a) => a.live());
+    const live = askers.list.filter((a) => a.live());
     [...tools, send].forEach((b, i) => {
       const t = rise(i);
       let o = t;
       for (const a of live) o *= a.fade(i);
       b.style.opacity = o.toFixed(3);
-      b.style.transform = `translateY(${((1 - t) * 4).toFixed(2)}px)`;
+      b.style.transform = `translateY(${((1 - t) * COMPOSE.drop).toFixed(2)}px)`;
     });
     // 头像跟着「发送」一起出来、退回去。
     meWrap.style.opacity = send.style.opacity;
@@ -435,46 +270,15 @@ export function makeComposer(o: ComposeOptions): Composer {
     run(tick);
   };
 
-  /** 读者正在用输入法拼一个字（拼音还没上屏）。 */
-  let composing = false;
-  draft.addEventListener("compositionstart", () => (composing = true));
-  draft.addEventListener("compositionend", () => (composing = false));
-
-  /**
-   * 替身里的字，光标、选区两头各插一个记号（读法和交给编辑器的字一样：plainText，换行包成 div 也读得出）；
-   * 编辑器拿它把光标放回同一个字旁边。光标不在替身里是 null。读完把记号拿掉。
-   */
-  const A = String.fromCharCode(0xe000);
-  const B = String.fromCharCode(0xe001);
-  const caretIn = (): { marked: string; anchor: string; head: string } | null => {
-    const sel = getSelection();
-    if (draft !== document.activeElement || !sel?.rangeCount || !sel.anchorNode || !sel.focusNode || !draft.contains(sel.anchorNode)) return null;
-    const backward = sel.anchorNode === sel.focusNode ? sel.focusOffset < sel.anchorOffset : !!(sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING);
-    const r = sel.getRangeAt(0);
-    const b = document.createTextNode(B);
-    const a = document.createTextNode(A);
-    const end = r.cloneRange();
-    end.collapse(false);
-    end.insertNode(b);
-    const start = r.cloneRange();
-    start.collapse(true);
-    start.insertNode(a);
-    const marked = stubText();
-    a.remove();
-    b.remove();
-    draft.normalize();
-    return backward ? { marked, anchor: B, head: A } : { marked, anchor: A, head: B };
-  };
-
   const mount = async () => {
     if (ed) return ed;
     const { makeEditor } = await loadEditor();
     // 正在拼一个字：等它上屏再换（换走正在拼的那一段，拼音就丢了）。
-    while (composing) await new Promise((r) => draft.addEventListener("compositionend", () => setTimeout(r, 0), { once: true }));
+    while (st.composing()) await st.composed();
     if (ed) return ed;
     // 替身里的字（草稿、加载时打的）交给编辑器，按 Markdown 解析。
     const text = stubText();
-    const caret = caretIn();
+    const caret = st.caretIn();
     const holder = h("div", {});
     ed = makeEditor(holder, {
       text,
@@ -484,15 +288,13 @@ export function makeComposer(o: ComposeOptions): Composer {
         paintTools();
         if (content) {
           paintSend();
-          note = loginNote = "";
-          // 发送中不收（发出去、没发出去那一下自己会说）；登录中改了字照样收。
-          if (!busy || signing) setErr("");
+          said.edited(!flags.busy || flags.signing);
         }
         // 打字、挪光标的同一个事务里就画（不等 selectionchange，那要晚一点才来）；放在最后，出错也不耽误上面这些。
         cursor.update();
       },
       onSubmit: () => go(),
-      onEditMath: (latex, replace) => ask("math", latex, replace),
+      onEditMath: (latex, replace) => askers.ask("math", latex, replace),
     });
     edit.replaceChildren(...holder.childNodes);
     cursor.update();
@@ -512,33 +314,29 @@ export function makeComposer(o: ComposeOptions): Composer {
   let mounting: Promise<MdEditor | null> | null = null;
   let onlineHooked = false;
   const refresh = () => {
-    o.keep(ed ? ed.markdown() : stubText().trim());
+    o.keep(value());
     location.reload();
   };
   const tryMount = (): Promise<MdEditor | null> => {
     if (mounting) return mounting;
-    if (errKind === "load") setErr("正在重新加载写评论的框。", "load");
+    if (said.kind() === "load") said.say(LOAD_WORDS.retry, "load");
     return (mounting = (async () => {
       try {
         const e = await mount();
-        // 加载好了：失败的那句收掉；之前有说明（字是从哪儿搬过来的）的，说明回来。
-        if (errKind === "load") {
-          errKind = null;
-          sayNotes();
-        }
+        said.loaded();
         return e;
       } catch {
         if (await reachable()) {
-          setErr("写评论的框没加载出来，网站可能刚更新过，刷新一下就好，写的字会留着。", "load", ["刷新", refresh]);
+          said.say(LOAD_WORDS.stale, "load", [LOAD_WORDS.refresh, refresh]);
         } else {
-          setErr("网好像断了，写评论的框没加载出来；网通了再点一下。", "load");
+          said.say(LOAD_WORDS.offline, "load");
           if (!onlineHooked) {
             onlineHooked = true;
             addEventListener(
               "online",
               () => {
                 onlineHooked = false;
-                if (errKind === "load" && el.isConnected) void tryMount();
+                if (said.kind() === "load" && el.isConnected) void tryMount();
               },
               { once: true },
             );
@@ -547,6 +345,8 @@ export function makeComposer(o: ComposeOptions): Composer {
         return null;
       } finally {
         mounting = null;
+        // 加载的途中框收掉了：等用它的（发送）接上手，再看能不能拆。
+        if (gone) setTimeout(finish);
       }
     })());
   };
@@ -584,8 +384,7 @@ export function makeComposer(o: ComposeOptions): Composer {
   draft.addEventListener("input", () => {
     paintStub();
     paintSend();
-    note = loginNote = "";
-    if ((!busy || signing) && (errKind === "send" || errKind === "note" || errKind === "login")) setErr("");
+    said.typed(!flags.busy || flags.signing);
   });
   // 展开着、编辑器还没好：点框里哪儿都是再去拿一次编辑器（上次没加载出来，「再点一下」说的就是这一下）；
   // 点到段落下面的空白，光标也进去（和编辑器一样，框里哪儿都能点）。点在字上照常放光标。
@@ -616,7 +415,7 @@ export function makeComposer(o: ComposeOptions): Composer {
       preloadEditor();
       near.disconnect();
     },
-    { rootMargin: "600px 0px" },
+    { rootMargin: NEAR },
   );
   near.observe(el);
   // 框里的东西变高变矮（出错的话长出来、打字多了一行）：外面的小条跟着。开好以后一下子长高的，和展开
@@ -630,7 +429,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     typedAt = performance.now();
   };
   for (const t of ["keydown", "beforeinput", "paste"]) box.addEventListener(t, typed, { capture: true, passive: true });
-  new ResizeObserver(() => {
+  const resized = new ResizeObserver(() => {
     const now = box.getBoundingClientRect().height;
     const e = err.hidden ? 0 : err.getBoundingClientRect().height;
     // 出错的那一行正在长、收：它那一份是一程，由它自己的 Raise 按一开始定好的比例管（grow 的 lift），这里扣掉；
@@ -645,235 +444,31 @@ export function makeComposer(o: ComposeOptions): Composer {
     errH = e;
     // 框变了（宽度变了重新折行、字体晚到）：光标按此刻重新量。
     cursor.update();
-  }).observe(box);
+  });
+  resized.observe(box);
 
   // 空着、焦点离开了整个框：收回一行（外面管开收的不收）。按下去就失焦的（点框上面的「喜欢」、正文里的链接、
   // 左边的轴、按下去选字）：等松手再收。不然按着的这一下，框一收，它下面（或者原来被挤上去的上面）的东西就从手底下挪走，
   // 松手时点不上、选字被拖出一大片。
   el.addEventListener("focusout", (e) => {
-    if (o.open || busy) return;
+    if (o.open || flags.busy) return;
     if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
     afterPress(() =>
       requestAnimationFrame(() => {
-        if (!el.contains(document.activeElement) && isEmpty() && !asking) setOpen(false);
+        if (!el.contains(document.activeElement) && isEmpty() && !askers.asking()) setOpen(false);
       }),
     );
   });
 
   // ---- 工具栏 ----
 
-  /** 一个工具按钮在输入框那一层（fieldRow）里的左右边。 */
-  const boxOf = (b: HTMLElement) => {
-    const x = b.offsetLeft + toolRow.offsetLeft - toolRow.scrollLeft - fieldRow.offsetLeft;
-    return { l: x, r: x + b.offsetWidth };
-  };
-
-  /**
-   * 链接、公式要一段字：输入框从被点的那个按钮长出来（同一个东西不换人，因果看得见）。
-   * - 一开始输入框的外形就是那个按钮的方块（位置、30 × 30、圆角），左右两条边各一根弹簧走到整行；开好以后交还给 CSS
-   *   （整行，窗口变宽变窄跟着排版）。两条边同一个手感、同时起步，任何时刻都走到各自那段路的同样几成，是一个整体。
-   * - 按钮的图标挪进输入框最左边当前缀（同一个节点；两边都是在 30 的方块里离左边、上边 7，挪过去画出来的位置不变），
-   *   跟着左边沿走。按钮自己留在输入框底下：输入框一开始是透明的，按钮按下、悬停的底色从它底下透上来，白底、描边由
-   *   CSS 过渡长出来（颜色是状态）——按钮就这样变成了输入框，不是一个消失、另一个出现。
-   * - 别的工具：输入框的边沿朝它走过来，它跟着淡掉，边沿碰到它的图标时正好没了（被输入框盖住，不被边沿切开）。
-   *   透明度只看边沿此刻走到哪，不另起一个过渡：收回去、半路掉头都按同一条路淡回来（来去同路）。
-   * - 回车用上、Esc、点到别处：原路缩回那个按钮的方块，白底、描边褪掉，图标回到按钮里。半路掉头保留此刻的速度
-   *   （随时可打断、速度不断）。收回去的路上手又点到它（手底下的是它，按钮在它底下），就是又要它：从此刻长回去。
-   * - 位置按排版量（offsetLeft、offsetWidth）：小条从缩着长出来时框在缩放，屏幕上量的要除以缩放，排版的本来就是框
-   *   自己的坐标；按下时按钮的 scale 也不算进去。
-   * 链接、公式各一个：一个收回去的路上点了另一个，各走各的，不把正在收的那个换掉。
-   */
-  const makeAsker = (tool: AskTool) => {
-    const index = tools.findIndex((b) => b.dataset.tool === tool);
-    const btn = tools[index];
-    const icon = btn.querySelector("svg") as SVGSVGElement;
-    const input = h("input", { class: "cm-field-input", type: "text", tabindex: "-1", placeholder: ASK[tool].hint, "aria-label": ASK[tool].label });
-    fieldAt.set(input, inputCaret(input));
-    const shell = h("div", { class: "cm-field", "data-tool": tool }, [input]);
-    fieldRow.append(shell);
-    /** 左、右边沿（fieldRow 里的横坐标）。 */
-    const L = new Spring(0);
-    const R = new Spring(0);
-    /** 看得见：开着，或者还在收回去的路上。 */
-    let live = false;
-    /** 开着（在问）。 */
-    let on = false;
-    let animating = false;
-    let done: ((text: string) => void) | null = null;
-
-    const full = () => ({ l: 0, r: fieldRow.clientWidth });
-
-    /** 图标换个父亲（按钮 ↔ 输入框）：画出来的位置不变；颜色从此刻的接着过渡到新地方的（悬停的按钮是墨色、静着是淡的），不跳。 */
-    const moveIcon = (into: HTMLElement) => {
-      const c = getComputedStyle(icon).color;
-      into.prepend(icon);
-      icon.style.transition = "color var(--ms-calm) var(--ease-calm)";
-      icon.style.color = c;
-      void getComputedStyle(icon).color;
-      icon.style.removeProperty("color");
-      if (!icon.getAnimations().length) icon.style.removeProperty("transition");
-    };
-    // 过渡完就拿掉：留着的话，按钮悬停时字色的过渡会在图标上再抹一遍，慢半拍。
-    for (const t of ["transitionend", "transitioncancel"]) icon.addEventListener(t, () => icon.style.removeProperty("transition"));
-
-    const paint = () => {
-      shell.style.left = `${L.x.toFixed(2)}px`;
-      shell.style.width = `${Math.max(R.x - L.x, 0).toFixed(2)}px`;
-    };
-
-    const tick = (dt: number): boolean => {
-      const to = on ? full() : boxOf(btn);
-      const o = moveAim();
-      L.step(to.l, moveFreq(), dt, o);
-      R.step(to.r, moveFreq(), dt, o);
-      const still = L.settled(to.l, 0.3) && R.settled(to.r, 0.3);
-      if (still) {
-        L.hold(to.l);
-        R.hold(to.r);
-      }
-      paint();
-      paintRow();
-      // 输入框正在长、收：里面的光标跟着它这一帧的位置。
-      cursor.update();
-      if (!still) return true;
-      if (on) {
-        shell.style.removeProperty("left");
-        shell.style.removeProperty("width");
-        animating = false;
-        return false;
-      }
-      // 缩回按钮的方块了：白底、描边还在褪（CSS 过渡）就等它褪完，再把图标还给按钮。
-      if (shell.getAnimations().length) return true;
-      animating = false;
-      live = false;
-      delete shell.dataset.live;
-      moveIcon(btn);
-      for (const p of ["left", "width", "opacity", "transform"]) shell.style.removeProperty(p);
-      paintRow();
-      return false;
-    };
-
-    /** 从此刻起步：正在走的保留速度、瞄准点从此刻出发（掉头）；停着的从它画着的地方 `from` 起步。 */
-    const animate = (from: { l: number; r: number }) => {
-      if (animating) {
-        L.release(L.v);
-        R.release(R.v);
-      } else {
-        L.hold(from.l);
-        R.hold(from.r);
-      }
-      animating = true;
-      paint();
-      run(tick);
-    };
-
-    const self = {
-      tool,
-      index,
-      live: () => live,
-      on: () => on,
-      /** 第 i 个工具（「发送」是最后一个）让给这个输入框之后还剩几成。 */
-      fade(i: number): number {
-        if (i === index || i >= tools.length) return 1;
-        const me = boxOf(btn);
-        const it = boxOf(tools[i]);
-        const half = icon.clientWidth / 2;
-        const mid = (it.l + it.r) / 2;
-        if (i < index) {
-          // 在左边：左边沿从按钮的左边出发，走到它图标的右边时它正好没了。
-          const near = mid + half;
-          return me.l > near ? clamp01((L.x - near) / (me.l - near)) : L.x > near ? 1 : 0;
-        }
-        const near = mid - half;
-        return near > me.r ? clamp01((near - R.x) / (near - me.r)) : R.x < near ? 1 : 0;
-      },
-      /** 跟着按钮的那一份（框展开、收起时工具一个接一个出来、退回去）：输入框是这个按钮长出来的，和它一起。 */
-      follow(t: number) {
-        shell.style.opacity = t.toFixed(3);
-        shell.style.transform = `translateY(${((1 - t) * 4).toFixed(2)}px)`;
-      },
-      open(value: string, then: (text: string) => void) {
-        done = then;
-        input.value = value;
-        if (!live) {
-          live = true;
-          shell.dataset.live = "";
-          moveIcon(shell);
-        }
-        if (!on) {
-          on = true;
-          shell.dataset.on = "";
-          input.tabIndex = 0;
-          animate(boxOf(btn));
-        }
-        paintRow();
-        // 焦点同一帧给到输入框，马上能打字。选区朝前（光标在开头）：输入框还窄的时候浏览器不用为了露出光标把字往左滚。
-        input.focus({ preventScroll: true });
-        input.setSelectionRange(0, value.length, "backward");
-      },
-      /** 收回去。refocus：按 Esc 时把焦点还给编辑器；点到别处（失焦）时不抢，读者点哪儿就是哪儿（不和浏览器抢）。 */
-      close(apply: boolean, refocus: boolean) {
-        if (!on) return;
-        on = false;
-        delete shell.dataset.on;
-        input.tabIndex = -1;
-        const then = done;
-        done = null;
-        animate(full());
-        if (apply && then) then(input.value);
-        else if (refocus) ed?.focus(false);
-        // 用上了却没做什么（空着按回车）：焦点别留在正在缩回去的输入框里，接着打的字会丢；还给编辑器。
-        if (document.activeElement === input) ed?.focus(false);
-      },
-    };
-
-    input.addEventListener("keydown", (e) => {
-      // 输入法正在拼字：回车是上屏、Esc 是取消拼写，交给输入法（不和浏览器抢）。
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === "Enter") {
-        e.preventDefault();
-        if (asking === self) unask(true, false);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (asking === self) unask(false, true);
-      }
-    });
-    input.addEventListener("blur", () => {
-      if (asking === self) unask(false, false);
-    });
-    // 开着：点在图标、边上不让输入框失焦（一点就收了）。收回去的路上它不接指针（comments/compose-foot.css），手直接落在底下那个
-    // 按钮上：按下的样子、拖出去取消、点了从此刻长回去，都是按钮原来那一套。
-    shell.addEventListener("mousedown", (e) => {
-      if (!on || e.target !== input) e.preventDefault();
-    });
-    return self;
-  };
-
-  const askers = (["link", "math"] as const).map(makeAsker);
-  /** 正开着的那个输入框。 */
-  let asking: ReturnType<typeof makeAsker> | null = null;
-  const ask = (tool: AskTool, value: string, done: (text: string) => void) => {
-    const a = askers.find((x) => x.tool === tool);
-    if (!a) return;
-    if (asking && asking !== a) unask(false, false);
-    asking = a;
-    toolRow.classList.add("off");
-    a.open(value, done);
-  };
-  const unask = (apply: boolean, refocus: boolean) => {
-    const a = asking;
-    if (!a) return;
-    asking = null;
-    toolRow.classList.remove("off");
-    a.close(apply, refocus);
-  };
+  const askers = makeAskers({ tools, toolRow, fieldRow, fieldAt, cursor, editor: () => ed, paintRow });
 
   const useTool = async (tool: Tool) => {
     const e2 = await tryMount();
     if (!e2) return;
-    if (tool === "link") ask("link", "", (t) => e2.run("link", t));
-    else if (tool === "math") ask("math", e2.selected(), (t) => e2.run("math", t));
+    if (tool === "link") askers.ask("link", "", (t) => e2.run("link", t));
+    else if (tool === "math") askers.ask("math", e2.selected(), (t) => e2.run("math", t));
     else e2.run(tool);
     paintTools();
   };
@@ -884,210 +479,37 @@ export function makeComposer(o: ComposeOptions): Composer {
     if (b) void useTool(b.dataset.tool as Tool);
   });
 
-  // ---- 登录 ----
+  // ---- 登录（compose-account.ts） ----
 
-  /**
-   * 按钮和头像那一组的宽：登录状态变了（「登录」⇄「发送」、头像长出来、收回去）、「退出登录」长出来、收回去时，量好
-   * 变之前、变之后的宽，由弹簧从此刻画过去（同一个按钮原地变，不是换一个；同一个东西不换人、速度不断）。半路又变接着此刻的速度走。
-   */
-  const sendW = new Spring(0);
-  const meW = new Spring(0);
-  let sendTo = 0;
-  let meTo = 0;
-  let sizing = false;
-  const sizeTick = (dt: number) => {
-    const o2 = moveAim();
-    sendW.step(sendTo, moveFreq(), dt, o2);
-    meW.step(meTo, moveFreq(), dt, o2);
-    if (sendW.settled(sendTo, 0.3) && meW.settled(meTo, 0.3)) {
-      send.style.removeProperty("width");
-      meWrap.style.removeProperty("width");
-      sizing = false;
-      return false;
-    }
-    send.style.width = `${Math.max(sendW.x, 0).toFixed(2)}px`;
-    meWrap.style.width = `${Math.max(meW.x, 0).toFixed(2)}px`;
-    return true;
-  };
-  const resize = (change: () => void) => {
-    const s0 = send.offsetWidth;
-    const m0 = meWrap.offsetWidth;
-    change();
-    send.style.removeProperty("width");
-    meWrap.style.removeProperty("width");
-    sendTo = send.offsetWidth;
-    meTo = meWrap.offsetWidth;
-    if (Math.abs(sendTo - s0) < 0.5 && Math.abs(meTo - m0) < 0.5 && !sizing) return;
-    if (sizing) {
-      sendW.release(sendW.v);
-      meW.release(meW.v);
-    } else {
-      sendW.hold(s0);
-      meW.hold(m0);
-    }
-    send.style.width = `${s0}px`;
-    meWrap.style.width = `${m0}px`;
-    sizing = true;
-    run(sizeTick);
-  };
-
-  /** 「退出登录」从头像左边长出来、收回去。开着时点到这一组以外的地方收回。 */
-  let meOpen = false;
-  const outside = (e: PointerEvent) => {
-    if (!(e.target instanceof Node && meWrap.contains(e.target))) setMeOpen(false);
-  };
-  const setMeOpen = (v: boolean, animate = true) => {
-    if (v === meOpen) return;
-    meOpen = v;
-    meBtn.setAttribute("aria-expanded", String(v));
-    outBtn.inert = !v;
-    if (v) addEventListener("pointerdown", outside, { capture: true, passive: true });
-    else removeEventListener("pointerdown", outside, { capture: true });
-    const change = () => meWrap.toggleAttribute("data-open", v);
-    if (animate) resize(change);
-    else change();
-  };
-
-  /** 按登录状态画：按钮是「登录」还是「发送」、头像、占位字。第一次不动画。 */
-  let shownLogin: boolean | undefined;
-  let shownAvatar = "";
-  const paintAuth = () => {
-    const me = o.auth.me();
-    const login = !me;
-    const avatar = me?.avatar ?? "";
-    if (login === shownLogin && avatar === shownAvatar) return;
-    const first = shownLogin === undefined;
-    // 登好了（这里、别处的框）：说「点登录」的那句不对了，收回去；接在说明后面的，只收那半句。
-    if (!login) {
-      loginNote = "";
-      if (errKind === "login") sayNotes();
-      unsayLoadLogin();
-    }
-    const apply = () => {
-      shownLogin = login;
-      shownAvatar = avatar;
-      // 焦点在头像、「退出登录」上（用键盘退出的）：交给原地变回「登录」的那个按钮，不留在收起来、看不见的地方。
-      if (login && meWrap.contains(document.activeElement)) send.focus({ preventScroll: true });
-      setMeOpen(false, false);
-      send.toggleAttribute("data-login", login);
-      send.replaceChildren(login ? loginIcon : sendIcon, sendLabel);
-      sendLabel.textContent = login ? "登录" : "发送";
-      if (login) send.setAttribute("aria-label", "用 GitHub 登录");
-      else send.removeAttribute("aria-label");
-      meWrap.toggleAttribute("data-on", !login && account);
-      meWrap.inert = login || !account;
-      if (me) {
-        // 没有头像地址（开发时的假账号）：灰色圆底。
-        if (me.avatar) meImg.src = avatarSrc(me.avatar);
-        else meImg.removeAttribute("src");
-        meBtn.title = `@${me.login}`;
-        meBtn.setAttribute("aria-label", `已登录：@${me.login}`);
-      }
-      draft.dataset.placeholder = hint();
-      ed?.repaint();
-      paintSend();
-    };
-    if (first) apply();
-    else resize(apply);
-  };
-
-  /**
-   * 点「登录」（或者没登录时按 Ctrl+Enter）：只登录。写着的字和这个框在哪先记下来，整页跳去登录的话回来接着写。
-   * 登录中又点：小窗口可能被挡在后面了，拉到前面（不重开，接着等同一个）。
-   */
-  let signing = false;
-  const keepHere = () => o.keep(ed ? ed.markdown() : stubText().trim());
-  const signin = async () => {
-    if (signing) return void o.auth.login(keepHere).catch(() => {});
-    signing = busy = true;
-    // 上一次没登上、没发出去的那句收回（重新来了）；字是从哪儿搬过来的那句说明留着。
-    loginNote = "";
-    if (errKind === "login" || errKind === "send") sayNotes();
-    unsayLoadLogin();
-    paintSend();
-    try {
-      await o.auth.login(keepHere);
-    } catch (x) {
-      if (x instanceof ApiError && x.kind === "cancel") {
-        // 读者自己关了小窗口：回到原样。
-      } else {
-        const why = x instanceof ApiError ? `没登录上：${x.message}，再点一下登录。` : "没登录上：出了点问题，再点一下登录。";
-        if (errKind !== "load") {
-          loginNote = why;
-          sayNotes();
-        } else if (x instanceof ApiError && x.kind === "network") {
-          // 框没加载出来那句正说着、这一下也是连不上：那句已经说了怎么办，这里当场轻摇「登录」，不另记一句等加载好了
-          // 才冒出来的话（那时离这一下已经很远了）。
-          shake(send);
-        } else {
-          // 网是通的、别的原因没登上（在 GitHub 上没同意之类）：当场接在那句后面说，「刷新」照留。
-          const said = loadSaid;
-          setErr(`${said[0]} ${why}`, "load", said[1]);
-          // 记着的还是那句本身：再没登上一次，接的还是这一句，不越接越长。
-          loadSaid = said;
-          loadPlus = true;
-        }
-      }
-    } finally {
-      signing = busy = false;
-      paintSend();
-      paintAuth();
-    }
-  };
-
-  for (const b of [meBtn, outBtn]) {
-    pressable(b);
-    // 点它们不把焦点从输入的地方拿走（和工具栏一样）。
-    b.addEventListener("mousedown", (e) => e.preventDefault());
-  }
-  meBtn.addEventListener("click", (e) => {
-    setMeOpen(!meOpen);
-    // 用键盘打开的：焦点挪到「退出登录」上（它在头像左边，按 Tab 是往右走的）。
-    if (meOpen && e.detail === 0) outBtn.focus();
+  const signer = makeAccount({
+    o,
+    account,
+    el,
+    box,
+    send,
+    sendIcon,
+    loginIcon,
+    sendLabel,
+    meImg,
+    meBtn,
+    outBtn,
+    meWrap,
+    draft,
+    hint,
+    editor: () => ed,
+    value,
+    paintSend,
+    flags,
+    said,
   });
-  outBtn.addEventListener("click", () => o.auth.logout());
-  // 焦点离开这一组（键盘 Tab 走了）、按 Esc：收回去。
-  meWrap.addEventListener("focusout", (e) => {
-    if (!(e.relatedTarget instanceof Node && meWrap.contains(e.relatedTarget))) setMeOpen(false);
-  });
-  meWrap.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && meOpen) {
-      e.stopPropagation();
-      if (outBtn.contains(document.activeElement)) meBtn.focus();
-      setMeOpen(false);
-    }
-  });
-  // 登录状态变了（这里、别处的框、过期）：跟着画。框不在页面上了（小条、浮层关了，每次打开是新的框）就摘掉；
-  // 万一又放回页面上，碰到它时（按下、拿到焦点）重新挂上、按此刻画。
-  let unwatch: (() => void) | null = null;
-  const watchAuth = () => {
-    if (unwatch) return;
-    unwatch = o.auth.watch(() => {
-      if (el.isConnected) return paintAuth();
-      unwatch?.();
-      unwatch = null;
-    });
-    paintAuth();
-  };
-  box.addEventListener("pointerdown", watchAuth, true);
-  box.addEventListener("focusin", watchAuth);
-  watchAuth();
 
   /** 没发出去：在框里说（见 Composer.failed）。 */
-  const sayFailed = (x: unknown, earlier = false) => {
-    if (x instanceof ApiError && x.kind === "cancel") return;
-    const login = x instanceof ApiError && x.kind === "login";
-    const msg = (earlier ? "刚才" : "") + (login && !needsLogin() ? "没发出去，再点一下发送。" : failWords(x));
-    if (!earlier) return setErr(msg, login && needsLogin() ? "login" : "send");
-    if (login && needsLogin()) loginNote = msg;
-    else note = msg;
-    sayNotes();
-  };
+  const sayFailed = (x: unknown, earlier = false) => said.failed(x, earlier, needsLogin);
 
   const go = async () => {
     // 没登录：按钮是「登录」，这一下只登录（Ctrl+Enter 也一样）；登录中又点，把小窗口拉到前面。
-    if (needsLogin() && (signing || !busy)) return void signin();
-    if (busy) return;
+    if (needsLogin() && (flags.signing || !flags.busy)) return void signer.signin().then(finish);
+    if (flags.busy) return;
     // 空着按 Ctrl+Enter：和空着点「发送」一样，按钮轻摇、焦点回去。
     if (isEmpty()) {
       shake(send);
@@ -1096,16 +518,17 @@ export function makeComposer(o: ComposeOptions): Composer {
     }
     const e = await tryMount();
     if (!e || e.empty()) return;
-    busy = true;
-    setErr("");
+    flags.busy = true;
+    said.say("");
     paintSend();
     try {
       await o.onSend(e.markdown(), e.html());
     } catch (x) {
       sayFailed(x);
     } finally {
-      busy = false;
+      flags.busy = false;
       paintSend();
+      finish();
     }
   };
   // 空着点「发送」：press.ts 让它轻摇（aria-disabled），这里把焦点放回输入框。要在 pressable 之前挂上，它会拦下后面的。
@@ -1145,10 +568,10 @@ export function makeComposer(o: ComposeOptions): Composer {
         draft.textContent = "";
         paintStub();
       }
-      setErr("");
+      said.say("");
       paintSend();
     },
-    value: () => (ed ? ed.markdown() : stubText().trim()),
+    value,
     append(md) {
       if (ed) ed.append(md);
       else {
@@ -1158,11 +581,16 @@ export function makeComposer(o: ComposeOptions): Composer {
       }
       paintSend();
     },
-    note: (msg, login) => {
-      if (login) loginNote = msg;
-      else note = msg;
-      sayNotes();
-    },
+    note: (msg, login) => said.note(msg, login),
     failed: (e, earlier) => sayFailed(e, earlier),
+    dispose() {
+      if (gone) return;
+      gone = true;
+      near.disconnect();
+      resized.disconnect();
+      cursor.destroy();
+      signer.dispose();
+      finish();
+    },
   };
 }

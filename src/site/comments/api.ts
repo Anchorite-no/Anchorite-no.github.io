@@ -25,9 +25,13 @@ import {
   threadKey,
   toComment,
 } from "../../lib/thread.ts";
+import { refreshGone, tokenFresh } from "./token.ts";
 
 /** 登录的人。 */
 export type Me = Author;
+
+/** 连评论服务、GitHub，等多久（毫秒）。 */
+const FETCH_TIMEOUT = 15_000;
 
 /**
  * 出错的种类：network 连不上（能重试）；login 要（重新）登录；cancel 读者自己把登录窗口关了（不算错，回到原样）；
@@ -278,7 +282,7 @@ class Real implements Api {
   private async call(path: string, init: RequestInit = {}): Promise<unknown> {
     let res: Response;
     try {
-      res = await fetch(`${this.base}${path}`, { ...init, signal: AbortSignal.timeout(15_000) });
+      res = await fetch(`${this.base}${path}`, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     } catch {
       throw new ApiError("连不上评论服务", "network");
     }
@@ -298,8 +302,8 @@ class Real implements Api {
   private async token(): Promise<string> {
     const s = this.saved;
     if (!s) throw new ApiError("先用 GitHub 登录", "login");
-    if (!s.expiresAt || Date.now() < s.expiresAt - 60_000) return s.token;
-    if (!s.refresh || (s.refreshExpiresAt && Date.now() > s.refreshExpiresAt)) {
+    if (tokenFresh(s, Date.now())) return s.token;
+    if (refreshGone(s, Date.now())) {
       this.store(null);
       throw new ApiError("登录过期了", "login");
     }
@@ -323,7 +327,7 @@ class Real implements Api {
         method: "POST",
         headers: { authorization: `bearer ${t}`, "content-type": "application/json" },
         body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT),
       });
     } catch {
       throw new ApiError("连不上 GitHub", "network");
@@ -344,7 +348,7 @@ class Real implements Api {
   /** 本机存着的登录还能用吗：令牌没过期，或者过期了还能换新的。早就过期了（隔几天回来）的，当没登录、扔掉。 */
   me(): Me | null {
     const s = this.saved;
-    if (s && s.expiresAt && Date.now() >= s.expiresAt - 60_000 && (!s.refresh || (s.refreshExpiresAt && Date.now() > s.refreshExpiresAt))) this.store(null);
+    if (s && !tokenFresh(s, Date.now()) && refreshGone(s, Date.now())) this.store(null);
     return this.saved?.me ?? null;
   }
 

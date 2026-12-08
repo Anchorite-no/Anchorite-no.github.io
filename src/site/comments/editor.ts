@@ -10,6 +10,7 @@ import { Mathematics } from "@tiptap/extension-mathematics";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { BOLD_STARS, BOLD_UNDERS, CODE, HAS_SCHEME, ITALIC, lineStart, LOOKS_MD, MATH, STRIKE } from "./md-rules.ts";
 
 export type Tool = "bold" | "italic" | "code" | "link" | "quote" | "bullet" | "ordered" | "codeBlock" | "math";
 
@@ -77,18 +78,18 @@ const Typora = Extension.create({
     const s = this.editor.schema;
     const rules = [];
     if (s.marks.bold) {
-      rules.push(markInputRule({ find: /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, type: s.marks.bold }));
-      rules.push(markInputRule({ find: /__([^_\s](?:[^_]*[^_\s])?)__$/, type: s.marks.bold }));
+      rules.push(markInputRule({ find: BOLD_STARS, type: s.marks.bold }));
+      rules.push(markInputRule({ find: BOLD_UNDERS, type: s.marks.bold }));
     }
-    if (s.marks.italic) rules.push(markInputRule({ find: /(?<![*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/, type: s.marks.italic }));
-    if (s.marks.code) rules.push(markInputRule({ find: /`([^`]+)`$/, type: s.marks.code }));
-    if (s.marks.strike) rules.push(markInputRule({ find: /~~([^~\s](?:[^~]*[^~\s])?)~~$/, type: s.marks.strike }));
+    if (s.marks.italic) rules.push(markInputRule({ find: ITALIC, type: s.marks.italic }));
+    if (s.marks.code) rules.push(markInputRule({ find: CODE, type: s.marks.code }));
+    if (s.marks.strike) rules.push(markInputRule({ find: STRIKE, type: s.marks.strike }));
     const math = s.nodes.inlineMath;
     if (math) {
       // 整个 $…$（连两个 $）换成公式。Tiptap 的 nodeInputRule 只换括号里那一截，两个 $ 会留在外面。
       rules.push(
         new InputRule({
-          find: /(?<![$\\])\$([^$\s](?:[^$\n]*[^$\s])?)\$$/,
+          find: MATH,
           handler: ({ state, range, match }) => {
             state.tr.replaceWith(range.from, range.to, math.create({ latex: match[1] }));
           },
@@ -99,13 +100,12 @@ const Typora = Extension.create({
   },
   addProseMirrorPlugins() {
     const editor = this.editor;
-    const looksMd = /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s|```)|\*\*[^*]+\*\*|`[^`]+`|\$[^$\s][^$]*\$|\[[^\]]+\]\([^)]+\)/;
     return [
       new Plugin({
         props: {
           handlePaste: (_view, e) => {
             const text = e.clipboardData?.getData("text/plain") ?? "";
-            if (!text || e.clipboardData?.types.includes("text/html") || !looksMd.test(text)) return false;
+            if (!text || e.clipboardData?.types.includes("text/html") || !LOOKS_MD.test(text)) return false;
             editor.commands.insertContent(text, { contentType: "markdown" });
             return true;
           },
@@ -198,10 +198,9 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
       };
       // 光标在一行的行首、在「- 」「### 」「> 」前面：记号会让这一行不再是列表、标题、引用。在编辑器里，那一处就是
       // 这一块文字的开头：把记号挪到块记号后面再读一次。
-      const m = `[${anchor}${head}]+`;
-      const lineStart = new RegExp(String.raw`(^|\n)([ \t]*)(${m})((?:[ \t]*(?:#{1,6}|[-*+]|\d+[.)]|>)[ \t]+)+)`, "g");
+      const atLineStart = lineStart(anchor, head);
       try {
-        if (tryAt(marked) || tryAt(marked.replace(lineStart, "$1$2$4$3"))) return;
+        if (tryAt(marked) || tryAt(marked.replace(atLineStart, "$1$2$4$3"))) return;
       } catch {
         // 解析不了就放末尾。
       }
@@ -239,7 +238,7 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
         case "link": {
           const href = (text ?? "").trim();
           if (!href) return void chain().extendMarkRange("link").unsetLink().run();
-          const url = /^[a-z][\w+.-]*:/i.test(href) ? href : `https://${href}`;
+          const url = HAS_SCHEME.test(href) ? href : `https://${href}`;
           if (editor.state.selection.empty && !editor.isActive("link")) {
             return void chain().insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href: url } }] }).run();
           }

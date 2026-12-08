@@ -17,7 +17,7 @@ import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
 import type { Composer } from "./compose.ts";
 import { h } from "./dom.ts";
-import { renderList } from "./list.ts";
+import { dropReplies, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
 import { saveKept, takeDraft } from "./drafts.ts";
 import { changed, type Page } from "./page.ts";
@@ -87,7 +87,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     const box = p.body.getBoundingClientRect();
     const head = headOf();
     // 往下长放不下、往上长放得下：下边对着标记的下边，往上长。
-    const up = goesUp({ down: pin.y, up: pin.y + pin.h - hh, h: hh, top: box.top, floor: innerHeight - 8, ceiling: head });
+    const up = goesUp({ down: pin.y, up: pin.y + pin.h - hh, h: hh, top: box.top, floor: innerHeight - COMMENT.edge, ceiling: head });
     return { x, y: up ? pin.y + pin.h - hh : pin.y, w, h: hh };
   };
 
@@ -101,7 +101,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     o.el.toggleAttribute("data-rest", o.rest);
     s.visibility = "visible";
     // 新内容在样子变过去一截以后淡进来（被框的边裁着长出来）；缩回去时先淡掉。
-    o.body.style.opacity = String(Math.max(0, (t - 0.35) / 0.65));
+    o.body.style.opacity = String(Math.max(0, (t - COMMENT.content) / (1 - COMMENT.content)));
   };
 
   const settle = (o: Open) => {
@@ -111,6 +111,9 @@ export function makePop(p: Page, marks: Marks): Pop {
     if (c && p.boxes.get(o.key) === c) p.boxes.delete(o.key);
     composers.delete(o.key);
     o.el.remove();
+    // 框拿掉了，不会再用（再点标记是新的一个）：写评论的框和里面的回复框收掉。
+    c?.dispose();
+    dropReplies(o.el);
     live.delete(o.key);
     const pin = marks.pin(o.key);
     pin?.setAttribute("aria-expanded", "false");
@@ -235,7 +238,6 @@ export function makePop(p: Page, marks: Marks): Pop {
       o.goal = 1;
       o.focusPin = false;
       o.to = target(o) ?? o.to;
-      delete o.el.dataset.closing;
       // 缩回去的这一会儿里面的心没点上：那句话记下了，现在又看着它了，当场说。
       changed(p, { kind: "recall" });
     }
@@ -260,9 +262,9 @@ export function makePop(p: Page, marks: Marks): Pop {
       o.rest = false;
     }
     for (const sp of [o.x, o.y, o.w, o.h, o.look]) sp.release(sp.v);
+    // 正在缩回去：读者已经不看它了，这时候里面的心没点上，话不说在这里（list.ts 的 heartButton 记下来，再打开时说；
+    // 认它看 closing()）。
     o.goal = 0;
-    // 正在缩回去：读者已经不看它了，这时候里面的心没点上，话不说在这里（list.ts 的 heartButton 记下来，再打开时说）。
-    o.el.dataset.closing = "";
     run(tick);
   };
 
@@ -328,6 +330,8 @@ export function makePop(p: Page, marks: Marks): Pop {
       for (const o of live.values()) {
         marks.giveBack(o.key, o.lent);
         o.el.remove();
+        composers.get(o.key)?.dispose();
+        dropReplies(o.el);
       }
       live.clear();
       current = null;

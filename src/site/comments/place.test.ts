@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alignAcross, clampAcross, goesUp } from "./place.ts";
+import { alignAcross, clampAcross, goesUp, mergeLines } from "./place.ts";
 
 // 四处用法各照调用的地方怎么传写一个小函数，下面的数是这几处一直以来放的位置。
 // 屏幕 900 高、离底留 8，顶栏底在 56，小条离那一行 8。
@@ -90,4 +90,28 @@ test("句尾的评论框：对着标记，放不下往左、往上长", () => {
   assert.deepEqual(popXY({ x: 100, y: 532, w: 40, h: 24 }, 420, 500, 700, 0), [100, 532]);
   assert.deepEqual(popXY({ x: 100, y: 533, w: 40, h: 24 }, 420, 500, 700, 0), [100, 57]);
   assert.deepEqual(popXY({ x: 100, y: 368, w: 40, h: 24 }, 420, 500, 700, 0), [100, 368]);
+});
+
+/** 屏幕上的一个字框：左、上、宽、高。 */
+const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height });
+
+test("一句话的行：同一行的几段并成一段，相对正文", () => {
+  const box = { left: 100, top: 50 };
+  // 一行里一段正文、一段高一点的行内公式（底边差 2），下一行另起。
+  const got = mergeLines([rect(120, 60, 200, 20), rect(320, 58, 40, 24), rect(100, 92, 150, 20)], box);
+  assert.deepEqual(got, [
+    { x: 20, y: 8, w: 240, h: 24 },
+    { x: 0, y: 42, w: 150, h: 20 },
+  ]);
+});
+
+test("一句话的行：没有宽的不算；底边差到 4 就是另一行", () => {
+  const box = { left: 0, top: 0 };
+  assert.deepEqual(mergeLines([rect(10, 0, 0.5, 20)], box), []);
+  assert.deepEqual(mergeLines([rect(0, 0, 10, 20), rect(10, 4, 10, 20)], box), [
+    { x: 0, y: 0, w: 10, h: 20 },
+    { x: 10, y: 4, w: 10, h: 20 },
+  ]);
+  // 后来的一段在左边：那一行往左撑。
+  assert.deepEqual(mergeLines([rect(50, 0, 10, 20), rect(0, 1, 10, 20)], box), [{ x: 0, y: 0, w: 60, h: 21 }]);
 });

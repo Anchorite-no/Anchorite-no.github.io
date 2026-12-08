@@ -1,0 +1,70 @@
+// 写评论的框里那一行话说什么：编辑器没加载出来、没发出去、说明（字是从哪儿搬过来的）、登录的事。这里只管「此刻该说哪句、
+// 带不带补救的入口」和拼话，不碰页面；说出来、长出来、收回去在 compose-note.ts。
+
+/**
+ * 说的是哪一种：编辑器没加载出来（重新加载好了就收），没发出去、外面要说的一句（改了字才收），登录的事（改了字、
+ * 登好了都收）。
+ */
+export type NoteKind = "load" | "send" | "note" | "login";
+
+/** 出的错：ApiError 的种类和给读者看的话；不是 ApiError（代码出了别的错）是 null。 */
+export type Why = { readonly kind: string; readonly message: string } | null;
+
+/** 编辑器没加载出来时说的话：再拿的那一下、网站多半刚更新过（旁边一个「刷新」）、网断了。 */
+export const LOAD_WORDS = {
+  retry: "正在重新加载写评论的框。",
+  stale: "写评论的框没加载出来，网站可能刚更新过，刷新一下就好，写的字会留着。",
+  refresh: "刷新",
+  offline: "网好像断了，写评论的框没加载出来；网通了再点一下。",
+};
+
+/** 说明和登录那半句一起说：两句都有就接着说；有登录那半句就算登录的事（登好了要收）。 */
+export function joinNotes(note: string, login: string): { msg: string; kind: NoteKind | null } {
+  const msg = [note, login].filter(Boolean).join(" ");
+  return { msg, kind: login ? "login" : msg ? "note" : null };
+}
+
+/** 读者在替身里改了字，这一种话就不对了、收掉（加载失败那句不收：补救是再去拿、刷新，和改字无关）。 */
+export function clearsOnTyping(kind: NoteKind | null): boolean {
+  return kind === "send" || kind === "note" || kind === "login";
+}
+
+/** 没发出去时框里说的话：补救的入口就在旁边（「发送」；登录过期了是变回来的「登录」）。 */
+export function failWords(e: Why): string {
+  if (!e) return "没发出去：出了点问题，再点一下发送。";
+  if (e.kind === "login") return "没发出去：登录过期了。点「登录」重新登一下，写的字都在。";
+  return `没发出去：${e.message}，再点一下发送。`;
+}
+
+/**
+ * 没发出去，说哪句（见 Composer.failed）。earlier：是早先在这一句发的、现在才说（「刚才没发出去」）。登录过期的那种按此刻说：
+ * 还没登录（needsLogin），说点「登录」，算登录的事（login）；已经又登上了，只说没发出去。读者自己取消的不说（null）。
+ */
+export function failedLine(e: Why, earlier: boolean, needsLogin: () => boolean): { msg: string; login: boolean } | null {
+  if (e && e.kind === "cancel") return null;
+  const login = !!e && e.kind === "login";
+  const msg = (earlier ? "刚才" : "") + (login && !needsLogin() ? "没发出去，再点一下发送。" : failWords(e));
+  return { msg, login: login && needsLogin() };
+}
+
+/** 没登录上时说的话。 */
+export function signinWords(e: Why): string {
+  return e ? `没登录上：${e.message}，再点一下登录。` : "没登录上：出了点问题，再点一下登录。";
+}
+
+/**
+ * 点了「登录」没登上，怎么说。loadSaid：编辑器没加载出来那句正说着，是那句本身；没在说是 null。
+ * - say：记成登录那半句，和说明一起说。
+ * - shake：那句正说着、这一下也是连不上：那句已经说了怎么办，当场轻摇「登录」，不另记一句等加载好了才冒出来的话
+ *   （那时离这一下已经很远了）。
+ * - append：网是通的、别的原因没登上（在 GitHub 上没同意之类）：当场接在那句后面说，「刷新」照留。
+ * 读者自己关了小窗口：回到原样（null）。
+ */
+export type SigninPlan = { say: string } | { shake: true } | { append: string };
+export function signinPlan(e: Why, loadSaid: string | null): SigninPlan | null {
+  if (e && e.kind === "cancel") return null;
+  const why = signinWords(e);
+  if (loadSaid === null) return { say: why };
+  if (e && e.kind === "network") return { shake: true };
+  return { append: `${loadSaid} ${why}` };
+}

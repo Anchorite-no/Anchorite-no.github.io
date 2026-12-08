@@ -23,9 +23,10 @@ import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
-import { preloadEditor, type Composer } from "./compose.ts";
+import type { Composer } from "./compose.ts";
 import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
-import { renderList } from "./list.ts";
+import { preloadEditor } from "./editor-load.ts";
+import { dropReplies, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
 import { saveKept } from "./drafts.ts";
 import { flipHeart, shownCount, wantedOn } from "./likes.ts";
@@ -37,6 +38,9 @@ import { splash, type Splash } from "./splash.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
+
+/** 「搜索」最多带上选中的前这么多个字（网址不至于太长）。 */
+const SEARCH_MAX = 200;
 
 interface Target {
   ref: QuoteThread;
@@ -146,7 +150,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
   };
 
   const paint = () => {
-    const s = Math.min(Math.max(S.x, 0), 1.2);
+    const s = Math.min(Math.max(S.x, 0), COMMENT.over);
     // 位置用 translate 属性，不用 transform：独立的 translate、scale 属性是先绕原点缩放、再平移，原点才是相对挪过去
     // 以后的框（origin − X）。写成 transform: translate() 时 scale 套在它外面，原点不跟着挪，小条会从正文左上角
     // 斜着飞过来，而不是从选区末端长出来。
@@ -155,9 +159,9 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     bar.style.height = `${Math.max(H.x, 0).toFixed(2)}px`;
     bar.style.transformOrigin = `${(origin.x - X.x).toFixed(2)}px ${(origin.y - Y.x).toFixed(2)}px`;
     bar.style.scale = String(COMMENT.grow + (1 - COMMENT.grow) * s);
-    bar.style.opacity = String(Math.min(1, s * 1.6));
+    bar.style.opacity = String(Math.min(1, s * COMMENT.show));
     // 缩没了、也不再打开才藏起来：要打开时第一帧就是可见的（透明、缩着），里面的东西当下就能拿焦点。
-    bar.style.visibility = s < 0.004 && !goal.s ? "hidden" : "visible";
+    bar.style.visibility = s < COMMENT.gone && !goal.s ? "hidden" : "visible";
     // 评论按钮离该在的地方还差的那一截（借去框里、还回那一排，都由弹簧走完）。
     if (Math.abs(HX.x) > 0.01 || Math.abs(HY.x) > 0.01) talkBtn.style.translate = `${HX.x.toFixed(2)}px ${HY.x.toFixed(2)}px`;
     else talkBtn.style.removeProperty("translate");
@@ -184,7 +188,11 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       bar.dataset.state = "off";
       setCopied(false);
       returnTalk(false);
+      // 收起了：这一回写评论的框不会再用（再点「评论」是新的一个），连同里面的回复框收掉。
+      const old = [...writeBox.children];
       writeBox.replaceChildren();
+      composer?.dispose();
+      for (const c of old) dropReplies(c);
     }
     return !still;
   };
@@ -194,7 +202,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     const bw = p.body.clientWidth;
     const vw = document.documentElement.clientWidth;
     const box = p.body.getBoundingClientRect();
-    return clampAcross(x, w, { left: box.left, body: bw, view: vw, margin: 8 });
+    return clampAcross(x, w, { left: box.left, body: bw, view: vw, margin: COMMENT.edge });
   };
 
   /** 停住了（框不在动）。 */
@@ -227,7 +235,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     x = clampX(x, w);
     resting = false;
     Object.assign(goal, { x, y, w, h: hh, s: 1 });
-    if (S.x < 0.02) {
+    if (S.x < COMMENT.unseen) {
       X.hold(x);
       Y.hold(y);
       W.hold(w);
@@ -243,7 +251,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     const head = headOf();
     const under = line.y + line.h + COMMENT.below;
     const over = line.y - COMMENT.below - hh;
-    return goesUp({ down: under, up: over, h: hh, top: box.top, floor: innerHeight - 8, ceiling: head }) ? over : under;
+    return goesUp({ down: under, up: over, h: hh, top: box.top, floor: innerHeight - COMMENT.edge, ceiling: head }) ? over : under;
   };
 
   const sizes = () => {
@@ -361,7 +369,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     // 读者可能要评论了：编辑器的代码先拿过来，点「评论」时不用等。
     preloadEditor();
     const z = sizes();
-    if (S.x < 0.02) origin = { x: hand.x, y: hand.y + hand.h };
+    if (S.x < COMMENT.unseen) origin = { x: hand.x, y: hand.y + hand.h };
     state = "chip";
     go(hand.x - z.chip / 2, below(hand, z.h), z.chip, z.h);
     sayMissed(t.key);
@@ -386,7 +394,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     const z = sizes();
     const box = p.body.getBoundingClientRect();
     const hand = { x: cx - box.left, y: cy - box.top };
-    if (S.x < 0.02) origin = hand;
+    if (S.x < COMMENT.unseen) origin = hand;
     state = "chip";
     const line = marks.lastLine(key) ?? { y: hand.y, h: 0 };
     go(hand.x - z.chip / 2, below(line, z.h), z.chip, z.h);
@@ -416,7 +424,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     bar.dataset.state = "menu";
     paintLike();
     const z = sizes();
-    if (S.x < 0.02) origin = { x, y };
+    if (S.x < COMMENT.unseen) origin = { x, y };
     state = "menu";
     go(x + 2, below({ y: y - 4, h: 4 }, z.h), z.menu, z.h);
     sayMissed(t.key);
@@ -444,18 +452,23 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       shown: (k) => composer === k && list.isConnected,
       sent: paintLike,
     });
+    const prev = composer;
     composer = k;
     holdBox(p, t.key, k);
     followQuote(p, t.key, list, () => list.isConnected);
     // 评论按钮借到框的左上角当标题：先量它在那一排里的位置，挪过去以后差的那一截由弹簧走完。
-    const fromChip = S.x > 0.02 && (state === "chip" || state === "menu");
+    const fromChip = S.x > COMMENT.unseen && (state === "chip" || state === "menu");
     const was = talkBtn.getBoundingClientRect();
     talkBtn.replaceWith(slot);
     const head = h("div", { class: "cm-bar-head" }, [talkBtn]);
     talkLent = true;
     setLook("compose");
     talkBtn.tabIndex = -1;
+    const old = [...writeBox.children];
     writeBox.replaceChildren(head, h("div", { class: "cm-bar-body" }, [list, k.el]));
+    // 换下来的那个框（上一回写的，或者收起途中又点了「评论」）不会再用：收掉。
+    if (prev !== k) prev?.dispose();
+    for (const c of old) dropReplies(c);
     const lines = rangeOf(p.map, t.start, t.end).getClientRects();
     const box = p.body.getBoundingClientRect();
     const last = lines[lines.length - 1];
@@ -471,7 +484,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       const top = goal.y;
       const bottom = goal.y + goal.h;
       const ceiling = headOf();
-      upward = goesUp({ down: top, up: bottom - hh, h: hh, top: box.top, floor: innerHeight - 8, ceiling, touch: true, stay: bottom <= line.y });
+      upward = goesUp({ down: top, up: bottom - hh, h: hh, top: box.top, floor: innerHeight - COMMENT.edge, ceiling, touch: true, stay: bottom <= line.y });
       go(goal.x, upward ? bottom - hh : top, w, hh);
       // 评论按钮从那一排挪到框的左上角：差的那一截由弹簧走完（量的是屏幕上的，框此刻可能还缩着）。正在飞回那一排的
       // 半路又点了评论：整体平移，速度留着。
@@ -481,7 +494,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       HX.shift((was.left - now.left) / k - HX.x);
       HY.shift((was.top - now.top) / k - HY.x);
     } else {
-      if (S.x < 0.02 && last) origin = { x: last.right - box.left, y: line.y + line.h };
+      if (S.x < COMMENT.unseen && last) origin = { x: last.right - box.left, y: line.y + line.h };
       const y = below(line, hh);
       upward = y < line.y;
       go(last ? last.right - box.left - w / 2 : goal.x, y, w, hh);
@@ -548,7 +561,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       clearTimeout(copyTimer);
       copyTimer = window.setTimeout(() => {
         if (target === copied && (state === "chip" || state === "menu")) hide();
-      }, 600);
+      }, COMMENT.copied * 1000);
     } catch {
       showErr("复制不了，按 Ctrl C 吧。");
     }
@@ -556,7 +569,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
 
   findBtn.addEventListener("click", () => {
     if (!target) return;
-    open(`https://www.bing.com/search?q=${encodeURIComponent(target.picked.slice(0, 200))}`, "_blank", "noopener");
+    open(`https://www.bing.com/search?q=${encodeURIComponent(target.picked.slice(0, SEARCH_MAX))}`, "_blank", "noopener");
     hide();
   });
 
@@ -602,7 +615,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       const tap =
         !!d &&
         !d.busy &&
-        Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 &&
+        Math.hypot(e.clientX - d.x, e.clientY - d.y) < COMMENT.tap &&
         e.target instanceof Element &&
         p.prose.contains(e.target) &&
         !e.target.closest("a, button, input, textarea, select, summary, img, video, svg, pre, code, .katex, [contenteditable]");
@@ -668,7 +681,7 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       if (e.target instanceof Element && e.target.closest("a, img, video, svg, input, textarea")) return;
       const sel = getSelection();
       if (!sel || sel.isCollapsed) return;
-      const inside = [...sel.getRangeAt(0).getClientRects()].some((r) => e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2);
+      const inside = [...sel.getRangeAt(0).getClientRects()].some((r) => e.clientX >= r.left - COMMENT.hit && e.clientX <= r.right + COMMENT.hit && e.clientY >= r.top - COMMENT.hit && e.clientY <= r.bottom + COMMENT.hit);
       if (!inside) return;
       const box = p.body.getBoundingClientRect();
       if (showMenu(e.clientX - box.left, e.clientY - box.top)) e.preventDefault();
@@ -698,6 +711,8 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       clearMark();
       p.listeners.delete(off);
       bar.remove();
+      composer?.dispose();
+      dropReplies(writeBox);
     },
   };
 }

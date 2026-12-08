@@ -6,7 +6,8 @@ import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { emptyThread, threadKey } from "../../lib/thread.ts";
 import { ApiError, type Api, type Me } from "./api.ts";
-import type { Auth, Composer } from "./compose.ts";
+import type { Auth } from "./compose-account.ts";
+import type { Composer } from "./compose.ts";
 import { dropKept, markLogin } from "./drafts.ts";
 import type { TextMap } from "./text.ts";
 

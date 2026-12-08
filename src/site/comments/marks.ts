@@ -18,14 +18,8 @@ import { Spring } from "../../motion/spring.ts";
 import { bubble, h } from "./dom.ts";
 import { likeCount } from "./likes.ts";
 import type { Anchor, Page } from "./page.ts";
+import { mergeLines, type Line } from "./place.ts";
 import { rangeOf } from "./text.ts";
-
-interface Line {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 interface Mark {
   a: Anchor;
@@ -74,23 +68,8 @@ export interface Marks {
   stop(): void;
 }
 
-function linesOf(range: Range, box: DOMRect): Line[] {
-  const out: Line[] = [];
-  for (const r of range.getClientRects()) {
-    if (r.width < 1) continue;
-    const y = r.top - box.top;
-    const b = r.bottom - box.top;
-    const l = out.find((o) => Math.abs(o.y + o.h - b) < 4);
-    if (l) {
-      const x2 = Math.max(l.x + l.w, r.right - box.left);
-      l.x = Math.min(l.x, r.left - box.left);
-      l.w = x2 - l.x;
-      l.y = Math.min(l.y, y);
-      l.h = b - l.y;
-    } else out.push({ x: r.left - box.left, y, w: r.width, h: r.height });
-  }
-  return out;
-}
+/** 一句话占了哪几行（相对 .post-body）。 */
+const linesOf = (range: Range, box: DOMRect): Line[] => mergeLines(range.getClientRects(), box);
 
 export function makeMarks(p: Page, open: (key: string) => void): Marks {
   const layer = h("div", { class: "cm-layer", "data-comments-ui": true, "aria-hidden": "false" });

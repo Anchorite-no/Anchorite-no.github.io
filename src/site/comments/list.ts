@@ -178,6 +178,7 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
         },
       });
       composer = k;
+      closers.set(item, () => k.dispose());
       box = h("div", { class: "cm-reply-box" }, [k.el]);
       box.hidden = true;
       item.querySelector(".cm-actions")!.after(box);
@@ -200,6 +201,16 @@ export function renderComment(p: Page, thread: Thread, c: Comment, top: Comment 
 
 /** 每一条（没折叠的）评论怎么重新打开它的回复框。 */
 const reopeners = new WeakMap<HTMLElement, (text: string, focus: boolean) => Composer | null>();
+/** 每一条打开过回复框的评论怎么收掉那个框（Composer.dispose）。 */
+const closers = new WeakMap<Element, () => void>();
+
+/**
+ * root（和它里面）的评论拿掉了、不会再放回来（浮层缩回标记、小条收起、文末重画、离开这一篇）：它们的回复框收掉。
+ * 回复框点「回复」收起、再展开是同一个框，那时不调。
+ */
+export function dropReplies(root: Element): void {
+  for (const item of [root, ...root.querySelectorAll(".cm-item")]) closers.get(item)?.();
+}
 
 /**
  * 刷新回来接着写（main.ts）：打开这一条的回复框，刷新前写着的字放回去；focus：光标放不放进去（读者已经去了别处就不放）。
