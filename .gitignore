@@ -12,10 +12,9 @@ CLAUDE.md
 # 构建日志：每一次小迭代的记录，写「网站是怎么构建起来的」时用，留在本地。
 BUILD-LOG.md
 
-# 整理代码时的审计和待办、当场验证用的临时脚本，留在本地。
+# 整理代码时的审计和待办，留在本地。
 AUDIT.md
 TODO.md
-public/mock/
 
 # 评论登录服务的密钥（server/comments/create-app.ts 写的）。
 server/comments/.env
