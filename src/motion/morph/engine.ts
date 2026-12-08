@@ -381,6 +381,14 @@ export function relayout(): void {
     const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
     if (!sameEnds(pl.plan, to, pl.parts[0].ls, 0.25, 1e-3)) bake(pl);
   }
+  // 终点挪了，和半路被接手是同一件事（whole.ts 的 handOver）：还在前面的照原来的劲接着走，瞄准点里越过新终点的那几级
+  // 截到新终点（飞到后半程终点挪近十来像素，不截会照原来的劲冲过去几像素到十几像素、多走十来帧）；已经越过新终点的
+  // 从此刻出发往回走。终点没动时瞄准点都还没到它，什么都不改。
+  for (const m of all) {
+    handOver(m.x, m.lx, 0);
+    handOver(m.y, m.ly, 0);
+    handOver(m.s, m.ls, 0);
+  }
   paint(all);
 }
 
