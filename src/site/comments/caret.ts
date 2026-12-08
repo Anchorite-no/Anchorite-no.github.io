@@ -10,7 +10,12 @@
 
 import type { Lean } from "./editor.ts";
 
-export type CaretAt = (lean?: Lean) => { left: number; top: number; bottom: number; size: number } | null;
+/**
+ * 光标此刻的屏幕坐标：左边、那一行字的上下（字体内容区）、字号；area：光标属于哪一块（滚出它的可见范围就不画）；
+ * start：在一行的开头（前面没有字），由量的那一方说（列表、引用、代码块的行首往里缩，按坐标猜不准）。
+ */
+export type CaretRect = { left: number; top: number; bottom: number; size: number; area?: Element; start?: boolean };
+export type CaretAt = (lean?: Lean) => CaretRect | null;
 
 export interface Caret {
   /** 光标可能挪了（打字、选区变了、滚了）：按此刻量、同一帧画。 */
@@ -92,10 +97,14 @@ export function makeCaret(host: HTMLElement, at: CaretAt): Caret {
     // 窗口失焦（切到别的程序）：系统光标不画，这根也不画。
     const c = host.isConnected && document.hasFocus() ? at(lean) : null;
     if (!c) return hide();
-    // 光标那一行滚出了编辑区（框里写长了、往上翻）：不画，不压到下面出错的话、工具栏上。
+    // 光标那一行滚出了它所在的那一块（编辑区写长了往上翻、小输入框里字往左滚）：不画，不压到别的东西上。
     const mid = (c.top + c.bottom) / 2;
-    const area = host.querySelector(".cm-editor")?.getBoundingClientRect();
-    if (area && (mid < area.top || mid > area.bottom)) return hide();
+    const areaEl = c.area ?? host.querySelector(".cm-editor");
+    const area = areaEl?.getBoundingClientRect();
+    if (area && (mid < area.top || mid > area.bottom || c.left < area.left - 1 || c.left > area.right + 1)) return hide();
+    // 一行的开头（前面没有字）：整根画在插入点左边。平常往右让 1 是为了不压前一个字，行首往右让就压到了后面那个字
+    // （量过：「https」按 Home 回到开头，光标压在 h 那一竖上，像个加粗的 h）。
+    el.toggleAttribute("data-start", !!c.start);
     // 框可能正被缩放（小条从缩着长出来）：屏幕上量到的差除以缩放，换成框自己的坐标，光标跟着框一起缩放。
     const h = host.getBoundingClientRect();
     const k = host.offsetWidth ? h.width / host.offsetWidth : 1;
@@ -131,10 +140,14 @@ export function makeCaret(host: HTMLElement, at: CaretAt): Caret {
   };
 
   // 选区变了（替身里打字、输入法拼字、点到别处）；框里的内容自己滚了；窗口变了；拿到、丢了焦点。
+  // 小输入框里光标挪了：Chrome 在输入框上发 selectionchange；打字、按键、点也补一下（键按住连发时没有 keyup）。
   function onSel() {
     update();
   }
   host.addEventListener("scroll", onSel, true);
+  host.addEventListener("input", onSel, true);
+  host.addEventListener("keydown", () => requestAnimationFrame(update), true);
+  host.addEventListener("pointerup", () => requestAnimationFrame(update), true);
   host.addEventListener("focusin", onSel);
   host.addEventListener("focusout", () => requestAnimationFrame(update));
   listen(true);
@@ -150,6 +163,29 @@ export function makeCaret(host: HTMLElement, at: CaretAt): Caret {
   };
 }
 
+/**
+ * 链接、公式这种单行输入框里的光标：光标前那段字有多宽（canvas 按输入框的字体量），加上左边的内边距、减去横向滚动；
+ * 竖着按输入框的中线摆（单行，字在输入框里竖着居中）。框在缩放（小条长出来）时按缩放换算。选中一段时不画。
+ */
+export function inputCaret(input: HTMLInputElement): () => CaretRect | null {
+  const cv = document.createElement("canvas").getContext("2d");
+  return () => {
+    if (!cv || document.activeElement !== input) return null;
+    const s = input.selectionStart;
+    if (s === null || s !== input.selectionEnd) return null;
+    const cs = getComputedStyle(input);
+    cv.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const w = cv.measureText(input.value.slice(0, s)).width;
+    const m = cv.measureText("中");
+    const r = input.getBoundingClientRect();
+    const k = input.offsetWidth ? r.width / input.offsetWidth : 1;
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
+    const content = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * k;
+    const mid = r.top + r.height / 2;
+    return { left: r.left + (pad + w - input.scrollLeft) * k, top: mid - content / 2, bottom: mid + content / 2, size: parseFloat(cs.fontSize), area: input, start: s === 0 };
+  };
+}
+
 /** 替身（编辑器加载好之前那一段纯文字）里的光标：按浏览器的选区量；空着的一段按这一段本身。 */
 export function stubCaret(draft: HTMLElement): CaretAt {
   return () => {
@@ -161,7 +197,9 @@ export function stubCaret(draft: HTMLElement): CaretAt {
     const line = parseFloat(cs.lineHeight) || size * 1.6;
     const range = sel.getRangeAt(0);
     const r = [...range.getClientRects()].at(-1);
-    if (r && r.height > 0) return { left: r.left, top: r.top, bottom: r.bottom, size };
+    const n0 = range.startContainer;
+    const before = n0.nodeType === Node.TEXT_NODE && range.startOffset > 0 ? (n0 as Text).data[range.startOffset - 1] : "";
+    if (r && r.height > 0) return { left: r.left, top: r.top, bottom: r.bottom, size, start: !before || before === String.fromCharCode(10) };
     const p = draft.getBoundingClientRect();
     const left = p.left + (parseFloat(cs.paddingLeft) || 0);
     // 回车后的空行：量不到光标，就量它前面那个换行符，光标在它下一行的行首。
@@ -171,9 +209,9 @@ export function stubCaret(draft: HTMLElement): CaretAt {
       prev.setStart(n, range.startOffset - 1);
       prev.setEnd(n, range.startOffset);
       const b = prev.getBoundingClientRect();
-      if (b.height > 0) return { left, top: b.top + line, bottom: b.bottom + line, size };
+      if (b.height > 0) return { left, top: b.top + line, bottom: b.bottom + line, size, start: true };
     }
     // 空着的一段：这一段的第一行。
-    return { left, top: p.top + (parseFloat(cs.paddingTop) || 0), bottom: p.top + (parseFloat(cs.paddingTop) || 0) + line, size };
+    return { left, top: p.top + (parseFloat(cs.paddingTop) || 0), bottom: p.top + (parseFloat(cs.paddingTop) || 0) + line, size, start: true };
   };
 }

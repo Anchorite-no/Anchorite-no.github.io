@@ -43,7 +43,7 @@ export interface MdEditor {
    * 空的一行也算得准（ProseMirror 的 coordsAtPos），自己画光标用（caret.ts）。hint：自动换行的地方上一行末尾和
    * 下一行开头是同一个位置，浏览器画在哪一边网页拿不到，由画光标的那边按最后一下操作猜（caret.ts 的 Lean）。
    */
-  caret(hint?: Lean): { left: number; top: number; bottom: number; size: number } | null;
+  caret(hint?: Lean): { left: number; top: number; bottom: number; size: number; start: boolean } | null;
   destroy(): void;
 }
 
@@ -257,9 +257,11 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
       const head = state.selection.head;
       const up = view.coordsAtPos(head, -1);
       const down = view.coordsAtPos(head, 1);
-      // 同一行（不在自动换行处）两边一样；在换行处按 hint 挑。
+      // 同一行（不在自动换行处）两边一样；在换行处按 hint 挑。换没换行看中点：前一边的竖直中点在后一边的上沿之上
+      // 才是换了行（中英文、行内代码、公式的框高低不一样，比上沿差几像素会把同一行当成换行处）。
+      const mid = (k: typeof up) => (k.top + k.bottom) / 2;
       let c = down;
-      if (Math.abs(up.top - down.top) > 1) {
+      if (mid(up) < down.top) {
         const lean = hint ?? -1;
         if (lean === -1) c = up;
         else if (lean !== 1) {
@@ -269,7 +271,10 @@ export function makeEditor(el: HTMLElement, o: EditorOptions): MdEditor {
       }
       const at = view.domAtPos(head).node;
       const el = at instanceof Element ? at : at.parentElement;
-      return { left: c.left, top: c.top, bottom: c.bottom, size: parseFloat(getComputedStyle(el ?? view.dom).fontSize) };
+      // 行首：这一块的开头，或者前一个字不在同一行（自动换行后的第二行开头）。
+      const $h = state.selection.$head;
+      const start = $h.parentOffset === 0 || mid(view.coordsAtPos(head - 1, 1)) < c.top;
+      return { left: c.left, top: c.top, bottom: c.bottom, size: parseFloat(getComputedStyle(el ?? view.dom).fontSize), start };
     },
     destroy: () => editor.destroy(),
   };

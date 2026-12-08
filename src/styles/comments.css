@@ -378,7 +378,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) {
-  .cm-box[data-caret] .cm-editor {
+  .cm-box[data-caret] .cm-editor,
+  .cm-box[data-caret] .cm-field-input {
     caret-color: transparent;
   }
 
@@ -389,6 +390,8 @@
 
 .cm-caret {
   position: absolute;
+  /* 在开着的链接、公式输入框（z-index 1）上面。 */
+  z-index: 2;
   top: 0;
   left: 0;
   width: 1.5px;
@@ -400,6 +403,11 @@
   background: var(--ink);
   pointer-events: none;
   animation: cm-blink 1.06s steps(1, end) 0.53s infinite;
+}
+
+/* 行首：整根在插入点左边、离后面的字 1（caret.ts 标的 data-start）。 */
+.cm-caret[data-start] {
+  margin-left: -2.5px;
 }
 
 @keyframes cm-blink {

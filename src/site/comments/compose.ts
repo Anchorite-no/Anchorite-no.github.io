@@ -21,7 +21,7 @@ import { pressable, shake } from "../../motion/press.ts";
 import { nudge, Raise } from "../../motion/raise.ts";
 import { Spring } from "../../motion/spring.ts";
 import { ApiError } from "./api.ts";
-import { makeCaret, stubCaret } from "./caret.ts";
+import { inputCaret, makeCaret, stubCaret, type CaretRect } from "./caret.ts";
 import { bubble, h, toolIcon } from "./dom.ts";
 import { grow, isGrowing, type Lift } from "./grow.ts";
 import type { MdEditor, Tool } from "./editor.ts";
@@ -197,7 +197,13 @@ export function makeComposer(o: ComposeOptions): Composer {
   const box = h("div", { class: "cm-box" }, [edit, err, foot]);
   // 自己画的光标（caret.ts）：系统光标比字高出一截。编辑器加载好以前按替身量，之后按编辑器量。
   const stubAt = stubCaret(draft);
-  const cursor = makeCaret(box, (lean) => (ed ? ed.caret(lean) : stubAt()));
+  // 链接、公式的小输入框里也是这根光标（用户：「公式等小输入框内的光标也要同步改」）：焦点在哪个输入框就按它量。
+  const fieldAt = new Map<Element, () => CaretRect | null>();
+  const cursor = makeCaret(box, (lean) => {
+    const f = document.activeElement && fieldAt.get(document.activeElement);
+    if (f) return f();
+    return ed ? ed.caret(lean) : stubAt();
+  });
   const el = h("div", { class: "cm-compose" }, [box]);
   /** 出错的那一行长出来、收回去：和框一样跟（一程一个比例），框（回复框是「回复」那一行）留在屏幕里。 */
   const lift: Lift = { keep: o.lift?.keep ?? box, stick: o.lift?.stick };
@@ -596,6 +602,7 @@ export function makeComposer(o: ComposeOptions): Composer {
     const btn = tools[index];
     const icon = btn.querySelector("svg") as SVGSVGElement;
     const input = h("input", { class: "cm-field-input", type: "text", tabindex: "-1", placeholder: ASK[tool].hint, "aria-label": ASK[tool].label });
+    fieldAt.set(input, inputCaret(input));
     const shell = h("div", { class: "cm-field", "data-tool": tool }, [input]);
     fieldRow.append(shell);
     /** 左、右边沿（fieldRow 里的横坐标）。 */
@@ -641,6 +648,8 @@ export function makeComposer(o: ComposeOptions): Composer {
       }
       paint();
       paintRow();
+      // 输入框正在长、收：里面的光标跟着它这一帧的位置。
+      cursor.update();
       if (!still) return true;
       if (on) {
         shell.style.removeProperty("left");
