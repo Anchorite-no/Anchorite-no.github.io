@@ -165,7 +165,6 @@ export class GitHub {
     return this.oauth({ grant_type: "refresh_token", refresh_token: refreshToken });
   }
 
-  /** 这个令牌是谁的。令牌不对、过期了返回 null。 */
   /**
    * 一条评论（或回复）在哪篇文章下面：问 GitHub 它所在的讨论，从讨论的正文认出是哪个帖子。不是博客的评论、不存在，
    * 返回 null；连不上 GitHub 照样抛出去（读者看到「过一会儿再试」，不当成评论没了）。喜欢一条评论之前核对用（列表有缓存，
@@ -182,6 +181,7 @@ export class GitHub {
     return parseThreadBody(String(d.body ?? ""))?.post ?? null;
   }
 
+  /** 这个令牌是谁的。令牌不对、过期了返回 null。 */
   async viewer(token: string): Promise<{ login: string } | null> {
     try {
       const u = await call(`${API}/user`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": UA } });

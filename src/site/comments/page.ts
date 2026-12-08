@@ -17,8 +17,10 @@ export interface Anchor {
   end: number;
 }
 
-/** parent：comment 是回复时，它回复的那条顶层评论。 */
-/** recall：缩回去的浮层又被点回来了，里面的心去取自己早先没点上的那句话（likeMissed）。 */
+/**
+ * parent：comment 是回复时，它回复的那条顶层评论。
+ * recall：缩回去的浮层又被点回来了，里面的心去取自己早先没点上的那句话（likeMissed）。
+ */
 export type Change =
   | { kind: "load" }
   | { kind: "me" }
@@ -248,8 +250,8 @@ async function needMe(p: Page): Promise<Me> {
 /**
  * 写评论的框没加载出来、读者点了「刷新」：记下是哪一块（文末、选字的小条、句尾气泡的浮层、某一条下面的回复）和
  * 写了什么。刷新回来、评论读进来以后重新打开那一块，字放回去（main.ts）。
+ * 点「登录」、整页跳去登录之前也记这一份（signIn），login 为真：回来没登上时在放回去的框里说。
  */
-/** 点「登录」、整页跳去登录之前也记这一份（signIn），login 为真：回来没登上时在放回去的框里说。 */
 export type Kept = { post: string; text: string; login?: boolean } & (
   | { where: "post" }
   | { where: "quote"; ref: QuoteThread }
@@ -323,8 +325,8 @@ async function threadFor(p: Page, ref: ThreadRef): Promise<Thread> {
 /**
  * 发一条（replyTo：回复哪一条顶层评论）。要已经登录（没登录时框上是「登录」，点了只登录，见 signIn）。登录早就过期了
  * （隔几天回来、令牌换不了新的）：当场当成没登录，各处的框变回「登录」，没发出去的话在框里说（第 7 条）。
+ * html：编辑器渲染好的样子，只有开发时的假数据拿来显示（真的由 GitHub 按 Markdown 渲染）。
  */
-/** html：编辑器渲染好的样子，只有开发时的假数据拿来显示（真的由 GitHub 按 Markdown 渲染）。 */
 export async function post(p: Page, ref: ThreadRef, text: string, replyTo?: string, html?: string): Promise<{ thread: Thread; comment: Comment }> {
   let thread: Thread;
   let comment: Comment;

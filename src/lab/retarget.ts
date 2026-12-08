@@ -10,7 +10,7 @@ import { Trace } from "./trace.ts";
 
 type Mode = "spring" | "launch" | "css";
 
-/** 小球离轨道两头的距离。和 CSS 里的 --pad 一致。 */
+/** 小球离轨道两头的距离。和 lab.astro 里 .puck、.mark 的 left: 12px 一致。 */
 const PAD = 12;
 
 /** CSS 那一档：常见的 ease-out，时长和 3 Hz 的弹簧走到停差不多。 */

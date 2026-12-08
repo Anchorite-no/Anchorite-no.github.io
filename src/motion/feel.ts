@@ -1,8 +1,8 @@
 // 手感：全站唯一的来源。组件里不写魔法数字，都从这里取。
-
-import type { StepOptions } from "./spring.ts";
 //
 // 初始值是位置 3.0 Hz、颜色 2.6 Hz，在 /lab 里按浏览器的观感重调，定稿后改这里的 DEFAULTS。
+
+import type { StepOptions } from "./spring.ts";
 
 export interface Feel {
   /** 位置、尺寸的弹簧频率（Hz）。 */

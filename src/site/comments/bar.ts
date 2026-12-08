@@ -43,8 +43,7 @@ interface Target {
 }
 
 export interface Bar {
-  /** 整页登录回来，接着写刚才那一句。 */
-  /** 在那一句上重新打开写评论的框、字放回去。那一句在正文里找不到了（文章改过）返回 false。 */
+  /** 接着写刚才那一句（刷新、整页登录回来）：在那一句上重新打开写评论的框、字放回去。那一句在正文里找不到了（文章改过）返回 false。 */
   resume(ref: QuoteThread, text: string, focus?: boolean): boolean;
   stop(): void;
 }

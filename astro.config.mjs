@@ -44,7 +44,7 @@ export default defineConfig({
         // ```stage 换成日期舞台（文章是普通 .md，好在 Typora 里编辑）。也要在代码高亮之前。
         remarkStage,
       ],
-      // 行内公式自己排，分数用中号（nccmath 的 \mfrac：按独立公式的样式排、八成大）；独立公式和标题里的交给 rehype-katex。
+      // 行内公式自己排（分数的分子分母和外面的字一样大、贴着分数线，src/markdown/inline-math.ts）；独立公式和标题里的交给 rehype-katex。
       rehypePlugins: [rehypeInlineMath, rehypeKatex, rehypeFigure],
       remarkRehype: {
         handlers: defListHastHandlers,

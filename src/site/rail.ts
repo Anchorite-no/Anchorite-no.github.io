@@ -8,9 +8,7 @@
 // 窄屏上贴着左边、平常淡着，滚动时出来、停下一会儿淡掉。手指比一横粗、横上又没有字，所以窄屏上一节是一个小点，
 // 整串是一个开关：点一下展开成带字的目录（每个点挪到自己那一行，旁边长出节名），点哪行跳哪行，同时收回成一串点。
 // 没有 JS 时它就是一列锚点链接，照样一行一行排好。
-// 打开文章时这一列（‹ 和轴）整块一起浮上来（data-unroll="whole"，见 src/motion/morph.ts），和正文同时、晚出发一点。
-// 这一列最上面是回列表的 ‹（宽屏才有，点下去怎么回去见 src/motion/route.ts）：悬停时和横一样长出字，字往哪边长
-// 也按这一列量。没有轴的文章这一列只有它。
+// 打开文章时这一列整块一起浮上来（data-unroll="whole"，见 src/motion/morph.ts），和正文同时、晚出发一点。
 //
 // 文章页自己引入这个脚本（换页时由路由补进来），每次换进来（route 事件）找这一页的轴初始化，离开时收掉。
 
@@ -217,7 +215,7 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
   rail.addEventListener("pointerdown", wake, on);
 
   // 手靠近：附近几横鼓起来，照手的高度一比一地算；靠没靠近是一根弹簧。出字只看手在不在那一行上（CSS 的 :hover）。
-  // 靠近按横那一块量，不算上面的 ‹：手放在 ‹ 上，横不鼓。
+  // 靠近按横那一块量。
   const close = new Spring(0);
   let want = 0;
   let y = 0;

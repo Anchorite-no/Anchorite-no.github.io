@@ -2,7 +2,7 @@
 // 找不回位置的句子（文章改过）也在这里，原文划掉。
 //
 // 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，第 9 条）；脚本接管以后换成下面这些。
-// 读评论时一句「正在读评论……」；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
+// 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
 
 import { feel } from "../../motion/feel.ts";
 import { run } from "../../motion/loop.ts";
@@ -22,9 +22,10 @@ export interface Section {
   loading(): void;
   failed(e: unknown, retry: () => void): void;
   render(): void;
-  /** 整页登录回来，接着写对整篇的那条。 */
-  /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
-  /** 返回放回去的那个框。 */
+  /**
+   * 接着写对整篇的那条（刷新、整页登录回来）：text 放进写评论的框。note：框里说一句（字是从哪儿搬过来的）。
+   * bring：滚到这里、光标放进去（读者已经去了别处就不做）。返回放回去的那个框。
+   */
   resume(text: string, note?: string, bring?: boolean): Composer | null;
   stop(): void;
 }

@@ -279,7 +279,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // 按地址限频时 IPv6 按 /64 算（换着末尾的地址绕不过去）。
     const where = ipKey(ip);
     if (!limits.like.hit(where, now) || !limits.likeReader.hit(ask.reader, now)) return oops(res, 429, "点得太频繁了，过一会儿再点", cors);
-    // 喜欢一条评论：核对它确实在这篇文章下面（问 GitHub，记一分钟；放在按地址限频之后，不能拿来刷 GitHub）。
+    // 喜欢一条评论：核对它确实在这篇文章下面（问 GitHub，记十分钟，见 commentHome；放在按地址限频之后，不能拿来刷 GitHub）。
     if (ask.on && ask.key.startsWith("c:") && !(await commentIn(ask.key.slice(2), ask.post))) return oops(res, 404, "这条评论找不到了，可能刚被删掉，刷新一下看看", cors);
     // 只有真要多一个喜欢时才扣（同一个人来回点不占这个网络里别人的额度）。
     const fresh = ask.on && !likes.has(ask.key, ask.reader);

@@ -1644,8 +1644,8 @@ interface Roll {
   lagged: boolean;
   els: HTMLElement[];
   /**
-   * 整块一起出来的（data-unroll="whole"，文章左边回列表的 ‹ 和轴）：不是一截一截从上往下露，而是整块一起浮上来
-   * （淡入、从下面 ROUTE.rise 升上来），‹ 和轴从头到尾是一个东西。它和正文同时出来，只是晚出发一点、慢一点：
+   * 整块一起出来的（data-unroll="whole"，文章左边的轴）：不是一截一截从上往下露，而是整块一起浮上来
+   * （淡入、从下面 ROUTE.rise 升上来），轴从头到尾是一个东西。它和正文同时出来，只是晚出发一点、慢一点：
    * 进度 q 追着正文的进度 p 走（同一个手感）。刚点进来是要读，回列表、跳到哪一节都不急。卷回去时直接回 0，和正文一起走。
    */
   whole: HTMLElement[];
@@ -1708,7 +1708,7 @@ const rollTick = (dt: number): boolean => {
       rolling.delete(main);
       continue;
     }
-    // 正文的进度和标题同一个手感（FLY）；‹ 和轴的进度 q 追着它走，追的这一下用全站平常的手感，只晚一点、慢一点。
+    // 正文的进度和标题同一个手感（FLY）；轴的进度 q 追着它走，追的这一下用全站平常的手感，只晚一点、慢一点。
     const d = r.born === undefined ? dt : since(r.born, dt);
     r.born = undefined;
     r.p.step(r.goal, flyFreq(), d, flyAim(r.lagged));

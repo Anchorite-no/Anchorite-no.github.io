@@ -2,10 +2,10 @@
 //
 // 真的那一套：读和开帖子找登录服务（server/comments）；发评论、回复由浏览器拿着读者自己的令牌直接去 GitHub。
 // 喜欢不用登录，也找登录服务（它记数，src/lib/thread.ts 的 LikeSet）：认的是这个浏览器自己生成的记号（readerId）。
-// 开发时没配登录服务的地址：用一套假的，存在这个浏览器里，登录一点就成，好在本地把界面全走一遍（慢一点回来，
-// 看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，每次都失败，看出错的样子；设成 likes，
-// 只有读喜欢失败；设成 login，发评论时像登录早就过期了一样：登录被扔掉、说登录过期了）。
-// 正式的站上没配地址：不开评论（没有入口，正文照常）。
+// 开发时把登录服务的地址设成空（PUBLIC_COMMENTS_URL=，见下面 SERVICE）：用一套假的，存在这个浏览器里，登录一点就成，
+// 好在本地把界面全走一遍（慢一点回来，看得见「正在……」的样子；localStorage 里 anchorite-comments-fake-fail 设成 1，
+// 每次都失败，看出错的样子；设成 likes，只有读喜欢失败；设成 login，发评论时像登录早就过期了一样：登录被扔掉、说登录过期了）。
+// 正式的站上地址设成空：不开评论（没有入口，正文照常）。不设就用线上那个服务。
 
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import { threadKey } from "../../lib/thread.ts";
