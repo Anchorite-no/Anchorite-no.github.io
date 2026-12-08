@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFraction } from "./progress.ts";
+import { readFraction } from "./reading.ts";
 
 test("滚到正文底边碰到屏幕底边算读完，中间按比例", () => {
   // 正文底边在页面 3000 处，屏幕高 1000：滚 2000 读完。

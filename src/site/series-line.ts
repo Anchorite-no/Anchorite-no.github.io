@@ -18,7 +18,7 @@ import { initPress } from "../motion/press.ts";
 import { pageKey, shouldHandle } from "../nav/logic.ts";
 import { onRoute } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
-import { readFraction } from "./progress.ts";
+import { onReading, prose, readNow } from "./reading.ts";
 import { stored, stringList } from "./storage.ts";
 
 /** 读完过的文章（本机记着）。 */
@@ -62,14 +62,6 @@ let line: Line | null = null;
 const fading = new Set<Line>();
 
 const template = () => document.querySelector<HTMLTemplateElement>("main[data-swap] template[data-series]");
-const prose = () => document.querySelector("main[data-swap] .prose");
-
-/** 这一篇读了几成（和 progress.ts 同一个算法）。 */
-function fraction(): number {
-  const p = prose();
-  if (!p) return 0;
-  return readFraction(scrollY, p.getBoundingClientRect().bottom + scrollY, innerHeight);
-}
 
 /** 正文的底边进过屏幕，就算读完过。 */
 function checkRead(L: Line): void {
@@ -158,7 +150,7 @@ const tick: Tick = (dt) => {
   L.x.step(tx, fr, dt, aim);
   // 粗条滑到了，墨色才从 0 长到这一篇该有的那么多（后退回读到一半的文章）；滑的路上是空的，墨色属于这一篇。
   const there = L.x.settled(tx, 0.5);
-  const to = there ? fraction() : 0;
+  const to = there ? readNow() : 0;
   L.f.step(to, fr, dt, aim);
   paint(L);
   if (there && L.f.settled(to, 0.002)) {
@@ -177,7 +169,7 @@ function follow(): void {
   const L = line;
   if (!L || L.moving) return;
   L.x.hold(L.segs[L.cur]?.offsetLeft ?? 0);
-  L.f.hold(fraction());
+  L.f.hold(readNow());
   paint(L);
   checkRead(L);
 }
@@ -239,7 +231,7 @@ function sync(head: HTMLElement, first: boolean): void {
   } else {
     line = build(t, head);
     if (first) {
-      line.f.hold(fraction());
+      line.f.hold(readNow());
       paint(line);
       checkRead(line);
       return;
@@ -254,8 +246,5 @@ export function initSeriesLine(): void {
   if (!head) return;
   sync(head, true);
   onRoute(() => sync(head, false));
-  addEventListener("scroll", follow, { passive: true });
-  addEventListener("resize", follow);
-  const body = document.querySelector(".site-body");
-  if (body) new ResizeObserver(follow).observe(body);
+  onReading(follow);
 }

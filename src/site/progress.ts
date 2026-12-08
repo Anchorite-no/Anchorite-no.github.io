@@ -11,13 +11,7 @@ import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
 import { onRoute } from "../nav/router.ts";
 import { Spring } from "../motion/spring.ts";
-
-/** 读了几成：滚了多远 ÷ 滚到正文底边碰到屏幕底边要滚多远。 */
-export function readFraction(scrolled: number, proseBottom: number, viewport: number): number {
-  const room = proseBottom - viewport;
-  if (room <= 0) return 0;
-  return Math.min(Math.max(scrolled / room, 0), 1);
-}
+import { onReading, readNow } from "./reading.ts";
 
 export function initProgress(): void {
   const head = document.querySelector<HTMLElement>(".site-head");
@@ -29,10 +23,8 @@ export function initProgress(): void {
 
   /** 此刻该多长（像素）。在组里的文章上是 0：那里换成分段的那条（src/site/series-line.ts）。 */
   const goal = (): number => {
-    const prose = document.querySelector("main[data-swap] .prose");
-    if (!prose || document.querySelector("main[data-swap] template[data-series]")) return 0;
-    const bottom = prose.getBoundingClientRect().bottom + scrollY;
-    return readFraction(scrollY, bottom, innerHeight) * line.clientWidth;
+    if (document.querySelector("main[data-swap] template[data-series]")) return 0;
+    return readNow() * line.clientWidth;
   };
 
   // 线有多长。跟着滚动时直接等于该有的长度；换页时用弹簧走过去（springing）。
@@ -63,11 +55,7 @@ export function initProgress(): void {
     paint();
   };
 
-  addEventListener("scroll", follow, { passive: true });
-  addEventListener("resize", follow);
-  // 不滚也会变：折叠块开收、代码折行、图片加载完，正文变长变短。
-  const body = document.querySelector(".site-body");
-  if (body) new ResizeObserver(follow).observe(body);
+  onReading(follow);
 
   onRoute(() => {
     const to = goal();
