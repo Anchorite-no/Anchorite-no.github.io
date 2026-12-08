@@ -28,6 +28,7 @@ import { grow } from "./grow.ts";
 import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
 import { changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, shownCount, takeDraft, wantedOn, type Change, type Page } from "./page.ts";
+import { splash, type Splash } from "./splash.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
 type State = "off" | "chip" | "menu" | "compose" | "leave";
@@ -283,10 +284,18 @@ export function makeBar(p: Page, marks: Marks): Bar {
     run(tick);
   };
 
+  /** 心上正在溅的墨点（splash.ts，和文末、评论上的心一样）和是哪一句的：画回空心、换了一句时当场淡掉。 */
+  const likeSplashes = new Set<Splash>();
+  let splashKey: string | undefined;
+
   /** 心（实心是喜欢过，角标是几个人喜欢）、评论（角标是几条）照此刻的数据画。 */
   const paintLike = () => {
     const key = target?.key;
     const on = !!key && wantedOn(p, key);
+    if (!on || key !== splashKey) {
+      for (const s of likeSplashes) s.cancel();
+      likeSplashes.clear();
+    }
     const n = key ? shownCount(p, key) : 0;
     likeBtn.setAttribute("aria-pressed", String(on));
     likeBtn.querySelector(".cm-badge")!.textContent = n ? String(n) : "";
@@ -536,7 +545,16 @@ export function makeBar(p: Page, marks: Marks): Bar {
     err.textContent = "";
     // 这一句先加进数据里：有了线和气泡的位置（不用开帖子）。
     changed(p, { kind: "thread", thread: sentence(p, t.ref) });
-    flipHeart(p, t.key, t.ref).then(
+    const lit = flipHeart(p, t.key, t.ref);
+    // 这一下点亮了：从心里溅一下，和文末、评论上的心一样。
+    if (wantedOn(p, t.key)) {
+      const s = splash(likeBtn, likeBtn.querySelector(".cm-icon-heart")!);
+      if (s) {
+        splashKey = t.key;
+        likeSplashes.add(s);
+      }
+    }
+    lit.then(
       () => {
         if (target?.key === t.key && !p.wants.has(t.key) && (state === "chip" || state === "menu")) {
           hide();
