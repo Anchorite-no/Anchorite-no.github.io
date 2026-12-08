@@ -1,4 +1,4 @@
-// 日期舞台的十轮做法（src/demos/date-stage.ts 照它演；src/markdown/stage.ts 按它有几轮来查 round 写得对不对）。
+// 日期舞台的十轮做法（舞台 element.ts 照它演；src/markdown/stage.ts 按它有几轮来查 round 写得对不对）。
 // 只有数据，不碰 DOM：构建时的 Markdown 插件也要读它。
 
 /** 一轮的做法：每一轮在上一轮上改一处。 */

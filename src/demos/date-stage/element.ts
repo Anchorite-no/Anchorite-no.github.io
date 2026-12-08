@@ -1,6 +1,6 @@
 // 文章里的舞台：一个缩小的列表页和文章页。点开一篇、再回来，看日期怎么从列表走到文章页。
 //
-// 同一个舞台有十套做法（ROUNDS，在 date-stage/rounds.ts），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
+// 同一个舞台有十套做法（ROUNDS，在 rounds.ts），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
 // 文章里每一轮放一个舞台（.md 里写 ```stage 代码块，构建时换成舞台的 HTML，见 src/markdown/stage.ts；样子在
 // src/styles/date-stage.css），后面几轮还能切到上一轮，在同一个地方来回比。
 // 动的部分和换页的引擎（src/motion/morph/）用的是同一份算法（src/motion/whole.ts：整体怎么对齐、半路怎么接手），
@@ -15,12 +15,8 @@
 // 那正是那一轮的毛病，舞台照实演出来。第 0 轮整页淡出再淡入用的是固定时长的 CSS 过渡，也是那一轮本来的做法。
 //
 // 量：每一程记下各部分「动了超过 1 像素」和「剩下不到 1 像素」是第几帧（按每秒 60 帧数），掉头时顺着原方向
-// 又冲出去多远，停下以后写在舞台下面（data-measure）。
-// 轨迹（默认开着）：像课本上的频闪照片。各部分正中走过的路上，每一帧（1/60 秒，舞台里的时间，慢放时也一样）一个淡的小点，
-// 每 5 帧一个实的大点，两帧之间按位置插出来；点越稀那一段越快，起步和收尾慢的地方点挨在一起。一条很淡的细线把点连起来。
-// 为什么分大小点：1/20 秒一个太稀；1/120 秒一个、点不分大小，年份直接变成一条线。
-// 年份只走 58 像素，每帧一个点时中段点距才 2～3.6 像素、收尾挤成一截线；每 5 帧一个大点，年份的大点隔 7～17 像素，
-// 分得开；月日最快时每帧五十多像素，小点把路补上。一程从静止开始时擦掉重画，半路掉头接着画，看得见冲出去又折回来的那一截。
+// 又冲出去多远，停下以后写在舞台下面（data-measure；数怎么说成一句话在 report.ts）。
+// 轨迹（默认开着）：像课本上的频闪照片，怎么记、怎么画在 trace.ts。
 //
 // 自己播：不用每次点才动，默认带教学用的轨迹、放得慢一点。所以这个舞台和 src/site/live-element.ts 里「读者动它才动」不一样：它是讲课用的，像动图一样自己放。
 // 舞台有一半进了屏幕才放：打开、停一会儿、回到列表、停一会儿，一遍遍放，默认放慢 4 倍；出了屏幕就不再起下一程。
@@ -28,30 +24,22 @@
 // 默认不自己放。data-play="turn" 的舞台（第 8 轮）自己放的是「打开，第 5 帧就返回」。
 // 其余照 live-element.ts：随时能打断；按下的同一帧有反应；能用键盘；「减少动态效果」时更快到位。
 
-import { boost, feel, flyAim, flyFreq, moveFreq, ROUTE } from "../motion/feel.ts";
-import { run, stop, type Tick } from "../motion/loop.ts";
-import { pressable } from "../motion/press.ts";
-import { Spring, SUB, type StepOptions } from "../motion/spring.ts";
-import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, stopOf } from "../motion/whole.ts";
-import { LiveElement, defineElement } from "../site/live-element.ts";
-import { ROUNDS, type Round } from "./date-stage/rounds.ts";
-
-type Kind = "year" | "md" | "title";
-type View = "list" | "post";
+import { boost, feel, flyAim, flyFreq, moveFreq, ROUTE } from "../../motion/feel.ts";
+import { run, stop, type Tick } from "../../motion/loop.ts";
+import { pressable } from "../../motion/press.ts";
+import { Spring, SUB, type StepOptions } from "../../motion/spring.ts";
+import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, stopOf } from "../../motion/whole.ts";
+import { LiveElement, defineElement } from "../../site/live-element.ts";
+import { FPS, KINDS, sentence, type Kind, type View } from "./report.ts";
+import { ROUNDS, type Round } from "./rounds.ts";
+import { center, Trace } from "./trace.ts";
 
 const VIEWS: View[] = ["list", "post"];
-const KINDS: Kind[] = ["year", "md", "title"];
-const NAME: Record<Kind, string> = { year: "年份", md: "月日", title: "标题" };
 
 /** 慢放时时间慢几倍（默认开着）。原速、3 倍都还快，比过 5 倍后取 4 倍。 */
 const SLOW = 4;
 /** 「打开，第几帧就返回」。 */
 const QUICK = 5;
-/** 数帧按每秒多少帧数。 */
-const FPS = 60;
-/** 轨迹上每秒（舞台里的时间）点多少个小点：每一帧一个；每 MAJOR 个里有一个大点（见文件开头为什么这样分）。 */
-const DOTS = 60;
-const MAJOR = 5;
 /** 自己放：进了屏幕多久开始第一程、打开以后停多久、回到列表以后停多久（毫秒，真实时间）。 */
 const PLAY = { first: 700, open: 1400, list: 1100 };
 /** 第 0 轮整页淡出再淡入一共多久（毫秒，不算慢放）：和 src/styles/date-stage.css 里第 0 轮那两段 CSS 过渡加起来一样。 */
@@ -167,11 +155,8 @@ class DateStage extends LiveElement {
   #back!: HTMLElement;
   #quick: HTMLElement | null = null;
   #say: HTMLElement | null = null;
-  #canvas!: HTMLCanvasElement;
   #rate = 1;
-  #trace = false;
-  /** 轨迹：这一程每个东西每一帧在哪（盒子的正中，相对舞台）。 */
-  #paths = new Map<Mover, { color: string; pts: [number, number, number][] }>();
+  #trace = new Trace();
   /** 自己放：开着没有、舞台在不在屏幕里、下一程的计时器、放的是不是「打开第 5 帧就返回」。 */
   #auto = false;
   #seen = false;
@@ -182,16 +167,6 @@ class DateStage extends LiveElement {
   #autoBtn: HTMLElement | null = null;
   #io: IntersectionObserver | null = null;
   #time = 0;
-  /**
-   * 轨迹的节拍：这一程从舞台里的哪个时刻起算、下一个记点的是第几帧。大小点按这个帧号定（每 MAJOR 帧一个大点），
-   * 不按每条轨迹自己记了几个点：中途落定又飞起来的、半路才加入的，大点都落在这一程的第 0、5、10…帧上，几条轨迹对得齐。
-   * 从静止新起的一程，帧号和舞台下面写的「第几帧」对得上；半路掉头时帧号接着数（下面的数从掉头那一刻起算，两边差那几帧）。
-   * 轨迹关着时节拍照样往前走，只是不记。
-   */
-  #t0 = 0;
-  #n = 0;
-  /** 轨迹上一次记点时舞台里的时间。 */
-  #last = 0;
   #pending = -1;
   #leg: Leg | null = null;
   #tick: Tick = (dt) => this.#frame(dt);
@@ -200,7 +175,7 @@ class DateStage extends LiveElement {
     this.#round = Math.min(Math.max(Number(this.dataset.round) || 0, 0), ROUNDS.length - 1);
     this.#stage = this.querySelector<HTMLElement>("[data-stage]")!;
     this.#fly = this.querySelector<HTMLElement>("[data-fly]")!;
-    this.#canvas = this.querySelector<HTMLCanvasElement>("[data-canvas]")!;
+    this.#trace.attach(this.querySelector<HTMLCanvasElement>("[data-canvas]")!);
     this.#back = this.querySelector<HTMLElement>("[data-back]")!;
     this.#quick = this.querySelector<HTMLElement>("[data-quick]");
     this.#say = this.querySelector<HTMLElement>("[data-say]");
@@ -271,8 +246,8 @@ class DateStage extends LiveElement {
       this.#hold = true;
       clearTimeout(this.#timer);
       const free = (): void => {
-        removeEventListener("pointerup", up);
-        removeEventListener("pointercancel", free);
+        offUp();
+        offCancel();
         // click 和 pointerup 在同一个任务里：等它先跑（点到了就已经接手），没点到再接着放。
         setTimeout(() => {
           this.#hold = false;
@@ -280,8 +255,9 @@ class DateStage extends LiveElement {
         });
       };
       const up = (): void => free();
-      addEventListener("pointerup", up);
-      addEventListener("pointercancel", free);
+      // 挂在 window 上：手指可能在舞台外面松开。按着的时候离开了页面，也跟着舞台一起解绑。
+      const offUp = this.listen(window, "pointerup", up);
+      const offCancel = this.listen(window, "pointercancel", free);
     });
     this.listen(this.#stage, "focusin", (e) => {
       if (target(e) && (e.target as Element).matches(":focus-visible")) this.#takeOver();
@@ -301,11 +277,11 @@ class DateStage extends LiveElement {
     }
     const trace = this.querySelector<HTMLElement>("[data-trace]");
     if (trace) {
-      this.#trace = trace.getAttribute("aria-pressed") === "true";
+      this.#trace.on = trace.getAttribute("aria-pressed") === "true";
       this.listen(trace, "click", () => {
-        this.#trace = trace.getAttribute("aria-pressed") !== "true";
-        trace.setAttribute("aria-pressed", String(this.#trace));
-        if (!this.#trace) this.#wipe();
+        this.#trace.on = trace.getAttribute("aria-pressed") !== "true";
+        trace.setAttribute("aria-pressed", String(this.#trace.on));
+        if (!this.#trace.on) this.#trace.wipe();
       });
     }
     if (this.#quick) {
@@ -320,7 +296,7 @@ class DateStage extends LiveElement {
     }
 
     this.observeSize(this.#stage, () => {
-      this.#fit();
+      this.#trace.fit(this.#stage);
       this.#remeasure();
     });
     this.#apply();
@@ -355,6 +331,8 @@ class DateStage extends LiveElement {
     this.#io?.disconnect();
     this.#io = null;
     this.#seen = false;
+    // 按着的时候离开了页面：松手的监听已经跟着解绑，等不到松手，在这里放开，换回来时照常自己放。
+    this.#hold = false;
     this.#reset();
   }
 
@@ -443,7 +421,7 @@ class DateStage extends LiveElement {
       this.#o[v].hold(v === "list" ? 1 : 0);
     }
     this.#back.setAttribute("aria-current", "page");
-    this.#wipe();
+    this.#trace.wipe();
     this.#tell("");
     this.#idle();
   }
@@ -553,12 +531,8 @@ class DateStage extends LiveElement {
     this.#leg = { to, t0: this.#time, parts, turn: resting.size < parts.length };
     // 新起一程才重新计时；半路掉头时记点的时刻接着走（上一帧已经记到此刻附近，拨回来会在掉头处多记一个点，
     // 那一截看着像多减了一下速）。正中按刚量过的盒子重算（#measure 换了宽高和终点字号）。
-    if (fresh) {
-      this.#wipe();
-      this.#t0 = this.#last = this.#time;
-      this.#n = 0;
-    }
-    for (const m of parts) [m.cx, m.cy] = this.#center(m);
+    if (fresh) this.#trace.restart(this.#time);
+    for (const m of parts) [m.cx, m.cy] = center(m);
     // 上一程量到的那句不清掉（清掉的话下面的正文会往上缩），先淡下去，这一程量完再换。
     this.#say?.toggleAttribute("data-stale", !!this.#say.textContent);
     this.#idle();
@@ -655,7 +629,7 @@ class DateStage extends LiveElement {
       if (!ms.length) continue;
       this.#measure(ms, v);
       // 盒子的宽高换了，正中会跳一截：从新的正中接着记，不在旧的和新的之间插出一串像真走过的点。
-      for (const m of ms) [m.cx, m.cy] = this.#center(m);
+      for (const m of ms) [m.cx, m.cy] = center(m);
     }
   }
 
@@ -708,7 +682,7 @@ class DateStage extends LiveElement {
       if (m.x.settled(m.tx, 0.05) && m.y.settled(m.ty, 0.05) && m.s.settled(m.ts, 0.01)) this.#land(m);
       else this.#paint(m);
     }
-    this.#sample();
+    this.#trace.sample(this.#time, this.#movers);
     if (this.#pending >= 0 && this.#time >= this.#pending) {
       this.#pending = -1;
       this.#go("list", this.#row, false);
@@ -738,108 +712,13 @@ class DateStage extends LiveElement {
     // 这一程停下了：自己放的话，停一会儿再放下一程。
     this.#later(leg.to === "post" ? PLAY.open : PLAY.list);
     if (!this.#say) return;
-    const fr = (t: number): number => Math.max(Math.round(t * FPS), 0);
-    const order = KINDS.map((k) => leg.parts.find((m) => m.kind === k)).filter((m): m is Mover => !!m);
-    if (!leg.turn) {
-      const head = leg.to === "post" ? "打开" : "返回";
-      // 动起来是动了超过 1 像素，停住是剩下不到 1 像素，每秒 60 帧（文章正文里讲，这里只写数）。
-      const items = order.map((m, i) =>
-        i === 0
-          ? `${NAME[m.kind]}第 ${fr(m.moved)} 帧动起来、第 ${fr(m.still)} 帧停住`
-          : `${NAME[m.kind]}第 ${fr(m.moved)}、${fr(m.still)} 帧`,
-      );
-      this.#tell(`${head}：${items.join("；")}。`);
-      return;
-    }
-    const dates = order.filter((m) => m.kind !== "title");
-    let text = `掉头以后：${dates.map((m, i) => `${NAME[m.kind]}第 ${fr(m.still)} 帧${i === 0 ? "停住" : ""}`).join("，")}`;
-    if (dates.length === 2) {
-      const gap = Math.abs(fr(dates[0].still) - fr(dates[1].still));
-      text += gap ? `，差 ${gap} 帧` : "，同一帧";
-    }
-    const over = dates.filter((m) => m.turned).sort((a, b) => b.far - b.d0 - (a.far - a.d0))[0];
-    if (over && over.far - over.d0 >= 0.5) {
-      text += `；${NAME[over.kind]}顺着原方向多冲了 ${Math.round(over.far - over.d0)} 像素`;
-    }
-    this.#tell(`${text}。`);
+    this.#tell(sentence(leg));
   }
 
   #tell(text: string): void {
     if (!this.#say) return;
     this.#say.textContent = text;
     this.#say.removeAttribute("data-stale");
-  }
-
-  /** 画布跟着舞台的大小（按屏幕的像素密度画，线不糊）。 */
-  #fit(): void {
-    const c = this.#canvas;
-    const dpr = devicePixelRatio || 1;
-    c.width = Math.round(this.#stage.clientWidth * dpr);
-    c.height = Math.round(this.#stage.clientHeight * dpr);
-    c.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.#draw();
-  }
-
-  #wipe(): void {
-    this.#paths.clear();
-    this.#draw();
-  }
-
-  /** 盒子此刻的正中（相对舞台）。盒子跟着字号缩放：此刻的宽高按字号比例从终点的宽高换算。 */
-  #center(m: Mover): [number, number] {
-    const k = m.ts > 0 ? m.s.x / m.ts : 1;
-    return [m.x.x + (m.w * k) / 2, m.y.x + (m.h * k) / 2];
-  }
-
-  /**
-   * 轨迹：每过 1/60 秒（舞台里的时间，慢放时也一样）记下每个正在飞的东西盒子的正中，记了新的就重画。
-   * 记点的时刻和屏幕刷新的时刻对不上（慢放时一帧不到 1/60 秒，卡顿时一帧跨过几个），夹在上一帧和这一帧之间的按时间比例
-   * 插出位置，点之间的时间间隔一样。
-   */
-  #sample(): void {
-    const now = this.#time;
-    const from = this.#last;
-    const here = new Map<Mover, [number, number]>();
-    for (const m of this.#movers) if (m.flying && m.color) here.set(m, this.#center(m));
-    let added = false;
-    // 第 n 帧的时刻现算（t0 + n / 60），不一帧帧累加，免得浮点误差越积越多。
-    for (let at = this.#t0 + this.#n / DOTS; at <= now; at = this.#t0 + ++this.#n / DOTS) {
-      if (!this.#trace) continue;
-      const f = now > from ? (at - from) / (now - from) : 1;
-      for (const [m, [x, y]] of here) {
-        let p = this.#paths.get(m);
-        if (!p) this.#paths.set(m, (p = { color: m.color, pts: [] }));
-        p.pts.push([m.cx + (x - m.cx) * f, m.cy + (y - m.cy) * f, this.#n]);
-        added = true;
-      }
-    }
-    for (const [m, [x, y]] of here) [m.cx, m.cy] = [x, y];
-    this.#last = now;
-    if (added) this.#draw();
-  }
-
-  /** 画轨迹：每一帧一个淡的小点、每 5 帧一个实的大点（频闪照片那样，点越稀越快），一条很淡的细线把点连起来。 */
-  #draw(): void {
-    const c = this.#canvas;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, c.width, c.height);
-    for (const { color, pts } of this.#paths.values()) {
-      ctx.strokeStyle = ctx.fillStyle = color;
-      ctx.globalAlpha = 0.15;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.stroke();
-      for (const [x, y, n] of pts) {
-        const big = n % MAJOR === 0;
-        ctx.globalAlpha = big ? 0.95 : 0.35;
-        ctx.beginPath();
-        ctx.arc(x, y, big ? 1.8 : 0.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
   }
 }
 

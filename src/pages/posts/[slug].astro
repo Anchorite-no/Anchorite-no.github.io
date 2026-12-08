@@ -184,6 +184,14 @@ const marks = headings.filter((h) => (h.depth === 2 || h.depth === 3) && h.slug 
 
 <script>
   import "../../site/rail.ts";
-  import "../../demos/date-stage.ts";
   import "../../site/comments/main.ts";
+  import { onRoute } from "../../nav/router.ts";
+
+  // 日期舞台的脚本只有用到它的文章才取：页面上有 <date-stage> 才去 import。文章之间是同文档换页的，这段脚本在一个文档里
+  // 只跑一次，所以每换进来一页（route 事件）再看一遍；取过一次就不再取，之后换进来的舞台由浏览器直接接上。
+  const stage = (): void => {
+    if (document.querySelector("date-stage")) void import("../../demos/date-stage/element.ts");
+  };
+  stage();
+  onRoute(stage);
 </script>

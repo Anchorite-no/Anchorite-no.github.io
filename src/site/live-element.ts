@@ -8,7 +8,7 @@
 //   也是这时才接上，没有 JS 时它只是一张图，不假装能点。
 //
 // 文章里的演示还要守的规矩：读者动它才动（讲课用的日期舞台例外：进屏就自己放，
-// 读者一点就接手，见 src/demos/date-stage.ts）；位置、大小走 src/motion 的弹簧，改目标时瞄准点从此刻出发
+// 读者一点就接手，见 src/demos/date-stage/element.ts）；位置、大小走 src/motion 的弹簧，改目标时瞄准点从此刻出发
 // （Spring.release）；随时能打断；按下的同一帧有反应；到头了有阻力；能用键盘；触屏上不和滚动抢
 // （手指抬起、没被拿去滚动才算点）；「减少动态效果」时弹簧快一点到位（boost）。
 
@@ -35,15 +35,38 @@ export abstract class LiveElement extends HTMLElement {
     });
   }
 
-  /** 绑一个事件，离开页面时自动解绑。 */
+  /**
+   * 绑一个事件，离开页面时自动解绑。挂在 window、document 上的也走这里：元素离开页面以后它们还在，不解绑就一直空转。
+   * 返回的函数提前解绑（比如按下时才挂、松手就摘的那种）。
+   */
   protected listen<K extends keyof HTMLElementEventMap>(
     target: HTMLElement,
     type: K,
     handler: (e: HTMLElementEventMap[K]) => void,
     options?: AddEventListenerOptions,
-  ): void {
+  ): () => void;
+  protected listen<K extends keyof WindowEventMap>(
+    target: Window,
+    type: K,
+    handler: (e: WindowEventMap[K]) => void,
+    options?: AddEventListenerOptions,
+  ): () => void;
+  protected listen<K extends keyof DocumentEventMap>(
+    target: Document,
+    type: K,
+    handler: (e: DocumentEventMap[K]) => void,
+    options?: AddEventListenerOptions,
+  ): () => void;
+  protected listen(target: EventTarget, type: string, handler: (e: Event) => void, options?: AddEventListenerOptions): () => void;
+  protected listen(target: EventTarget, type: string, handler: (e: Event) => void, options?: AddEventListenerOptions): () => void {
     target.addEventListener(type, handler, options);
-    this.#cleanups.push(() => target.removeEventListener(type, handler, options));
+    const off = (): void => {
+      const i = this.#cleanups.indexOf(off);
+      if (i >= 0) this.#cleanups.splice(i, 1);
+      target.removeEventListener(type, handler, options);
+    };
+    this.#cleanups.push(off);
+    return off;
   }
 
   /** 元素尺寸变了（改窗口宽度、转屏）就调 fn，离开页面时自动停。 */

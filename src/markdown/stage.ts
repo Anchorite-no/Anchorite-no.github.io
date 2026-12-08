@@ -1,4 +1,4 @@
-// ```stage 代码块：在文章里放一个日期舞台（src/demos/date-stage.ts）。文章要能在 Typora 里编辑，
+// ```stage 代码块：在文章里放一个日期舞台（src/demos/date-stage/element.ts）。文章要能在 Typora 里编辑，
 // 所以文章是普通的 .md，舞台写成一个代码块，在 Typora、GitHub 里看源文件就是一小块「设定」，能看能改：
 //
 //   ```stage
@@ -127,7 +127,7 @@ const ROWS = [
 
 /**
  * 舞台的 HTML（figure 里面那一层：<date-stage> 和图注）。行和「文章」先是 disabled、不带 data-press：没有 JS 时
- * 不能聚焦、按不下去，不假装能点；有 JS 时 date-stage.ts 再接上。工具栏和量数那一块没有 JS 时藏起来（CSS）。
+ * 不能聚焦、按不下去，不假装能点；有 JS 时 date-stage/element.ts 再接上。工具栏和量数那一块没有 JS 时藏起来（CSS）。
  */
 export function stageInner(o: StageOptions): string {
   const rows = ROWS.map(
