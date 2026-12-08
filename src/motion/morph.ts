@@ -37,6 +37,7 @@
 // 起步干脆；频率低一点，收尾慢。让各部分「动了超过 1 像素」和「剩下不到 1 像素」的那两刻都相同。
 // 这两刻按真的弹簧（连瞄准点的低通一起）一步步算，不用闭式解。半路被打断以后，按各部分此刻的状态往下推，
 // 按平常手感最晚停住的那部分不变，别的放慢去等它（最多慢到 ROUTE.slack 倍，太软会刹不住、往外飘）。
+// 接手和对时的算法在 whole.ts（只动弹簧、不碰页面），文章里的日期舞台用的是同一份。
 //
 // 两头都看得见才飞：换页那一刻它在旧页上、落定时它在新页上，都要有一半以上露在顶栏下面、屏幕里面（feel.ts 的
 // ROUTE.seen）。读到一半回列表时标题早滚出屏幕了，用户没看见它，它就不是「已经显示着的」，从屏幕外飞进来是凭空冒出来的；
@@ -50,14 +51,10 @@
 import { boost, flyAim, flyFreq, moveAim, moveFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
 import { headOf } from "./head.ts";
 import { run, since } from "./loop.ts";
-import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Pt, type Reflow } from "./reflow.ts";
+import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
-import { Spring, SUB, type StepOptions } from "./spring.ts";
-
-/** 瞄准点的时间常数各级都乘 `k`。 */
-function scaled(o: StepOptions, k: number): StepOptions {
-  return { ...o, aim: (o.aim ?? 0) * k, lead: (o.lead ?? 0) * k };
-}
+import { Spring, SUB } from "./spring.ts";
+import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, stopOf, type Flying } from "./whole.ts";
 
 interface Mover {
   el: HTMLElement;
@@ -127,111 +124,6 @@ const reflows = new Map<Mover, Planned>();
  */
 export function offsetFor(want: number, measured: number, current: number): number {
   return want - (measured - current);
-}
-
-/**
- * 从静止起步、路长 `d` 的东西，用频率 `freq`、瞄准点 `o` 的弹簧走，多久以后只剩不到 `still` 像素（秒）。
- * 按真的弹簧一小步一小步算，最后一步里按剩下的像素插值。纯函数，测试用。
- */
-export function settleTime(d: number, freq: number, o: StepOptions, still: number): number {
-  if (d <= still) return 0;
-  const s = new Spring(0);
-  const h = SUB;
-  for (let t = h; t < 10; t += h) {
-    const before = (1 - s.x) * d;
-    s.step(1, freq, h, o);
-    const after = (1 - s.x) * d;
-    if (after < still) return t - h + (h * (before - still)) / (before - after);
-  }
-  return 10;
-}
-
-/**
- * 从静止起步、路长 `d` 的东西，频率乘多少才在 `stop` 秒时只剩不到 `still` 像素（瞄准点 `o`）。
- * 倍数在 0.05 到 `max` 之间二分。纯函数，测试用。
- */
-export function paceTo(d: number, stop: number, still: number, freq: number, o: StepOptions, max: number): number {
-  if (d <= still) return 1;
-  let lo = 0.05;
-  let hi = max;
-  for (let i = 0; i < 22; i++) {
-    const mid = (lo + hi) / 2;
-    if (settleTime(d, freq * mid, o, still) < stop) hi = mid;
-    else lo = mid;
-  }
-  return (lo + hi) / 2;
-}
-
-/**
- * 正在动的这一段，照它此刻的状态（位置、速度、瞄准点连同前面几级，频率和瞄准点按它这一程的）往下走，多久以后只剩不到
- * `still` 像素（秒）。用弹簧的副本算，不动它本身。半路被接手、接着走的那几根，副本先按这个频率摆好瞄准点（和 keep 一样），
- * 推出来的才是真的会走的样子。
- */
-function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
-  const h = SUB;
-  const hand = m.hand;
-  const x = m.x.clone();
-  const y = m.y.clone();
-  aimAt(x, hand?.x, m.lx, fr);
-  aimAt(y, hand?.y, m.ly, fr);
-  for (let t = 0; t < 10; t += h) {
-    if (Math.hypot(m.lx - x.x, m.ly - y.x) < still) return t;
-    x.step(m.lx, fr, h, o);
-    y.step(m.ly, fr, h, o);
-  }
-  return 10;
-}
-
-/** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
-function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: number, least: number): number {
-  if (stopOf(m, fr * least, o, still) <= stop) return least;
-  let lo = least;
-  let hi = 1;
-  for (let i = 0; i < 18; i++) {
-    const mid = (lo + hi) / 2;
-    if (stopOf(m, fr * mid, o, still) > stop) lo = mid;
-    else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-
-/** 从静止起步、路长 `d` 的东西多久以后动了超过 `still` 像素（秒）。和 settleTime 一样一步步算。纯函数，测试用。 */
-export function startTime(d: number, freq: number, o: StepOptions, still: number): number {
-  if (d <= still) return 0;
-  const s = new Spring(0);
-  const h = SUB;
-  for (let t = h; t < 10; t += h) {
-    const before = s.x * d;
-    s.step(1, freq, h, o);
-    const after = s.x * d;
-    if (after > still) return t - h + (h * (still - before)) / (after - before);
-  }
-  return 10;
-}
-
-/**
- * 一个整体里，路长 `d` 的那部分怎么走，才和路最长（`far`）的那部分同一刻看着动起来、同一刻看着停住
- * （动了超过、剩下不到 `still` 像素）。返回 [频率倍数, 瞄准点时间常数的倍数]：
- * 先按「看着停住」对齐频率；再把瞄准点的各级一起往小调，让它起步干脆一点去对齐「看着动起来」，最外面那一级最低到 `floor`
- * 秒，够不着就停在那儿（尽量接近）。路最长的、只剩不到 `still` 的不用调。二分着找。纯函数，测试用。
- */
-export function matchPart(d: number, far: number, still: number, freq: number, o: StepOptions, floor: number): [number, number] {
-  if (d <= still || far <= d) return [1, 1];
-  const start = startTime(far, freq, o, still);
-  const stop = settleTime(far, freq, o, still);
-  const paceAt = (k: number): number => paceTo(d, stop, still, freq, scaled(o, k), 1);
-  const startsBy = (k: number): number => startTime(d, freq * paceAt(k), scaled(o, k), still);
-  const outer = (o.aim ?? 0) + (o.lead ?? 0);
-  let lo = outer > 0 ? Math.min(floor / outer, 1) : 1;
-  let hi = 1;
-  if (startsBy(lo) < start) {
-    for (let i = 0; i < 12; i++) {
-      const mid = (lo + hi) / 2;
-      if (startsBy(mid) < start) lo = mid;
-      else hi = mid;
-    }
-  }
-  return [paceAt(lo), lo];
 }
 
 /** 会动的那几段：切过段的是每一段，没切的就是它自己。 */
@@ -428,17 +320,17 @@ function bake(pl: Planned): void {
   const q = reflowProgress(R, s.x);
   const w = 2 * Math.PI * flyFreq() * pl.parts[0].pace;
   const qv = s.v / span;
-  const qa = (w * w * (s.aim - s.x) - 2 * w * s.v) / span;
+  const qa = s.accel(w) / span;
   const e = 1e-3;
   const [lo, mid, hi] = [reflowOffsets(R, q - e), reflowOffsets(R, q), reflowOffsets(R, q + e)];
   pl.parts.forEach((m, i) => {
     [m.x, m.y].forEach((sp, k) => {
       const d1 = (hi[i][k] - lo[i][k]) / (2 * e);
       const d2 = (hi[i][k] - 2 * mid[i][k] + lo[i][k]) / (e * e);
-      const a = w * w * (sp.aim - sp.x) - 2 * w * sp.v + d2 * qv * qv + d1 * qa;
+      const a = sp.accel(w) + d2 * qv * qv + d1 * qa;
       sp.shift(mid[i][k]);
       sp.v += d1 * qv;
-      sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
+      sp.aimFor(a, w);
     });
     m.dx = m.dy = 0;
     reflows.delete(m);
@@ -471,11 +363,6 @@ function replan(ms: Mover[], resting: boolean): void {
   reflowInto(pl);
 }
 
-/** 此刻的加速度（像素每秒²）：横、竖两根弹簧各自的。`w` 是弹簧的角频率。 */
-function accelOf(m: Mover, w: number): Pt {
-  return [w * w * (m.x.aim - m.x.x) - 2 * w * m.x.v, w * w * (m.y.aim - m.y.x) - 2 * w * m.y.v];
-}
-
 /**
  * 给一段定这一程怎么接着走（目标 lx、ly、ls 已经量好）。从静止起步的不用管。半路被接手的（见文件开头「半路被接手」）：
  * 位置和速度接着，横、竖、字号各一根弹簧，各看新目标在哪：在背后（掉头）就从此刻出发、立刻开始刹；还在前面
@@ -485,35 +372,15 @@ function takeOver(m: Mover, resting: boolean, fr: number): void {
   m.hand = undefined;
   if (resting) return;
   const w = 2 * Math.PI * fr;
-  // 三根弹簧此刻的加速度都在接手之前算好：接手会挪瞄准点。
-  const acc = accelOf(m, w);
-  const sa = w * w * (m.s.aim - m.s.x) - 2 * w * m.s.v;
-  m.hand = { x: handOver(m.x, m.lx, acc[0]), y: handOver(m.y, m.ly, acc[1]), s: handOver(m.s, m.ls, sa) };
+  // 三根弹簧此刻的加速度都在接手之前读好：接手会挪瞄准点。
+  const ax = m.x.accel(w);
+  const ay = m.y.accel(w);
+  const as = m.s.accel(w);
+  m.hand = { x: handOver(m.x, m.lx, ax), y: handOver(m.y, m.ly, ay), s: handOver(m.s, m.ls, as) };
 }
 
-/**
- * 半路被接手的一根弹簧（目标 `target`，此刻加速度 `a`）。
- * - 新目标在背后（掉头）：瞄准点从此刻出发、立刻开始刹，不往原处冲。返回 undefined。
- * - 还在前面：瞄准点各级原样接着，它们就是「正往前去」的真实状态，连正在加速的那股劲都在（全从此刻出发的话，四级要穿过
- *   四级才转得过来，正在飞的东西会被拉住、几乎停下再重新加速；把各级摆成「按此刻的速度一直匀速走着」的样子的话，刚起步时那股劲又丢了）。越过新目标的
- *   那几级截到新目标，不照原来的劲冲过头再回来。返回接手那一刻的加速度，频率倍数定下来以后按它摆瞄准点（keep）。
- */
-function handOver(sp: Spring, target: number, a: number): number | undefined {
-  if (sp.v * (target - sp.x) < 0) {
-    sp.release(sp.v);
-    return undefined;
-  }
-  sp.clip(target);
-  return a;
-}
-
-/** 按频率 `fr`（已经乘上这一程最后的倍数）把一根接着走的弹簧的瞄准点摆到让此刻加速度正好是 `a` 的地方，越过 `target` 的截掉。 */
-function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): void {
-  if (a === undefined) return;
-  const w = 2 * Math.PI * fr;
-  sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
-  sp.clip(target);
-}
+/** 这一段的横、竖两根弹簧和它们的终点：往下推它多久停住（whole.ts 的 stopOf、slowTo）用。 */
+const flying = (m: Mover): Flying => ({ x: m.x, y: m.y, tx: m.lx, ty: m.ly, hand: m.hand });
 
 /**
  * 这一程的频率倍数定下来了（一个整体被半路接手时会放慢去等最晚的那部分）：接着走的那几根按最后的倍数摆瞄准点，
@@ -1139,11 +1006,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       // 有部分半路被接手：各部分按平常的手感（频率、瞄准点都是平常的）从此刻往下推，最晚停住的那一刻当共同的停住
       // 时刻；别的放慢去等它（正在飞的最多慢到 slack 倍，从静止起步的只放慢）。谁都不加速。
       for (const { mover: m } of ms) [m.pace, m.aimK] = [1, 1];
-      const own = ms.map(({ mover: m, resting }) => (resting ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(m, fr, aim, ROUTE.still)));
+      const own = ms.map(({ mover: m, resting }) => (resting ? settleTime(left(m), fr, aim, ROUTE.still) : stopOf(flying(m), fr, aim, ROUTE.still)));
       const stop = Math.max(...own);
       ms.forEach(({ mover: m, resting }, i) => {
         if (own[i] >= stop - SUB) return;
-        m.pace = resting ? paceTo(left(m), stop, ROUTE.still, fr, aim, 1) : slowTo(m, stop, fr, aim, ROUTE.still, ROUTE.slack);
+        m.pace = resting ? paceTo(left(m), stop, ROUTE.still, fr, aim, 1) : slowTo(flying(m), stop, fr, aim, ROUTE.still, ROUTE.slack);
       });
       continue;
     }

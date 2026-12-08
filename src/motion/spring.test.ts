@@ -25,6 +25,24 @@ test("掉头：瞄准点不在此刻到新目标这一段上", () => {
   assert.equal(new Spring(10).reversing(20), false, "静止的（瞄准点就在此刻的位置）：不算掉头");
 });
 
+test("此刻的加速度，和把瞄准点摆到让加速度正好是某个数的地方：互为反过来的一步", () => {
+  const w = 2 * Math.PI * 3;
+  const s = new Spring(0);
+  for (let i = 0; i < 6; i++) s.step(100, 3, FRAME);
+  // 走一小步，速度的变化就是加速度乘这一小步（瞄准点这一小步里几乎不动）。
+  const a = s.accel(w);
+  const next = s.clone();
+  next.step(100, 3, 1e-5, { aim: 1e9 });
+  assert.ok(Math.abs((next.v - s.v) / 1e-5 - a) < Math.abs(a) * 1e-3, `读出来 ${a}，走一小步量到 ${(next.v - s.v) / 1e-5}`);
+  // 换一个角频率读同一个瞄准点，加速度就不一样；按原来的加速度重摆瞄准点以后又一样了。位置、速度不动。
+  const slow = w * 0.6;
+  assert.ok(Math.abs(s.accel(slow) - a) > 1);
+  const { x, v } = s;
+  s.aimFor(a, slow);
+  assert.ok(Math.abs(s.accel(slow) - a) < 1e-9);
+  assert.deepEqual([s.x, s.v], [x, v]);
+});
+
 test("出手：一起步最快，每帧走的越来越少，不冲过头", () => {
   const s = new Spring(0);
   s.launch(100, 3);

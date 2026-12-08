@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLY, flyAim, ROUTE } from "./feel.ts";
-import { inView, matchPart, nthSame, offsetFor, paceTo, rollEdge, settleTime, startTime } from "./morph.ts";
+import { inView, nthSame, offsetFor, rollEdge } from "./morph.ts";
 import { Spring } from "./spring.ts";
 
 test("换页交接：离开的淡出加上进来的淡入，任何时刻都不少于 1（页面不会空一下）", () => {
@@ -64,61 +64,6 @@ test("换页飞得不急也不慢：慢半拍的标题一半路在 250 毫秒上
   };
   assert.ok(Math.abs(half(true) - 0.25) < 0.01, `慢半拍的标题一半路 ${(half(true) * 1000).toFixed(0)} 毫秒`);
   assert.ok(half(true) - half(false) > 0.04, `不慢半拍的 ${(half(false) * 1000).toFixed(0)} 毫秒`);
-});
-
-test("多久只剩不到 1 像素：路越长越久，频率越高越快", () => {
-  const t = (d: number, f = FLY.freq) => settleTime(d, f, flyAim(false), 1);
-  assert.equal(t(0.5), 0);
-  assert.ok(t(650) > t(77));
-  assert.ok(t(77, 2) > t(77, 3));
-});
-
-test("多久动了超过 1 像素：路越长越早看得出在动", () => {
-  const t = (d: number) => startTime(d, FLY.freq, flyAim(false), 1);
-  assert.equal(t(0.5), 0);
-  assert.ok(t(650) < t(77));
-});
-
-test("看着同时出发、同时到：路短的部分起步干脆、频率调低，停住对齐到一帧内，起步差不到 20 毫秒（眼睛分不出先后）", () => {
-  const still = 1;
-  const far = 650;
-  const near = 77;
-  const frame = 1 / 120;
-  for (const lag of [false, true]) {
-    const aim = flyAim(lag);
-    const [k, aimK] = matchPart(near, far, still, FLY.freq, aim, ROUTE.sharp);
-    const tight = flyAim(lag, aimK);
-    assert.ok(k < 1 && k > 0.2, `频率倍数 ${k}`);
-    assert.ok(aimK <= 1 && (tight.aim ?? 0) + (tight.lead ?? 0) >= ROUTE.sharp - 1e-12, `瞄准点倍数 ${aimK}`);
-    const stopFar = settleTime(far, FLY.freq, aim, still);
-    const stopNear = settleTime(near, FLY.freq * k, tight, still);
-    assert.ok(Math.abs(stopFar - stopNear) < frame, `看着停住差 ${((stopNear - stopFar) * 1000).toFixed(1)}ms`);
-    const startFar = startTime(far, FLY.freq, aim, still);
-    const startNear = startTime(near, FLY.freq * k, tight, still);
-    assert.ok(startNear - startFar < 0.02, `看着动起来晚了 ${((startNear - startFar) * 1000).toFixed(1)}ms`);
-    // 只调频率、不调瞄准点的话，起步要晚得多：这正是「年份起步慢」
-    const onlyPace = startTime(near, FLY.freq * k, aim, still);
-    assert.ok(onlyPace - startNear > frame, "起步没有变干脆");
-  }
-});
-
-test("看着同时出发、同时到：路最长的那部分、和已经只剩不到 1 像素的，都不用调", () => {
-  assert.deepEqual(matchPart(650, 650, 1, FLY.freq, flyAim(false), ROUTE.sharp), [1, 1]);
-  assert.deepEqual(matchPart(0.5, 650, 1, FLY.freq, flyAim(false), ROUTE.sharp), [1, 1]);
-});
-
-test("迁就别人的停住时刻：从静止起步的那部分求出频率，正好在那一刻只剩不到 1 像素（快一点、慢一点都行）", () => {
-  // 平常的手感下 600 像素 0.57 秒停住、77 像素 0.45 秒。瞄准点那几级不跟着频率变快，停住的时间有下限（频率翻倍 600 像素
-  // 也要 0.48 秒），引擎里也只用它放慢。
-  for (const [d, stop] of [
-    [600, 0.52],
-    [600, 0.9],
-    [77, 0.6],
-  ] as const) {
-    const k = paceTo(d, stop, 1, FLY.freq, flyAim(false), 2);
-    const t = settleTime(d, FLY.freq * k, flyAim(false), 1);
-    assert.ok(Math.abs(t - stop) < 1 / 120, `路长 ${d}、要在 ${stop}s 停住，实际 ${t.toFixed(3)}s`);
-  }
 });
 
 test("卷开的边：进度 0 什么都看不见，进度 1 卷过屏幕上看得见的那一段再加软边；只卷屏幕上那一段", () => {

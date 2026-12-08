@@ -132,6 +132,16 @@ export class Spring {
     for (let j = 0; j < this.pre.length; j++) this.pre[j] = cut(this.pre[j]);
   }
 
+  /** 此刻的加速度（阻尼比 1、角频率 `w` 时）。 */
+  accel(w: number): number {
+    return w * w * (this.aim - this.x) - 2 * w * this.v;
+  }
+
+  /** 把弹簧直接追的那一级瞄准点摆到让此刻加速度正好是 `a` 的地方（阻尼比 1、角频率 `w`）。前面几级不动。 */
+  aimFor(a: number, w: number): void {
+    this.aim = this.x + (a + 2 * w * this.v) / (w * w);
+  }
+
   /**
    * 换去 `target` 是不是掉头：瞄准点不在「此刻的位置到新目标」这一段上（它还在往原处去）。掉头时接着调 release，
    * 瞄准点从此刻出发，不留往原处去的那股劲；不是掉头就原样接着走，往前拉的劲还在。

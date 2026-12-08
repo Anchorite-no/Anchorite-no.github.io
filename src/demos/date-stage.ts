@@ -3,10 +3,10 @@
 // 同一个舞台有十套做法（ROUNDS，在 date-stage/rounds.ts），每一套是网站在某一轮时的样子：从整页淡出淡入开始，一轮一轮改到现在。
 // 文章里每一轮放一个舞台（.md 里写 ```stage 代码块，构建时换成舞台的 HTML，见 src/markdown/stage.ts；样子在
 // src/styles/date-stage.css），后面几轮还能切到上一轮，在同一个地方来回比。
-// 动的部分和 src/motion/morph.ts 是同一套整体对齐算法（settleTime / paceTo / matchPart），手感是那一轮时的样子：
-// 第 1 到 8 轮换页和全站别处同一根弹簧（瞄准点一级，feel.ts 的 move、aim）；第 9 轮和网站现在一样走 FLY（feel.ts 的
-// flyFreq、flyAim：瞄准点四级，起步慢、中间快、快到了减速，加速和减速时长更接近），半路接手也照 morph.ts 的 handOver：
-// 掉头立刻刹，同向各级原样接着、越过新目标的截掉。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
+// 动的部分和换页的引擎（src/motion/morph.ts）用的是同一份算法（src/motion/whole.ts：整体怎么对齐、半路怎么接手），
+// 手感是那一轮时的样子：第 1 到 8 轮换页和全站别处同一根弹簧（瞄准点一级，feel.ts 的 move、aim）；第 9 轮和网站现在一样
+// 走 FLY（feel.ts 的 flyFreq、flyAim：瞄准点四级，起步慢、中间快、快到了减速，加速和减速时长更接近），半路接手也是
+// whole.ts 的 handOver：掉头立刻刹，同向各级原样接着、越过新目标的截掉。舞台是一个固定的盒子，没有网站上滚动、两头看不看得见、排版晚到那些情况，
 // 所以只走直线、不切段（标题在舞台里只占一行）。
 //
 // 同一个东西不换人：标题、月日、年份各是一个节点。飞的时候从它所在的位置（data-home）拿出来放进飞行层，
@@ -31,9 +31,9 @@
 
 import { boost, feel, flyAim, flyFreq, moveFreq, ROUTE } from "../motion/feel.ts";
 import { run, stop, type Tick } from "../motion/loop.ts";
-import { matchPart, paceTo, settleTime } from "../motion/morph.ts";
 import { pressable } from "../motion/press.ts";
 import { Spring, SUB, type StepOptions } from "../motion/spring.ts";
+import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, stopOf } from "../motion/whole.ts";
 import { LiveElement, defineElement } from "../site/live-element.ts";
 import { ROUNDS, type Round } from "./date-stage/rounds.ts";
 
@@ -152,62 +152,6 @@ const copyOf = (of: HTMLElement): HTMLElement => {
   c.textContent = of.textContent;
   return c;
 };
-
-/**
- * 第 9 轮半路被接手的一根弹簧（和 morph.ts 的 handOver 一样）。新目标在背后（掉头）：瞄准点连同前面几级从此刻出发、
- * 立刻开始刹，返回 undefined。还在前面（同向）：各级原样接着，那是「正往前去」的真实状态（全从此刻出发的话，四级要一级级
- * 传过去，正在飞的东西会被拉住、几乎停下再加速）；越过新目标的那几级截到新目标（不然照原来的劲冲过头再回来）。
- * 返回接手那一刻的加速度（`w` 是它一直在用的角频率），频率倍数定下来以后按它摆瞄准点（aimAt），加速度接得上。
- */
-function handOver(sp: Spring, target: number, w: number): number | undefined {
-  if (sp.v * (target - sp.x) < 0) {
-    sp.release(sp.v);
-    return undefined;
-  }
-  const a = w * w * (sp.aim - sp.x) - 2 * w * sp.v;
-  sp.clip(target);
-  return a;
-}
-
-/** 按频率 `fr`（已经乘上这一程最后的倍数）把一根接着走的弹簧的瞄准点摆到让此刻加速度正好是 `a` 的地方，越过 `target` 的截掉。 */
-function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): void {
-  if (a === undefined) return;
-  const w = 2 * Math.PI * fr;
-  sp.aim = sp.x + (a + 2 * w * sp.v) / (w * w);
-  sp.clip(target);
-}
-
-/**
- * 直线走的一段，照它此刻的状态（位置、速度、瞄准点连同前面几级）用频率 `fr`、瞄准点 `o` 往下走，多久以后只剩不到
- * `still` 像素（秒）。用弹簧的副本算；同向接着走的那几根，副本先按这个频率摆好瞄准点（和真的一样）。和 morph.ts 里
- * 同名的那个一样。
- */
-function stopOf(m: Mover, fr: number, o: StepOptions, still: number): number {
-  const h = SUB;
-  const x = m.x.clone();
-  const y = m.y.clone();
-  aimAt(x, m.hand?.x, m.tx, fr);
-  aimAt(y, m.hand?.y, m.ty, fr);
-  for (let t = 0; t < 10; t += h) {
-    if (Math.hypot(m.tx - x.x, m.ty - y.x) < still) return t;
-    x.step(m.tx, fr, h, o);
-    y.step(m.ty, fr, h, o);
-  }
-  return 10;
-}
-
-/** 正在动的这一段，频率乘多少（`least` 到 1 之间）才在 `stop` 秒时只剩不到 `still` 像素；够不着就停在 `least`。 */
-function slowTo(m: Mover, stop: number, fr: number, o: StepOptions, still: number, least: number): number {
-  if (stopOf(m, fr * least, o, still) <= stop) return least;
-  let lo = least;
-  let hi = 1;
-  for (let i = 0; i < 18; i++) {
-    const mid = (lo + hi) / 2;
-    if (stopOf(m, fr * mid, o, still) > stop) lo = mid;
-    else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
 
 class DateStage extends LiveElement {
   #round = 0;
@@ -576,7 +520,7 @@ class DateStage extends LiveElement {
         // 第 9 轮半路被接手：位置和速度接着；横、竖、字号三根各看新目标，掉头的立刻刹，同向的各级接着走（见 handOver）。
         // 加速度按它一直在用的频率读（这一程的倍数还没重新定）。
         const w = 2 * Math.PI * fr * m.pace;
-        m.hand = { x: handOver(m.x, m.tx, w), y: handOver(m.y, m.ty, w), s: handOver(m.s, m.ts, w) };
+        m.hand = { x: handOver(m.x, m.tx, m.x.accel(w)), y: handOver(m.y, m.ty, m.y.accel(w)), s: handOver(m.s, m.ts, m.s.accel(w)) };
       } else if (R.grab) {
         // 第 8 轮半路被接手：位置和速度接着，瞄准点从此刻出发（不留「还想往原处去」的那股劲）。
         m.x.release(m.x.v);
