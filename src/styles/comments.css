@@ -473,29 +473,29 @@
   height: 30px;
 }
 
-.cm-tools,
-.cm-field-row {
+.cm-tools {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
-  transition: opacity var(--ms-calm) var(--ease-calm);
-}
-
-.cm-tools {
   gap: 2px;
   overflow: hidden;
 }
 
-/* 只给输入框那一行：它有描边，边缘看得见，左边的缝补到和右边、下边一样（--foot-pad）。
-   工具栏不补，图标要和上面那行字的左端对齐（见 .cm-foot）。 */
-.cm-field-row {
-  left: calc(var(--foot-pad) - var(--foot-pad-left));
+/* 链接、公式的输入框开着：工具让给它，不让点。透明度由 compose.ts 按输入框的边沿走到哪画。 */
+.cm-tools.off {
+  pointer-events: none;
 }
 
-.cm-tools.off,
-.cm-field-row:not(.on) {
-  opacity: 0;
+/* 链接、公式的输入框那一层：输入框从被点的按钮长出来（左右边沿由 compose.ts 的弹簧画），停在这一层的整行。
+   只给这一层补左边：输入框有描边，边缘看得见，左边的缝补到和右边、下边一样（--foot-pad）。工具栏不补，图标要和上面
+   那行字的左端对齐（见 .cm-foot）。超出这一行的裁掉，和工具栏一样（窄屏上排不下的工具藏在右边，从那儿长出来的也从
+   那儿进来）。 */
+.cm-field-row {
+  position: absolute;
+  inset: 0;
+  left: calc(var(--foot-pad) - var(--foot-pad-left));
+  overflow: clip;
   pointer-events: none;
 }
 
@@ -537,23 +537,67 @@
   stroke-linecap: round;
 }
 
+/* 输入框的外形（底色、描边、圆角），里面是按钮挪过来的图标和真正打字的 input。开着停在整行（这里的 left、width），
+   开收的路上 left、width 由 compose.ts 每帧写。
+   收着的样子就是那个按钮本身：透明、没有描边，按钮按下、悬停的底色从底下透上来；开着是白底加一圈描边，由这里的过渡
+   长出来、褪回去（颜色是状态）。 */
 .cm-field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
   width: 100%;
   height: 30px;
-  padding: 0 10px;
-  border: 0;
-  /* 和工具、「发送」一样的圆角；文末的框按它定了框的圆角，贴着左下角也同心。 */
+  overflow: clip;
+  /* 和工具、「发送」一样的圆角：一开始和按钮的方块完全重合；文末的框按它定了框的圆角，贴着左下角也同心。 */
   border-radius: var(--btn-r);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  /* 前缀的图标是在用的那个工具：墨色，和按下了的工具（aria-pressed）一样。 */
+  color: var(--ink);
+  visibility: hidden;
+  transition:
+    background-color var(--ms-calm) var(--ease-calm),
+    box-shadow var(--ms-calm) var(--ease-calm);
+}
+
+.cm-field[data-live] {
+  visibility: visible;
+}
+
+/* 只有开着的接指针（收回去的路上手落到底下的按钮上），并且在上层（一个在收、另一个在开时盖住在收的那个）。 */
+.cm-field[data-on] {
+  z-index: 1;
+  pointer-events: auto;
   background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.cm-field[data-on]:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+/* 和在按钮里一样：30 的方块里居中，离左边 (30 − 16) / 2。 */
+.cm-field .cm-icon-tool {
+  margin-left: 7px;
+}
+
+.cm-field-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  /* 左边接着图标，空 4（和「发送」里气泡和字之间一样）；右边照旧 10。 */
+  padding: 0 10px 0 4px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 0.875rem;
 }
 
-.cm-field:focus {
+.cm-field-input:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent);
 }
 
 /* 发送按钮里带着气泡的图标；按钮本身贴着框的右下角。圆角和工具按钮一样（原来按框 10 − 缝 8 算成 2，同一排一个 2、
