@@ -8,14 +8,11 @@
 // 正式的站上地址设成空：不开评论（没有入口，正文照常）。不设就用线上那个服务。
 
 import { COMMENTS_SERVICE } from "../../config.ts";
-import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
-import { threadKey } from "../../lib/thread.ts";
+import type { Author, Comment, Grant, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
+import { COMMENT_FIELDS, emptyThread, LOGIN_HASH, LOGIN_MESSAGE, threadKey, toComment } from "../../lib/thread.ts";
 
-export interface Me {
-  login: string;
-  avatar: string;
-  url: string;
-}
+/** 登录的人。 */
+export type Me = Author;
 
 /**
  * 出错的种类：network 连不上（能重试）；login 要（重新）登录；cancel 读者自己把登录窗口关了（不算错，回到原样）；
@@ -153,7 +150,7 @@ class Fake implements Api {
     const key = threadKey(ref);
     let t = s.threads.find((x) => x.key === key);
     if (!t) {
-      t = { id: `D_${Math.random().toString(36).slice(2)}`, number: s.threads.length + 1, url: "https://github.com/", key, ref, hearts: 0, commentCount: 0, comments: [] };
+      t = emptyThread(key, ref, { id: `D_${Math.random().toString(36).slice(2)}`, number: s.threads.length + 1, url: "https://github.com/" });
       s.threads.push(t);
       this.write(s);
     }
@@ -217,36 +214,11 @@ class Fake implements Api {
 
 // ---------------------------------------------------------------- 真的
 
-interface Grant {
-  token: string;
-  expiresAt: number;
-  refresh: string;
-  refreshExpiresAt: number;
-}
-
 interface Saved extends Grant {
   me: Me;
 }
 
 const AUTH = "anchorite-comments-auth";
-const COMMENT_FIELDS = `id url createdAt isMinimized bodyHTML authorAssociation
-  author { login avatarUrl url }
-  reactionGroups { content reactors { totalCount } }`;
-
-function toComment(c: any): Comment {
-  return {
-    id: c.id,
-    url: c.url,
-    author: c.author ? { login: c.author.login, avatar: c.author.avatarUrl, url: c.author.url } : null,
-    owner: c.authorAssociation === "OWNER",
-    createdAt: c.createdAt,
-    html: c.bodyHTML,
-    hearts: c.reactionGroups?.find((g: any) => g.content === "HEART")?.reactors?.totalCount ?? 0,
-    minimized: c.isMinimized,
-    replyCount: 0,
-    replies: [],
-  };
-}
 
 class Real implements Api {
   private readonly base: string;
@@ -361,10 +333,10 @@ class Real implements Api {
         clearInterval(poll);
       };
       const onMessage = (e: MessageEvent) => {
-        if (e.origin !== origin || !e.data?.anchoriteLogin) return;
+        if (e.origin !== origin || !e.data?.[LOGIN_MESSAGE]) return;
         stop();
         (e.source as Window | null)?.close();
-        const g = e.data.anchoriteLogin as Grant & { error?: string };
+        const g = e.data[LOGIN_MESSAGE] as Grant & { error?: string };
         if (g.error) reject(new ApiError(g.error, "login"));
         else this.adopt(g).then(resolve, reject);
       };
@@ -389,7 +361,7 @@ class Real implements Api {
   }
 
   async resume(): Promise<Me | null> {
-    const m = /^#comments-login=([^&]*)$/.exec(location.hash);
+    const m = new RegExp(`^#${LOGIN_HASH}=([^&]*)$`).exec(location.hash);
     if (!m) return null;
     history.replaceState(history.state, "", location.pathname + location.search);
     if (!m[1]) return this.me();
@@ -409,7 +381,7 @@ class Real implements Api {
       headers: { "content-type": "application/json", authorization: `Bearer ${t}` },
       body: JSON.stringify(ref),
     });
-    return { id: r.id, number: r.number, url: r.url, key: r.key, ref, hearts: 0, commentCount: 0, comments: [] };
+    return emptyThread(r.key, ref, r);
   }
 
   async comment(threadId: string, body: string, replyTo?: string): Promise<Comment> {

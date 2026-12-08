@@ -4,7 +4,7 @@
 
 import { findQuote } from "../../lib/anchor.ts";
 import type { Comment, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
-import { threadKey } from "../../lib/thread.ts";
+import { emptyThread, threadKey } from "../../lib/thread.ts";
 import { ApiError, type Api, type Me } from "./api.ts";
 import type { Auth, Composer } from "./compose.ts";
 import type { TextMap } from "./text.ts";
@@ -172,7 +172,7 @@ export function sentence(p: Page, ref: QuoteThread): Thread {
   const key = threadKey(ref);
   const have = p.data.quotes.find((t) => t.key === key);
   if (have) return have;
-  const t: Thread = { id: "", number: 0, url: "", key, ref, hearts: 0, commentCount: 0, comments: [] };
+  const t = emptyThread(key, ref);
   p.data.quotes.push(t);
   const at = findQuote(p.map.text, ref);
   if (at !== null) p.anchors.set(key, { key, thread: t, start: at, end: at + ref.quote.length });
@@ -195,7 +195,7 @@ export function takeLikes(p: Page, set: LikeSet): void {
   p.mine = mine;
   for (const ref of set.quotes) {
     const key = threadKey(ref);
-    if (!p.data.quotes.some((t) => t.key === key)) p.data.quotes.push({ id: "", number: 0, url: "", key, ref, hearts: 0, commentCount: 0, comments: [] });
+    if (!p.data.quotes.some((t) => t.key === key)) p.data.quotes.push(emptyThread(key, ref));
   }
 }
 

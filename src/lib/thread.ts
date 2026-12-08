@@ -184,6 +184,66 @@ export interface PostThreads {
   quotes: Thread[];
 }
 
+/**
+ * 一个还没有评论的帖子。`at`：GitHub 上的那个帖子（刚开的）；不给是页面上先有、GitHub 上还没开的（先喜欢了一句、
+ * 正要发第一条评论），id 是空的。
+ */
+export function emptyThread(key: string, ref: ThreadRef, at: { id: string; number: number; url: string } = { id: "", number: 0, url: "" }): Thread {
+  return { id: at.id, number: at.number, url: at.url, key, ref, hearts: 0, commentCount: 0, comments: [] };
+}
+
+// ---- GitHub 上的一条评论怎么读：登录服务读列表、浏览器发完评论读回来，用同一份 ----
+
+/** GraphQL 里一条评论要的字段。 */
+export const COMMENT_FIELDS = `id url createdAt isMinimized bodyHTML authorAssociation
+  author { login avatarUrl url }
+  reactionGroups { content reactors { totalCount } }`;
+
+/** GitHub 回来的一条评论（COMMENT_FIELDS 那些字段；读列表时还带着它的回复）。 */
+export interface GitHubComment {
+  id: string;
+  url: string;
+  createdAt: string;
+  isMinimized: boolean;
+  bodyHTML: string;
+  authorAssociation: string;
+  author: { login: string; avatarUrl: string; url: string } | null;
+  reactionGroups?: { content: string; reactors?: { totalCount?: number } }[];
+  replies?: { totalCount?: number; nodes?: GitHubComment[] };
+}
+
+export function toComment(c: GitHubComment): Comment {
+  return {
+    id: c.id,
+    url: c.url,
+    author: c.author ? { login: c.author.login, avatar: c.author.avatarUrl, url: c.author.url } : null,
+    owner: c.authorAssociation === "OWNER",
+    createdAt: c.createdAt,
+    html: c.bodyHTML,
+    hearts: c.reactionGroups?.find((g) => g.content === "HEART")?.reactors?.totalCount ?? 0,
+    minimized: c.isMinimized,
+    replyCount: c.replies?.totalCount ?? 0,
+    replies: (c.replies?.nodes ?? []).map(toComment),
+  };
+}
+
+// ---- 登录：登录服务交给浏览器的东西，和两边约好的两个名字 ----
+
+/** 登录换来的东西，交给读者的浏览器。时间都换成绝对的毫秒，浏览器好判断过没过期。 */
+export interface Grant {
+  token: string;
+  /** 令牌什么时候过期（GitHub App 的用户令牌 8 小时）。0 表示不过期。 */
+  expiresAt: number;
+  refresh: string;
+  refreshExpiresAt: number;
+}
+
+/** 小窗口登录好了，用 postMessage 把 Grant（没登录上是 { error }）交给原来那页：消息里的键。 */
+export const LOGIN_MESSAGE = "anchoriteLogin";
+
+/** 整页去登录的，回文章时网址 # 后面带着一次性的码：「#comments-login=码」。 */
+export const LOGIN_HASH = "comments-login";
+
 // ---- 喜欢：不登录也能点，登录服务记数（server/comments/likes.ts） ----
 //
 // 用户定的（2026-12-07）：喜欢只是点一下表个态，先登录太重；写评论要公开署名，才要登录。所以喜欢不再是 GitHub 上的心，

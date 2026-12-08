@@ -1,7 +1,7 @@
 // 登录服务里和 GitHub 打交道的部分：用 GitHub App 的身份读帖子、开帖子；替读者拿令牌、续令牌；认出令牌是谁的。
 // 读者的评论、回复、喜欢不经过这里：读者的浏览器拿着自己的令牌直接去 GitHub。
 
-import { parseThreadBody, threadBody, threadKey, threadTitle, type Comment, type PostThreads, type Thread, type ThreadRef } from "../../src/lib/thread.ts";
+import { COMMENT_FIELDS, emptyThread, parseThreadBody, threadBody, threadKey, threadTitle, toComment, type PostThreads, type Thread, type ThreadRef } from "../../src/lib/thread.ts";
 import { appJwt, toGrant, type Grant } from "./logic.ts";
 
 export interface Config {
@@ -46,11 +46,7 @@ async function call(url: string, init: RequestInit): Promise<any> {
   return body;
 }
 
-const COMMENT = `id url createdAt isMinimized bodyHTML authorAssociation
-  author { login avatarUrl url }
-  reactionGroups { content reactors { totalCount } }`;
-
-const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: String) {
+const LIST =`query($owner: String!, $repo: String!, $category: ID!, $after: String) {
   repository(owner: $owner, name: $repo) {
     discussions(first: 50, after: $after, categoryId: $category, orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo { hasNextPage endCursor }
@@ -59,7 +55,7 @@ const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: Str
         reactionGroups { content reactors { totalCount } }
         comments(first: 30) {
           totalCount
-          nodes { ${COMMENT} replies(first: 10) { totalCount nodes { ${COMMENT} } } }
+          nodes { ${COMMENT_FIELDS} replies(first: 10) { totalCount nodes { ${COMMENT_FIELDS} } } }
         }
       }
     }
@@ -67,21 +63,6 @@ const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: Str
 }`;
 
 const hearts = (groups: any[] | undefined) => groups?.find((g) => g.content === "HEART")?.reactors?.totalCount ?? 0;
-
-function toComment(c: any): Comment {
-  return {
-    id: c.id,
-    url: c.url,
-    author: c.author ? { login: c.author.login, avatar: c.author.avatarUrl, url: c.author.url } : null,
-    owner: c.authorAssociation === "OWNER",
-    createdAt: c.createdAt,
-    html: c.bodyHTML,
-    hearts: hearts(c.reactionGroups),
-    minimized: c.isMinimized,
-    replyCount: c.replies?.totalCount ?? 0,
-    replies: (c.replies?.nodes ?? []).map(toComment),
-  };
-}
 
 export class GitHub {
   private readonly cfg: Config;
@@ -258,7 +239,7 @@ export class GitHub {
       );
       this.list = null;
       const d = data.createDiscussion.discussion;
-      return { id: d.id, number: d.number, url: d.url, key, ref, hearts: 0, commentCount: 0, comments: [] };
+      return emptyThread(key, ref, d);
     })();
     this.opening.set(key, p);
     p.finally(() => this.opening.delete(key)).catch(() => {});

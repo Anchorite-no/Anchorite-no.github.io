@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkLike, checkRef, commentLikeKey, hash, isReader, normalize, parseThreadBody, QUOTE, quoteHref, threadBody, threadKey, threadTitle, type QuoteThread } from "./thread.ts";
+import {
+  checkLike,
+  checkRef,
+  commentLikeKey,
+  emptyThread,
+  hash,
+  isReader,
+  normalize,
+  parseThreadBody,
+  QUOTE,
+  quoteHref,
+  threadBody,
+  threadKey,
+  threadTitle,
+  toComment,
+  type QuoteThread,
+} from "./thread.ts";
 
 const site = "https://example.github.io";
 const q: QuoteThread = {
@@ -72,6 +88,49 @@ test("外面送来的描述：收拾空白，截短前后文，坏的说清楚�
   assert.equal(typeof checkRef({ kind: "post", post: "a b" }), "string");
   assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "   ", prefix: "", suffix: "" }), "string");
   assert.equal(typeof checkRef({ kind: "quote", post: "a", quote: "字".repeat(QUOTE.max + 1), prefix: "", suffix: "" }), "string");
+});
+
+test("GitHub 的一条评论：读列表时带着回复；发完读回来的没有回复那一段，回复数是 0", () => {
+  const raw = {
+    id: "DC_1",
+    url: "https://github.com/x/y/discussions/1#discussioncomment-1",
+    createdAt: "2026-12-08T00:00:00Z",
+    isMinimized: false,
+    bodyHTML: "<p>好</p>",
+    authorAssociation: "OWNER",
+    author: { login: "a", avatarUrl: "https://avatars.example/a", url: "https://github.com/a" },
+    reactionGroups: [
+      { content: "THUMBS_UP", reactors: { totalCount: 2 } },
+      { content: "HEART", reactors: { totalCount: 3 } },
+    ],
+  };
+  assert.deepEqual(toComment(raw), {
+    id: "DC_1",
+    url: raw.url,
+    author: { login: "a", avatar: "https://avatars.example/a", url: "https://github.com/a" },
+    owner: true,
+    createdAt: raw.createdAt,
+    html: "<p>好</p>",
+    hearts: 3,
+    minimized: false,
+    replyCount: 0,
+    replies: [],
+  });
+  // 回复：账号注销了的没有作者；没有人点过心的没有那一组。一共 12 条、这一页只取到 1 条。
+  const reply = { ...raw, id: "DC_2", author: null, authorAssociation: "NONE", reactionGroups: undefined };
+  const top = toComment({ ...raw, replies: { totalCount: 12, nodes: [reply] } });
+  assert.equal(top.replyCount, 12);
+  assert.deepEqual(
+    top.replies.map((r) => [r.id, r.author, r.owner, r.hearts, r.replies.length]),
+    [["DC_2", null, false, 0, 0]],
+  );
+});
+
+test("还没有评论的帖子：没开的 id 是空的；刚开的带着 GitHub 上的 id、编号、网址，多带的字段不进去", () => {
+  const key = threadKey(q);
+  assert.deepEqual(emptyThread(key, q), { id: "", number: 0, url: "", key, ref: q, hearts: 0, commentCount: 0, comments: [] });
+  const fromService = { id: "D_1", number: 7, url: "https://github.com/x/y/discussions/7", key: "别的名字" };
+  assert.deepEqual(emptyThread(key, q, fromService), { id: "D_1", number: 7, url: fromService.url, key, ref: q, hearts: 0, commentCount: 0, comments: [] });
 });
 
 test("喜欢：整篇、一句话、一条评论的键；一句话要带着对得上的原文", () => {

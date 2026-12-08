@@ -2,6 +2,7 @@
 // 都是给输入看输出，测试在 logic.test.ts。
 
 import { createPrivateKey, sign } from "node:crypto";
+import { LOGIN_HASH, LOGIN_MESSAGE, type Grant } from "../../src/lib/thread.ts";
 
 const b64url = (buf: Buffer | string) => Buffer.from(buf).toString("base64url");
 
@@ -145,14 +146,8 @@ export class TtlMap<V> {
   }
 }
 
-/** 登录换来的东西，交给读者的浏览器。时间都换成绝对的毫秒，浏览器好判断过没过期。 */
-export interface Grant {
-  token: string;
-  /** 令牌什么时候过期（GitHub App 的用户令牌 8 小时）。0 表示不过期。 */
-  expiresAt: number;
-  refresh: string;
-  refreshExpiresAt: number;
-}
+/** 登录换来的东西，交给读者的浏览器（前端也认这个形状，定义在 src/lib/thread.ts）。 */
+export type { Grant };
 
 /** GitHub 换令牌时的错 → 读者看得懂的一句话（英文原文只进日志）。 */
 const GRANT_ERROR: Record<string, string> = {
@@ -246,15 +241,15 @@ const back = (text, href, carry) => {
 if (o.error) {
   msg.textContent = "没登录上：" + o.error + "。";
   back("回到文章", o.back, false);
-  if (window.opener && o.sure) window.opener.postMessage({ anchoriteLogin: { error: o.error } }, o.origin);
+  if (window.opener && o.sure) window.opener.postMessage({ ${LOGIN_MESSAGE}: { error: o.error } }, o.origin);
 } else if (window.opener && o.grant) {
-  window.opener.postMessage({ anchoriteLogin: o.grant }, o.origin);
+  window.opener.postMessage({ ${LOGIN_MESSAGE}: o.grant }, o.origin);
   setTimeout(() => {
     msg.textContent = "登录好了，但原来那页文章没有反应（可能关了或换了一篇）。";
-    back("回到文章接着登录", o.back + "#comments-login=" + encodeURIComponent(o.code || ""), true);
+    back("回到文章接着登录", o.back + "#${LOGIN_HASH}=" + encodeURIComponent(o.code || ""), true);
   }, 2000);
 } else if (o.code) {
-  location.replace(o.back + "#comments-login=" + encodeURIComponent(o.code));
+  location.replace(o.back + "#${LOGIN_HASH}=" + encodeURIComponent(o.code));
 } else {
   location.replace(o.back);
 }
