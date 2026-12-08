@@ -70,6 +70,10 @@ test("没发出去、框已经关了：字记回草稿，后来又写的接在�
   p.drafts.set("k", "第一段");
   keepFailed(p, "k", "第一段", why);
   assert.equal(p.drafts.get("k"), "第一段");
+  // 草稿里已经带着这一段、后面又接着写了：草稿原样留着，后写的不丢。
+  p.drafts.set("k", "第一段，又接着写的");
+  keepFailed(p, "k", "第一段", why);
+  assert.equal(p.drafts.get("k"), "第一段，又接着写的");
 });
 
 test("读者自己关了登录窗口：字照样记回去，但不算失败", () => {

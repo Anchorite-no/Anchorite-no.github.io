@@ -32,8 +32,8 @@ export function keepFailed(p: Page, key: string, text: string, e: unknown): void
     return;
   }
   const had = p.drafts.get(key);
-  // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。
-  p.drafts.set(key, had && had !== text && !had.includes(text) ? [had, text].join(String.fromCharCode(10, 10)) : text);
+  // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。草稿里已经带着这一段（在它后面又接着写了）：草稿原样留着。
+  p.drafts.set(key, !had ? text : had.includes(text) ? had : [had, text].join(String.fromCharCode(10, 10)));
   if (!cancel) p.failed.set(key, e);
 }
 
