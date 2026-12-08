@@ -9,17 +9,17 @@ export function initNavLine(): void {
   if (!nav || !ul) return;
   const items = [...nav.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
   const line = new Follower(ul, nav);
-  const current = () => {
-    const section = document.querySelector<HTMLElement>("main[data-swap]")?.dataset.section;
-    return items.find((a) => a.dataset.section === section) ?? items[0];
-  };
-  line.place(current());
+  const section = () => document.querySelector<HTMLElement>("main[data-swap]")?.dataset.section;
+  // 线停在这一页所属的那一栏下面；哪一栏都不属于的页面（实验室不在顶栏上）停在第一栏下面。
+  const under = () => items.find((a) => a.dataset.section === section()) ?? items[0];
+  line.place(under());
   onRoute(() => {
-    const now = current();
+    // 「当前」只标真的属于的那一栏，和直接打开这一页时模板给的一样（Site.astro）。
+    const here = section();
     for (const a of items) {
-      if (a === now) a.setAttribute("aria-current", "true");
+      if (a.dataset.section === here) a.setAttribute("aria-current", "true");
       else a.removeAttribute("aria-current");
     }
-    line.to(now);
+    line.to(under());
   });
 }
