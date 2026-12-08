@@ -1,4 +1,5 @@
 import { initPress } from "../motion/press.ts";
+import { onRoute } from "../motion/route.ts";
 import { initEdge, initLocked } from "./edge.ts";
 import { initFling } from "./fling.ts";
 import { initPanel } from "./panel.ts";
@@ -37,4 +38,4 @@ function boot(): void {
 }
 
 boot();
-addEventListener("route", boot);
+onRoute(boot);

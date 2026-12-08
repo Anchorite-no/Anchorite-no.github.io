@@ -5,6 +5,7 @@
 // 整页去登录回来的（小窗口被拦了）：网址上带着 #comments-login，拿它换令牌；登录前写着的字照记下的放回原来那一块。
 // 小窗口登录，原来那页还停在同一篇上时，带过来的只是 # 后面那截、页面不重新加载：hashchange 也听。
 
+import { onRoute } from "../../motion/route.ts";
 import { ApiError, makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
 import type { Composer } from "./compose.ts";
@@ -218,4 +219,4 @@ function init(): void {
 }
 
 init();
-addEventListener("route", init);
+onRoute(init);

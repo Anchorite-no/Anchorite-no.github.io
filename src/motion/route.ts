@@ -549,6 +549,21 @@ async function go(
   dispatchEvent(new CustomEvent("route", { detail: url }));
 }
 
+declare global {
+  interface WindowEventMap {
+    /** 换页完成了：新的一页已经在文档里，焦点也放好了。detail 是新的网址。 */
+    route: CustomEvent<URL>;
+  }
+}
+
+/**
+ * 换页完成了（新的一页已经在文档里）叫 `fn`。常驻的东西靠它跟上新的一页；只在某种页面上有的（文章左边的轴、评论、
+ * 实验室）每次找一下此刻的那一页，是它的就接上。新页面放进文档之前要先摆好的，挂在 morph.ts 的 onArrive 上。
+ */
+export function onRoute(fn: () => void): void {
+  addEventListener("route", () => fn());
+}
+
 /**
  * 往前打开的是列表（身后没有它，比如直接打开的文章点了顶栏的「文章」）：滚到让刚离开的那一篇那一行露出来，标题看得见就飞回去。
  * 不是列表、或者列表里没有那一篇，就是顶上。新页面已经排好、还没滚的时候量。

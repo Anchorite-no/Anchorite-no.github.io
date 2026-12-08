@@ -16,7 +16,7 @@ import { hereAt, scrollAt, spreadStops, swell } from "../motion/axis.ts";
 import { moveAim, moveFreq, RAIL } from "../motion/feel.ts";
 import { run } from "../motion/loop.ts";
 import { raisedHere, yieldScroll } from "../motion/raise.ts";
-import { anchorTop, pushJump, setScroller } from "../motion/route.ts";
+import { anchorTop, onRoute, pushJump, setScroller } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
 let stop: (() => void) | null = null;
@@ -494,4 +494,4 @@ function initMarks(rail: HTMLElement, on: { signal: AbortSignal; passive: boolea
 }
 
 init();
-addEventListener("route", init);
+onRoute(init);

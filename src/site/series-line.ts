@@ -15,7 +15,7 @@ import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
 import { lendSource } from "../motion/morph.ts";
 import { initPress } from "../motion/press.ts";
-import { pageKey, shouldHandle } from "../motion/route.ts";
+import { onRoute, pageKey, shouldHandle } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 import { readFraction } from "./progress.ts";
 import { stored, stringList } from "./storage.ts";
@@ -252,7 +252,7 @@ export function initSeriesLine(): void {
   const head = document.querySelector<HTMLElement>(".site-head");
   if (!head) return;
   sync(head, true);
-  addEventListener("route", () => sync(head, false));
+  onRoute(() => sync(head, false));
   addEventListener("scroll", follow, { passive: true });
   addEventListener("resize", follow);
   const body = document.querySelector(".site-body");

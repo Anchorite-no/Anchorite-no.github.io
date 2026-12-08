@@ -9,6 +9,7 @@
 
 import { moveAim, moveFreq } from "../motion/feel.ts";
 import { run, type Tick } from "../motion/loop.ts";
+import { onRoute } from "../motion/route.ts";
 import { Spring } from "../motion/spring.ts";
 
 /** 读了几成：滚了多远 ÷ 滚到正文底边碰到屏幕底边要滚多远。 */
@@ -68,7 +69,7 @@ export function initProgress(): void {
   const body = document.querySelector(".site-body");
   if (body) new ResizeObserver(follow).observe(body);
 
-  addEventListener("route", () => {
+  onRoute(() => {
     const to = goal();
     // 正在走又换了页，往回走（掉头）：瞄准点从此刻出发，速度接着。
     if (springing && len.reversing(to)) len.release(len.v);

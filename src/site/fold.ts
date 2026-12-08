@@ -120,6 +120,44 @@ function toggle(d: HTMLDetailsElement): void {
   d.dispatchEvent(new CustomEvent("fold", { bubbles: true, detail: s.goal }));
 }
 
+declare global {
+  interface HTMLElementEventMap {
+    /** 一个折叠块被点了（见 toggle）。detail 是要去的那一头：1 打开，0 收起。冒泡。 */
+    fold: CustomEvent<0 | 1>;
+  }
+  interface DocumentEventMap {
+    fold: CustomEvent<0 | 1>;
+  }
+}
+
+/** 有折叠块被点了（开或收）叫 `fn`：哪一个框，要去哪一头（1 打开，0 收起）。 */
+export function onFold(fn: (d: HTMLDetailsElement, goal: 0 | 1) => void): void {
+  document.addEventListener("fold", (e) => {
+    if (e.target instanceof HTMLDetailsElement) fn(e.target, e.detail);
+  });
+}
+
+/**
+ * 正文里手写的 <details>（Markdown 里的原始 HTML，构建时的插件碰不到）：标题和折叠的提示块一样，是能按的一整行
+ * （按下的样子，src/motion/press.ts；展开收起的开关只浓不缩，data-flat）。要在 initPress 之前标上。
+ */
+export function markSummaries(): void {
+  for (const s of document.querySelectorAll<HTMLElement>(".prose summary:not([data-press])")) {
+    s.dataset.press = "";
+    s.dataset.flat = "";
+  }
+}
+
+/**
+ * 折叠块的标题是开关：连着点几下（开、关、再开）浏览器会当成双击、三击去选字，三击选中整块，展开的内容一起变蓝。
+ * 在标题上连点不选字；单击照常开关，从标题拖着选字也照常。一组文章的那一行也一样。
+ */
+export function guardSummaries(): void {
+  document.addEventListener("mousedown", (e) => {
+    if (e.detail > 1 && e.target instanceof Element && e.target.closest(SUMMARY)) e.preventDefault();
+  });
+}
+
 export function initFold(): void {
   // 换进来的页面可能是离开那一刻的一份拷贝（首屏那一页存进缓存时，src/motion/route.ts）：正在开收时拷下来的，
   // 带着锁住的高度。新页面上没有在开收的框，拿掉这些，按它开没开排。

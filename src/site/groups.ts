@@ -12,8 +12,8 @@
 
 import { headOf } from "../motion/head.ts";
 import { onArrive } from "../motion/morph.ts";
-import { pageKey } from "../motion/route.ts";
-import { goalOf } from "./fold.ts";
+import { onRoute, pageKey } from "../motion/route.ts";
+import { goalOf, onFold } from "./fold.ts";
 import { stringList } from "./storage.ts";
 
 /** 记在历史里的键：开着的组的 id。文章页轴后面的内联脚本（src/pages/posts/[slug].astro）也照它先打开，改了两处一起改。 */
@@ -66,9 +66,9 @@ export function initGroups(): void {
     }
   });
 
-  document.addEventListener("fold", (e) => {
-    if (e.target instanceof HTMLDetailsElement && e.target.dataset.group !== undefined) save();
+  onFold((d) => {
+    if (d.dataset.group !== undefined) save();
   });
   // 换好页：这一页此刻的样子记进新的这一条（往前开的那一条原来什么都没记）。
-  addEventListener("route", save);
+  onRoute(save);
 }

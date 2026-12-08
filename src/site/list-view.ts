@@ -3,6 +3,7 @@
 // 都去那一种。从哪种列表点进文章，回去就是那一种：身后那一条列表正是它，「身后有列表就退回去」
 // （src/motion/route.ts）认得出，回到刚才的位置（来去同路）。没有 JS、本机存不了时就是按时间。只改链接，不拦点击。
 
+import { onRoute } from "../motion/route.ts";
 import { stored } from "./storage.ts";
 
 const view = stored("anchorite:list-view");
@@ -34,5 +35,5 @@ export function initListView(): void {
     apply();
   };
   update();
-  addEventListener("route", update);
+  onRoute(update);
 }
