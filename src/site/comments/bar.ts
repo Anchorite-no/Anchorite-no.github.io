@@ -112,6 +112,8 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
   let state: State = "off";
   let target: Target | null = null;
   let composer: Composer | null = null;
+  /** composer 是哪一句的框。 */
+  let composerKey: string | null = null;
   /** 触屏、键盘选字时「停一会儿算选好了」的计时。 */
   let settle = 0;
   /** 「已复制」停一会儿再收起的计时。 */
@@ -453,7 +455,11 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
       sent: paintLike,
     });
     const prev = composer;
+    // 小条正写着另一句、没收起就换到了这一句（登录回来接着写）：上一个框还登记着。先关掉它，写的字记成草稿、登记拿掉；
+    // 不然它下面就要被收掉，别处照着登记找到它时，它的编辑器已经拆了。
+    if (prev && composerKey !== null && composerKey !== t.key && p.boxes.get(composerKey) === prev) releaseBox(p, composerKey, prev, true);
     composer = k;
+    composerKey = t.key;
     holdBox(p, t.key, k);
     followQuote(p, t.key, list, () => list.isConnected);
     // 评论按钮借到框的左上角当标题：先量它在那一排里的位置，挪过去以后差的那一截由弹簧走完。

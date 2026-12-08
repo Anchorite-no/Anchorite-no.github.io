@@ -29,10 +29,15 @@ export function clearsOnTyping(kind: NoteKind | null): boolean {
   return kind === "send" || kind === "note" || kind === "login";
 }
 
-/** 没发出去时框里说的话：补救的入口就在旁边（「发送」；登录过期了是变回来的「登录」）。 */
+/**
+ * 没发出去时框里说的话：补救的入口就在旁边（「发送」；登录过期了是变回来的「登录」）。
+ * 送去的东西本身不对（refused：这一段太长、文章里找不到这句话）时不说「再点一下发送」：再点还是一样，
+ * 那句原因自己说了该怎么办。
+ */
 export function failWords(e: Why): string {
   if (!e) return "没发出去：出了点问题，再点一下发送。";
   if (e.kind === "login") return "没发出去：登录过期了。点「登录」重新登一下，写的字都在。";
+  if (e.kind === "refused") return `没发出去：${e.message.replace(/。$/, "")}。`;
   return `没发出去：${e.message}，再点一下发送。`;
 }
 

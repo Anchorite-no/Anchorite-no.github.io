@@ -22,7 +22,8 @@ test("替身里改了字：加载失败那句不收，别的都收", () => {
 test("没发出去的话：不是 ApiError、登录过期、别的原因各一句", () => {
   assert.equal(failWords(null), "没发出去：出了点问题，再点一下发送。");
   assert.equal(failWords(api("login", "登录过期了")), "没发出去：登录过期了。点「登录」重新登一下，写的字都在。");
-  assert.equal(failWords(api("refused", "太长了")), "没发出去：太长了，再点一下发送。");
+  assert.equal(failWords(api("refused", "原文超过 500 字")), "没发出去：原文超过 500 字。", "再点也一样的，不叫人再点");
+  assert.equal(failWords(api("network", "连不上评论服务")), "没发出去：连不上评论服务，再点一下发送。");
 });
 
 test("没发出去：读者自己取消的不说", () => {
