@@ -19,6 +19,12 @@ export function takeDraft(p: Page, key: string): string | undefined {
 }
 
 /**
+ * 这段字是不是已经在里面了：就是它、是从它接着写下去的、或者它刚被接在最后。只是中间碰巧含着这几个字的不算
+ * （「好」在「我觉得好看」里）：那样会把没发出去的那一条丢掉，宁可重复。
+ */
+const holds = (all: string, text: string): boolean => all === text || all.startsWith(text) || all.endsWith(text);
+
+/**
  * 往一句话发、发的途中框被关掉、没发出去：字记回这一句的草稿（这一句后来又写了别的，接在后面，不盖掉），连同为什么
  * 没发出去，再打开这一句时放回框里、说清楚，「发送」就在旁边（失败在原地说清楚）。读者自己取消的（登录窗口关了）不算失败。
  */
@@ -27,13 +33,13 @@ export function keepFailed(p: Page, key: string, text: string, e: unknown): void
   // 这一句此刻有框开着（读者又打开了这一句）：字接在框里的后面，当场说。
   const box = p.boxes.get(key);
   if (box) {
-    if (!box.value().includes(text)) box.append(text);
+    if (!holds(box.value(), text)) box.append(text);
     if (!cancel) box.failed(e, true);
     return;
   }
   const had = p.drafts.get(key);
-  // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。草稿里已经带着这一段（在它后面又接着写了）：草稿原样留着。
-  p.drafts.set(key, !had ? text : had.includes(text) ? had : [had, text].join(String.fromCharCode(10, 10)));
+  // 后来又写了别的：空一行接在后面（Markdown 里是另起一段）。这一段已经在草稿里了（holds）：原样留着。
+  p.drafts.set(key, !had ? text : holds(had, text) ? had : [had, text].join(String.fromCharCode(10, 10)));
   if (!cancel) p.failed.set(key, e);
 }
 

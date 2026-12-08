@@ -74,6 +74,10 @@ test("没发出去、框已经关了：字记回草稿，后来又写的接在�
   p.drafts.set("k", "第一段，又接着写的");
   keepFailed(p, "k", "第一段", why);
   assert.equal(p.drafts.get("k"), "第一段，又接着写的");
+  // 只是碰巧含着这几个字：不算已经有了，照样接在后面。
+  p.drafts.set("k", "我觉得好看");
+  keepFailed(p, "k", "好", why);
+  assert.equal(p.drafts.get("k"), ["我觉得好看", "好"].join(String.fromCharCode(10, 10)));
 });
 
 test("读者自己关了登录窗口：字照样记回去，但不算失败", () => {
