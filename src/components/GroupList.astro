@@ -4,6 +4,9 @@
 //
 // 首页列表上和文章页上是同一个东西：打开组里的一篇时，列表上这一行（组名、篇数）飞到文章页标题上面；在文章页上
 // 点它，就地卷开这一组的目录，点别的一篇直接换过去。哪几组开着记在这一条历史里（src/site/groups.ts）。
+//
+// 按文件夹的列表（src/pages/folders.astro）上也是它：组名、几篇用同一个 data-morph，切换排法时滑过去；文章那一行也是
+// 同一个（PostRow）。那边没有年份标题，文章那一行日期写全（years="all"）。
 import { countMorph, groupMorph, hereMorph, yearMorphOf, type Group } from "../lib/posts.ts";
 import PostRow from "./PostRow.astro";
 
@@ -14,9 +17,15 @@ interface Props {
    * 同一个东西不在一页上出现两次（换成别的一篇时，大标题落回这个空位，那一行的标题飞上去当大标题）。
    */
   current?: string;
+  /**
+   * 组员那几行写不写年份。默认只有和这一组不在同一年的那几篇写（头上的年份标题不是它的年份）；all：每一行都写全
+   * （按文件夹的列表上没有年份标题）。年份和文章页日期里的年份是同一个（yearMorphOf），同一年的行都叫这个名字，
+   * 换页时引擎只认和月日排在一起的那一个（src/motion/morph.ts 的 besideMate）。
+   */
+  years?: "other" | "all";
 }
 
-const { group, current } = Astro.props;
+const { group, current, years = "other" } = Astro.props;
 const onPost = current !== undefined;
 // 回到列表时组名、篇数和年份、月日一样慢半拍（标题先回到那一行）；去文章页时它们和日期一起先到，标题后到。
 const lag = onPost ? undefined : "";
@@ -44,7 +53,7 @@ const lag = onPost ? undefined : "";
           </li>
         ) : (
           <li>
-            <PostRow post={p} year={p.data.date.getUTCFullYear() === group.year ? undefined : yearMorphOf(p, group)} />
+            <PostRow post={p} year={years === "all" || p.data.date.getUTCFullYear() !== group.year ? yearMorphOf(p, group) : undefined} />
           </li>
         ),
       )

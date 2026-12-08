@@ -5,7 +5,7 @@
 // - 不在任何文件夹里的文章归进最后一块「杂项」，按时间从新到旧排。
 // 组、文章和按时间的列表上是同一些东西，切换时滑到新位置（ListSwitch.astro）。分类只在这里有（src/lib/groups.ts），
 // 小标题随这一页升上来、淡掉。
-import FolderTree from "../components/FolderTree.astro";
+import GroupList from "../components/GroupList.astro";
 import ListSwitch from "../components/ListSwitch.astro";
 import PostRow from "../components/PostRow.astro";
 import Site from "../layouts/Site.astro";
@@ -33,7 +33,7 @@ const misc = [...tree.posts].sort((a, b) => b.data.date.valueOf() - a.data.date.
             return (
               group && (
                 <li>
-                  <FolderTree group={group} />
+                  <GroupList group={group} years="all" />
                 </li>
               )
             );
