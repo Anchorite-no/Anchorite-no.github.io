@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLY, flyAim, ROUTE } from "./feel.ts";
 import { Spring, SUB } from "./spring.ts";
-import { aimAt, handOver, matchPart, paceTo, settleTime, slowTo, startTime, stopOf, type Flying } from "./whole.ts";
+import { aimAt, handOver, matchPart, moveEnd, paceTo, settleTime, slowTo, startTime, stopOf, type Flying } from "./whole.ts";
 
 const FRAME = 1 / 60;
 const W = 2 * Math.PI * FLY.freq;
@@ -136,4 +136,44 @@ test("放慢去等别人：倍数在下限和 1 之间，用它正好在那一�
   assert.equal(slowTo(make(), own + 5, FLY.freq, o, 1, ROUTE.slack), ROUTE.slack);
   // 同伴比自己还早停：不加速，倍数贴着 1。
   assert.ok(slowTo(make(), own - 0.1, FLY.freq, o, 1, ROUTE.slack) > 0.999);
+});
+
+test("终点挪了：没挪的不碰；挪近的截掉越过新终点的瞄准点；已经越过的从此刻往回；掉了头还在往外滑的不丢往回拉的劲", () => {
+  const o = flyAim(false);
+  const fly = (to: number, n: number): Spring => {
+    const s = new Spring(0);
+    for (let i = 0; i < n; i++) s.step(to, FLY.freq, 1 / 60, o);
+    return s;
+  };
+  const all = (s: Spring): number[] => [s.x, s.v, s.aim, ...s.pre];
+  // 没挪：一点不碰。
+  const same = fly(400, 18);
+  const was = all(same);
+  moveEnd(same, 400, 400.004);
+  assert.deepEqual(all(same), was);
+  // 飞到后半程终点挪近 10：截了以后几乎不冲过新终点，不截要冲过去两像素多。
+  const over = (s: Spring, to: number): number => {
+    let most = 0;
+    for (let i = 0; i < 90; i++) {
+      s.step(to, FLY.freq, 1 / 60, o);
+      most = Math.max(most, s.x - to);
+    }
+    return most;
+  };
+  const cut = fly(400, 18);
+  moveEnd(cut, 400, 390);
+  const [oc, or] = [over(cut, 390), over(fly(400, 18), 390)];
+  assert.ok(oc < 0.5 && or > 2, `截了冲过 ${oc.toFixed(3)}，不截 ${or.toFixed(3)}`);
+  // 已经越过新终点：瞄准点各级回到此刻的位置，从这里往回走。
+  const past = fly(400, 24);
+  moveEnd(past, 400, past.x - 20);
+  assert.ok(past.aim === past.x && past.pre.every((q) => q === past.x));
+  // 掉了头、东西还在靠惯性往外滑：瞄准点已经往回了，终点小挪时不动它。
+  const turned = fly(400, 10);
+  turned.release(turned.v);
+  turned.step(0, FLY.freq, 1 / 60, o);
+  assert.ok(turned.v > 0 && turned.aim < turned.x, "还在往外滑，瞄准点已经往回");
+  const kept = all(turned);
+  moveEnd(turned, 0, 3);
+  assert.deepEqual(all(turned), kept);
 });

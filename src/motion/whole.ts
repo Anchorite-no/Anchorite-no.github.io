@@ -107,6 +107,21 @@ export function handOver(sp: Spring, target: number, a: number): number | undefi
   return a;
 }
 
+/** 终点差这么多（像素，字号也按它）才算挪了。 */
+const MOVED = 0.01;
+
+/**
+ * 终点从 `from` 挪到了 `to`（排版变了，去的还是同一处）。没挪的不碰：瞄准点各级就是这根弹簧此刻的真实状态，
+ * 掉了头还在靠惯性往外滑的那几帧，往回拉的劲全在它们身上。挪了的：瞄准点已经在新终点那一边（正往前飞；或者掉了头、
+ * 瞄准点先转过来了）就照原来的劲接着走，越过新终点的那几级截到新终点，不然会照原来的劲冲过去再回来；瞄准点还在
+ * 另一边（东西已经越过了新终点）就从此刻出发往回走。
+ */
+export function moveEnd(sp: Spring, from: number, to: number): void {
+  if (Math.abs(to - from) < MOVED) return;
+  if ((sp.aim - sp.x) * (to - sp.x) >= 0) sp.clip(to);
+  else sp.release(sp.v);
+}
+
 /** 按频率 `fr`（已经乘上这一程最后的倍数）把一根接着走的弹簧的瞄准点摆到让此刻加速度正好是 `a` 的地方，越过 `target` 的截掉。 */
 export function aimAt(sp: Spring, a: number | undefined, target: number, fr: number): void {
   if (a === undefined) return;

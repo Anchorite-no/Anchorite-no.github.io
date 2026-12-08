@@ -38,7 +38,7 @@ import { flyAim, flyFreq } from "../feel.ts";
 import { since } from "../loop.ts";
 import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "../reflow.ts";
 import { Spring } from "../spring.ts";
-import { aimAt, handOver, type Flying } from "../whole.ts";
+import { aimAt, handOver, moveEnd, type Flying } from "../whole.ts";
 
 export interface Mover {
   el: HTMLElement;
@@ -373,6 +373,7 @@ export function keep(m: Mover, fr: number): void {
 export function relayout(): void {
   const all = [...movers.values()].filter((m) => m.el.isConnected);
   if (!all.length) return;
+  const was = all.map((m): [number, number, number] => [m.lx, m.ly, m.ls]);
   measureTargets(all);
   // 排版变了：终点那一头的相对排版、字号一点没变（只是整体挪了位置，比如样式表晚到）就接着用原来的走法，偏移只看
   // 相对的排版；变了一点（窗口拖宽了、滚动条出来，大标题的字号跟着宽度变了零点几像素）也并进弹簧，这一程按直线接着走（画出来的位置、
@@ -381,14 +382,13 @@ export function relayout(): void {
     const to = pl.parts.map((m): [number, number] => [m.lx, m.ly]);
     if (!sameEnds(pl.plan, to, pl.parts[0].ls, 0.25, 1e-3)) bake(pl);
   }
-  // 终点挪了，和半路被接手是同一件事（whole.ts 的 handOver）：还在前面的照原来的劲接着走，瞄准点里越过新终点的那几级
-  // 截到新终点（飞到后半程终点挪近十来像素，不截会照原来的劲冲过去几像素到十几像素、多走十来帧）；已经越过新终点的
-  // 从此刻出发往回走。终点没动时瞄准点都还没到它，什么都不改。
-  for (const m of all) {
-    handOver(m.x, m.lx, 0);
-    handOver(m.y, m.ly, 0);
-    handOver(m.s, m.ls, 0);
-  }
+  // 终点真的挪了的那几根弹簧：瞄准点里越过新终点的那几级截到新终点（飞到后半程终点挪近十来像素，不截会照原来的劲
+  // 冲过去几像素到十几像素、多走十来帧）。终点没动的不碰（whole.ts 的 moveEnd）。
+  all.forEach((m, i) => {
+    moveEnd(m.x, was[i][0], m.lx);
+    moveEnd(m.y, was[i][1], m.ly);
+    moveEnd(m.s, was[i][2], m.ls);
+  });
   paint(all);
 }
 
