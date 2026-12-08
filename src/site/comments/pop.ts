@@ -12,6 +12,7 @@
 // 点外面、按 Esc 都是关；Esc 关的时候，落定、标记回来以后焦点回到标记上。
 
 import { boost, COMMENT, MARK, moveAim } from "../../motion/feel.ts";
+import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { Spring } from "../../motion/spring.ts";
 import { makeComposer, type Composer } from "./compose.ts";
@@ -78,7 +79,7 @@ export function makePop(p: Page, marks: Marks): Pop {
     const room = p.body.clientWidth;
     const x = pin.x + w <= room ? pin.x : Math.max(0, pin.x + pin.w - w);
     const box = p.body.getBoundingClientRect();
-    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const head = headOf();
     // 往下长放不下、往上长放得下：下边对着标记的下边，往上长。
     const up = box.top + pin.y + hh > innerHeight - 8 && box.top + pin.y + pin.h - hh > head;
     return { x, y: up ? pin.y + pin.h - hh : pin.y, w, h: hh };

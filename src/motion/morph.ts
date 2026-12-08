@@ -52,6 +52,7 @@
 // 正在飞的时候排版变了、终点挪了一点：在此刻把路切开，剩下那段的终点跟着挪，路也只挪这么一点，弯度不突变。
 
 import { boost, flyAim, flyFreq, moveAim, moveFreq, ROUTE, SIDE, UNROLL } from "./feel.ts";
+import { headOf } from "./head.ts";
 import { run, since } from "./loop.ts";
 import { planReflow, reflowOffsets, reflowProgress, sameEnds, type Reflow } from "./reflow.ts";
 import { shiftOf, slideTo } from "./slide.ts";
@@ -1010,8 +1011,7 @@ interface Pair {
 
 /** 看得见的那一条（屏幕坐标）：顶栏底下（html 的 scroll-padding-top，跳锚点也让开它）到屏幕底。 */
 function band(): [number, number] {
-  const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  return [head, document.documentElement.clientHeight];
+  return [headOf(), document.documentElement.clientHeight];
 }
 
 /**

@@ -8,6 +8,7 @@
 // 文章。中间在同一篇里跳过的锚点一起跳过。身后没有列表（从搜索、分享的链接直接打开的文章）才往前开，滚到让这一篇
 // 那一行露出来。为此每一条历史记着自己是第几条、身后最近的那一条列表是第几条（只看相对的差）。
 
+import { headOf } from "./head.ts";
 import { morphSwap, relayout, viaOf, type Via } from "./morph.ts";
 import { release, yieldScroll } from "./raise.ts";
 
@@ -557,7 +558,7 @@ function rowOf(leaving: string): number {
   const row = main && [...main.querySelectorAll<HTMLAnchorElement>("a[href]")].find((a) => pageKey(new URL(a.href)) === leaving);
   if (!row) return 0;
   const r = row.getBoundingClientRect();
-  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const pad = headOf();
   const view = document.documentElement.clientHeight;
   return revealAt(r.top + scrollY, r.height, pad, view, document.documentElement.scrollHeight - view);
 }
@@ -610,7 +611,7 @@ function updateMeta(doc: Document): void {
  * scroll-margin-top，不停在顶栏底下。
  */
 export function anchorTop(el: Element): number {
-  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const pad = headOf();
   const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
   return el.getBoundingClientRect().top + scrollY - pad - margin;
 }

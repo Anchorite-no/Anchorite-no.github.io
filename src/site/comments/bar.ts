@@ -18,6 +18,7 @@
 import { contextOf, findQuote, sentenceSpan } from "../../lib/anchor.ts";
 import { threadKey, type QuoteThread } from "../../lib/thread.ts";
 import { boost, COMMENT, MARK, moveAim, moveFreq } from "../../motion/feel.ts";
+import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
@@ -237,7 +238,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   /** 放在 rect（相对 .post-body 的一行）下面；下面放不下、上面（顶栏底下）放得下就放上面。 */
   const below = (line: { y: number; h: number }, hh: number) => {
     const box = p.body.getBoundingClientRect();
-    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const head = headOf();
     const under = line.y + line.h + COMMENT.below;
     return box.top + under + hh > innerHeight - 8 && box.top + line.y - COMMENT.below - hh > head ? line.y - COMMENT.below - hh : under;
   };
@@ -502,7 +503,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
       // 在上面往上撑高（底边对着小条的底，不盖住正在评论的这一句）；这边放不下、那边放得下就换过去。
       const top = goal.y;
       const bottom = goal.y + goal.h;
-      const ceiling = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const ceiling = headOf();
       const downFits = box.top + top + hh <= innerHeight - 8;
       const upFits = box.top + bottom - hh >= ceiling;
       upward = bottom <= line.y ? upFits || !downFits : !downFits && upFits;

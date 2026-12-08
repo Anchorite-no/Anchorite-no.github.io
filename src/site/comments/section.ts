@@ -5,6 +5,7 @@
 // 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（第 7 条）。
 
 import { feel } from "../../motion/feel.ts";
+import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { yieldScroll } from "../../motion/raise.ts";
@@ -90,7 +91,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     const a = p.anchors.get(key);
     if (!a) return;
     const r = rangeOf(p.map, a.start, a.end).getBoundingClientRect();
-    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const head = headOf();
     // 评论框正在收、页面正跟着落下来，或者点完了才开始收（src/motion/raise.ts）：页面归这一下，那边撒手、滚完以前
     // 也不再跟，不然平滑滚动头一帧就被它拽回去。
     yieldScroll();

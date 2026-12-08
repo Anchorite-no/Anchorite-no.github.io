@@ -10,6 +10,7 @@
 // 从列表打开一篇时，文章页的目录收着：来读文章的，目录不压在正文上面。列表上展开的那几行随列表淡掉，没有在新页面上
 // 重新出现，不算换人。
 
+import { headOf } from "../motion/head.ts";
 import { onArrive } from "../motion/morph.ts";
 import { pageKey } from "../motion/route.ts";
 import { goalOf } from "./fold.ts";
@@ -45,7 +46,7 @@ export function initGroups(): void {
     const list = main.hasAttribute("data-list");
     // 目录开着、而且在画面上（用户正看着那几行）才接着开：看不见的那几行不算「已经显示着的」，
     // 读到底点「下一篇」时目录早滚上去了，下一篇照常收着。
-    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const head = headOf();
     const shown = (d: HTMLElement) => {
       const r = d.getBoundingClientRect();
       return r.bottom > head && r.top < document.documentElement.clientHeight;

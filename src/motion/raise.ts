@@ -36,6 +36,7 @@
 // - 一下子长高的（框开好以后打字多了一行）：同一条规矩，同一帧跟上（nudge）。
 
 import { RAISE } from "./feel.ts";
+import { headOf } from "./head.ts";
 import { run } from "./loop.ts";
 
 /** 想让页面滚到哪。不取整：页面实际滚到的地方按屏幕像素取整，取整的零头不累积。 */
@@ -57,7 +58,6 @@ const root = () => document.documentElement;
 const end = () => Math.max(root().scrollHeight - root().clientHeight, 0);
 /** 差多少还算到了底：页面滚动按屏幕的物理像素取整，缩到 100% 以下时一步不止 1 像素。 */
 const slack = () => Math.max(1, 1 / devicePixelRatio);
-const headOf = () => parseFloat(getComputedStyle(root()).scrollPaddingTop) || 0;
 
 /** 撒手：这一轮正在跟的几程都不再动滚动。 */
 export function release(): void {
