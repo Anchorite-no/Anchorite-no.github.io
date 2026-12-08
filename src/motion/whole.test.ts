@@ -176,4 +176,12 @@ test("终点挪了：没挪的不碰；挪近的截掉越过新终点的瞄准�
   const kept = all(turned);
   moveEnd(turned, 0, 3);
   assert.deepEqual(all(turned), kept);
+  // 瞄准点被摆到了身后（此刻刹得急），前面几级还朝着终点：终点挪近一点，不能当成越过了、把各级都拉回来。
+  const braking = fly(400, 14);
+  braking.aimFor(-120000, 2 * Math.PI * FLY.freq);
+  assert.ok(braking.aim < braking.x && braking.pre.every((q) => q > braking.x), "最后一级在身后，前面几级在前面");
+  const aim = braking.aim;
+  moveEnd(braking, 400, 395);
+  assert.equal(braking.aim, aim);
+  assert.ok(braking.pre.every((q) => q > braking.x && q <= 395), "前面几级还在前面，只是越过新终点的截到了新终点");
 });
