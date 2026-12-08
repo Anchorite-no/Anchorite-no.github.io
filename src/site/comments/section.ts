@@ -18,8 +18,6 @@ import { rangeOf } from "./text.ts";
 export interface Section {
   loading(): void;
   failed(e: unknown, retry: () => void): void;
-  /** 喜欢读没读到（p.likesMissing）照着说：没读到在「喜欢这一篇」旁边说一句，旁边是再读一次；读到了收掉。 */
-  likesNote(): void;
   render(): void;
   /** 整页登录回来，接着写对整篇的那条。 */
   /** 接着写：text 放进写评论的框、光标进去、滚到这里。note：框里说一句（字是从哪儿搬过来的）。 */
@@ -96,23 +94,11 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
     }
   };
 
-  /** 喜欢的数没读到：「喜欢这一篇」旁边一句话、一个再读一次（照 p.likesMissing）。重画这一块时照样挂回去。 */
-  const likesNote = () => {
-    head.querySelector(".cm-likes-note")?.remove();
-    const retry = p.likesMissing;
-    if (!retry) return;
-    const again = h("button", { type: "button", class: "cm-link", "data-press": true }, ["再读一次"]);
-    pressable(again);
-    again.addEventListener("click", retry);
-    head.append(h("span", { class: "cm-error cm-likes-note", role: "status" }, ["喜欢的数没读到。", " ", again]));
-  };
-
   const render = (text?: string) => {
     status.textContent = "";
     head.replaceChildren();
     const t = p.data.post;
     head.append(heartButton(p, () => p.post, "喜欢这一篇", "喜欢这一篇"));
-    likesNote();
     const k = makeComposer({
       placeholder: "对这一篇说点什么",
       keep: (text) => saveKept({ post: p.post, where: "post", text }),
@@ -190,7 +176,6 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
       again.addEventListener("click", retry);
       status.replaceChildren(`读不到评论：${msg}。`, " ", again);
     },
-    likesNote,
     render: () => render(),
     resume(text, note, bring = true) {
       render(text);

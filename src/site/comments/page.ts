@@ -52,8 +52,6 @@ export interface Page {
   touched: Set<string>;
   /** 没点上、当时读者没看着那一处（小条已经换到别的句子了）：再选中这一句时在小条里说。 */
   likeMissed: Map<string, string>;
-  /** 喜欢的数没读到：再读一次的入口（读到了是 null）。文末那一块照它说、给入口，重画时也在。 */
-  likesMissing: (() => void) | null;
   me: Me | null;
   signal: AbortSignal;
   listeners: Set<(c: Change) => void>;

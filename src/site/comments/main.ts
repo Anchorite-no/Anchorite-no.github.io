@@ -14,6 +14,8 @@ import { makeSection } from "./section.ts";
 import { buildMap } from "./text.ts";
 
 const api: Api | null = makeApi();
+/** 喜欢没读到：隔这么久（毫秒）在后台再读一次，一次比一次久；都没读到就等网络回来、页面回到前台时再读。 */
+const LIKES_RETRY = [3000, 10000, 30000];
 let stop: (() => void) | null = null;
 
 function init(): void {
@@ -53,7 +55,6 @@ function init(): void {
     syncs: new Map(),
     touched: new Set(),
     likeMissed: new Map(),
-    likesMissing: null,
     me: api.me(),
     signal: ac.signal,
     listeners: new Set(),
@@ -94,22 +95,30 @@ function init(): void {
   };
 
   /**
-   * 喜欢读回来了：摆上去（读进来的，线和气泡直接摆好，不从无到有长出来）。没读到：数空着看起来像是没人喜欢，文末说一句、
-   * 旁边是「再读一次」（第 7 条），这一块重画时也还在（likesMissing）。
+   * 喜欢读回来了：摆上去（读进来的，线和气泡直接摆好，不从无到有长出来）。没读到：什么也不说（原来在心后面说「喜欢的数
+   * 没读到。再读一次」，用户看了说一个喜欢后面跟一长串小字特别奇怪），心照常在、照常能点，后台隔一会儿再读
+   * （LIKES_RETRY），几次都没读到就等网络回来、页面回到前台时再读；读到了照常摆上。
    */
+  let likesTry = 0;
+  let likesIn = false;
+  let likesReading = false;
+  const rereadLikes = () => {
+    if (ac.signal.aborted || likesIn || likesReading) return;
+    likesReading = true;
+    void readLikes().then((got) => {
+      likesReading = false;
+      placeLikes(got);
+    });
+  };
+  addEventListener("online", rereadLikes, { signal: ac.signal });
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && rereadLikes(), { signal: ac.signal });
   const placeLikes = (got: Awaited<ReturnType<typeof readLikes>>) => {
     if (ac.signal.aborted) return;
     if (!got) {
-      p.likesMissing = () => {
-        p.likesMissing = null;
-        section.likesNote();
-        void readLikes().then(placeLikes);
-      };
-      section.likesNote();
+      if (likesTry < LIKES_RETRY.length) setTimeout(rereadLikes, LIKES_RETRY[likesTry++]);
       return;
     }
-    p.likesMissing = null;
-    section.likesNote();
+    likesIn = true;
     takeLikes(p, got);
     anchorAll(p);
     changed(p, { kind: "load" });
