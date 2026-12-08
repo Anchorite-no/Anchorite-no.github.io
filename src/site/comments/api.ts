@@ -10,6 +10,8 @@
 import { COMMENTS_SERVICE } from "../../config.ts";
 import type { Author, Comment, Grant, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
 import {
+  checkLike,
+  checkRef,
   COMMENT_FIELDS,
   emptyThread,
   isAuthor,
@@ -422,6 +424,9 @@ class Real implements Api {
 
   async ensure(ref: ThreadRef): Promise<Thread> {
     const t = await this.token();
+    // 登录服务收下之前按同一条规则查（选了一大段、原文太长）：不像样的不用去问，同一句话当场说。
+    const bad = checkRef(ref);
+    if (typeof bad === "string") throw new ApiError(bad, "refused");
     const r = (await this.call("/threads", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${t}` },
@@ -442,10 +447,14 @@ class Real implements Api {
   }
 
   async like(post: string, key: string, on: boolean, ref?: QuoteThread): Promise<number> {
+    const ask = { post, key, on, reader: readerId(true), ref };
+    // 和 ensure 一样：登录服务收下之前按同一条规则查，不像样的当场说。
+    const bad = checkLike(ask);
+    if (typeof bad === "string") throw new ApiError(bad, "refused");
     const r = (await this.call("/likes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ post, key, on, reader: readerId(true), ref }),
+      body: JSON.stringify(ask),
     })) as { n?: unknown } | null;
     const n = r?.n;
     if (typeof n !== "number" || !Number.isFinite(n) || n < 0) throw new ApiError("评论服务出错了", "network");

@@ -675,8 +675,10 @@ export function makeBar(p: Page, marks: Marks, pop: Pick<Pop, "isOpen">): Bar {
     },
     on,
   );
+  // 小条上的按钮不出浏览器菜单；能打字的地方（编辑器、链接和公式的输入框）照常出，粘贴、拼写建议都在那里。
   bar.addEventListener("contextmenu", (e) => {
-    if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+    const typing = e.target instanceof Element && !!e.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])');
+    if (!typing) e.preventDefault();
   });
 
   const off = (c: Change) => {

@@ -4,7 +4,7 @@
 // 构建时页面上只有标题和一个去 GitHub 看的链接（没有 JS 也能找到评论，先是一个好网页）；脚本接管以后换成下面这些。
 // 读评论时不写「正在读」（写评论的框已经能用，读到了评论从下面长出来）；读不到：原地说为什么，旁边「再读一次」（失败在原地说清楚）。
 
-import { feel } from "../../motion/feel.ts";
+import { moveAim, moveFreq } from "../../motion/feel.ts";
 import { headOf } from "../../motion/head.ts";
 import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
@@ -57,7 +57,7 @@ export function makeSection(p: Page, el: HTMLElement, marks: Marks): Section {
   let sliding = false;
   let counted = false;
   const glide = (dt: number) => {
-    slide.step(0, feel().move, dt);
+    slide.step(0, moveFreq(), dt, moveAim());
     if (!like.isConnected || slide.settled(0, 0.05)) {
       slide.hold(0);
       like.style.translate = "";
