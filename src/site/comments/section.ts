@@ -16,7 +16,8 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, heartButton, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { authFor, post, saveKept, type Change, type Page } from "./page.ts";
+import { saveKept } from "./drafts.ts";
+import { authFor, post, type Change, type Page } from "./page.ts";
 import { rangeOf } from "./text.ts";
 
 export interface Section {

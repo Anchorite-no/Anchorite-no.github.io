@@ -9,7 +9,20 @@
 
 import { COMMENTS_SERVICE } from "../../config.ts";
 import type { Author, Comment, Grant, LikeSet, PostThreads, QuoteThread, Thread, ThreadRef } from "../../lib/thread.ts";
-import { COMMENT_FIELDS, emptyThread, LOGIN_HASH, LOGIN_MESSAGE, threadKey, toComment } from "../../lib/thread.ts";
+import {
+  COMMENT_FIELDS,
+  emptyThread,
+  isAuthor,
+  isGitHubComment,
+  isGrant,
+  isLikeSet,
+  isPostThreads,
+  isThread,
+  LOGIN_HASH,
+  LOGIN_MESSAGE,
+  threadKey,
+  toComment,
+} from "../../lib/thread.ts";
 
 /** 登录的人。 */
 export type Me = Author;
@@ -71,6 +84,30 @@ function readerId(make: boolean): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 本机存着的一份：存储用不了、JSON 坏了、形状不对（旧版本留下的、被改坏了），都当成没有。 */
+function readStored<T>(key: string, ok: (x: unknown) => x is T): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    const x: unknown = JSON.parse(raw);
+    return ok(x) ? x : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 评论服务回来的东西形状不对：当成服务出错了，和 5xx 一样能重试。 */
+function served<T>(x: unknown, ok: (v: unknown) => v is T): T {
+  if (!ok(x)) throw new ApiError("评论服务出错了", "network");
+  return x;
+}
+
+/** 出错时回答里带的那句话（登录服务给的是 { error }）；没有、不是字符串就是 null。 */
+function errorOf(body: unknown): string | null {
+  const e = typeof body === "object" && body !== null ? (body as { error?: unknown }).error : undefined;
+  return typeof e === "string" ? e : null;
+}
+
 // ---------------------------------------------------------------- 假的
 
 interface FakeStore {
@@ -81,13 +118,18 @@ interface FakeStore {
   mine: string[];
 }
 
+function isFakeStore(x: unknown): x is FakeStore {
+  if (typeof x !== "object" || x === null) return false;
+  const s = x as { threads?: unknown; counts?: unknown; quotes?: unknown; mine?: unknown };
+  return Array.isArray(s.threads) && s.threads.every(isThread) && isLikeSet({ counts: s.counts ?? {}, quotes: s.quotes ?? [], mine: s.mine });
+}
+
 class Fake implements Api {
   private post = "";
   private who: Me | null = null;
 
   constructor() {
-    const saved = localStorage.getItem("anchorite-comments-fake-me");
-    this.who = saved ? (JSON.parse(saved) as Me) : null;
+    this.who = readStored("anchorite-comments-fake-me", isAuthor);
   }
 
   private key(post: string): string {
@@ -95,8 +137,7 @@ class Fake implements Api {
   }
 
   private read(): FakeStore {
-    const raw = localStorage.getItem(this.key(this.post));
-    return raw ? (JSON.parse(raw) as FakeStore) : { threads: [], mine: [] };
+    return readStored(this.key(this.post), isFakeStore) ?? { threads: [], mine: [] };
   }
 
   private write(s: FakeStore): void {
@@ -179,7 +220,6 @@ class Fake implements Api {
           .split(/\n{2,}/)
           .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
           .join(""),
-      hearts: 0,
       minimized: false,
       replyCount: 0,
       replies: [],
@@ -220,29 +260,29 @@ interface Saved extends Grant {
 
 const AUTH = "anchorite-comments-auth";
 
+function isSaved(x: unknown): x is Saved {
+  return isGrant(x) && isAuthor((x as { me?: unknown }).me);
+}
+
 class Real implements Api {
   private readonly base: string;
   private saved: Saved | null;
 
   constructor(base: string) {
     this.base = base.replace(/\/$/, "");
-    try {
-      this.saved = JSON.parse(localStorage.getItem(AUTH) ?? "null") as Saved | null;
-    } catch {
-      this.saved = null;
-    }
+    this.saved = readStored(AUTH, isSaved);
   }
 
-  private async call(path: string, init: RequestInit = {}): Promise<any> {
+  private async call(path: string, init: RequestInit = {}): Promise<unknown> {
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, { ...init, signal: AbortSignal.timeout(15_000) });
     } catch {
       throw new ApiError("连不上评论服务", "network");
     }
-    const body = await res.json().catch(() => null);
-    if (res.status === 401) throw new ApiError(body?.error ?? "登录过期了", "login");
-    if (!res.ok) throw new ApiError(body?.error ?? "评论服务出错了", res.status >= 500 || res.status === 429 ? "network" : "refused");
+    const body: unknown = await res.json().catch(() => null);
+    if (res.status === 401) throw new ApiError(errorOf(body) ?? "登录过期了", "login");
+    if (!res.ok) throw new ApiError(errorOf(body) ?? "评论服务出错了", res.status >= 500 || res.status === 429 ? "network" : "refused");
     return body;
   }
 
@@ -262,7 +302,9 @@ class Real implements Api {
       throw new ApiError("登录过期了", "login");
     }
     try {
-      const g = (await this.call("/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh: s.refresh }) })) as Grant;
+      const g = await this.call("/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh: s.refresh }) });
+      // 换回来的不像令牌：续期令牌多半已经用掉了，只能重新登录。
+      if (!isGrant(g)) throw new ApiError("登录过期了", "login");
       this.store({ ...g, me: s.me });
       return g.token;
     } catch (e) {
@@ -271,7 +313,7 @@ class Real implements Api {
     }
   }
 
-  private async gql(query: string, variables: Record<string, unknown>, token?: string): Promise<any> {
+  private async gql(query: string, variables: Record<string, unknown>, token?: string): Promise<unknown> {
     const t = token ?? (await this.token());
     let res: Response;
     try {
@@ -288,13 +330,13 @@ class Real implements Api {
       this.store(null);
       throw new ApiError("登录过期了", "login");
     }
-    const body = await res.json().catch(() => null);
-    if (!res.ok || body?.errors?.length) throw new ApiError("GitHub 那边出错了", res.status >= 500 || !res.ok ? "network" : "refused");
-    return body.data;
+    const body = (await res.json().catch(() => null)) as { data?: unknown; errors?: unknown } | null;
+    if (!res.ok || (Array.isArray(body?.errors) && body.errors.length)) throw new ApiError("GitHub 那边出错了", res.status >= 500 || !res.ok ? "network" : "refused");
+    return body?.data;
   }
 
-  load(post: string): Promise<PostThreads> {
-    return this.call(`/threads?post=${encodeURIComponent(post)}`);
+  async load(post: string): Promise<PostThreads> {
+    return served(await this.call(`/threads?post=${encodeURIComponent(post)}`), isPostThreads);
   }
 
   /** 本机存着的登录还能用吗：令牌没过期，或者过期了还能换新的。早就过期了（隔几天回来）的，当没登录、扔掉。 */
@@ -305,8 +347,9 @@ class Real implements Api {
   }
 
   private async adopt(g: Grant): Promise<Me> {
-    const v = await this.gql(`query { viewer { login avatarUrl url } }`, {}, g.token);
-    const me = { login: v.viewer.login, avatar: v.viewer.avatarUrl, url: v.viewer.url };
+    const v = (await this.gql(`query { viewer { login avatarUrl url } }`, {}, g.token)) as { viewer?: { login?: unknown; avatarUrl?: unknown; url?: unknown } } | null;
+    const me = { login: v?.viewer?.login, avatar: v?.viewer?.avatarUrl, url: v?.viewer?.url };
+    if (!isAuthor(me)) throw new ApiError("GitHub 那边出错了", "network");
     this.store({ ...g, me });
     return me;
   }
@@ -332,12 +375,14 @@ class Real implements Api {
         removeEventListener("message", onMessage);
         clearInterval(poll);
       };
-      const onMessage = (e: MessageEvent) => {
-        if (e.origin !== origin || !e.data?.[LOGIN_MESSAGE]) return;
+      const onMessage = (e: MessageEvent<unknown>) => {
+        const g = e.origin === origin ? (e.data as Record<string, unknown> | null)?.[LOGIN_MESSAGE] : undefined;
+        if (!g) return;
         stop();
         (e.source as Window | null)?.close();
-        const g = e.data[LOGIN_MESSAGE] as Grant & { error?: string };
-        if (g.error) reject(new ApiError(g.error, "login"));
+        const error = errorOf(g);
+        if (error) reject(new ApiError(error, "login"));
+        else if (!isGrant(g)) reject(new ApiError("评论服务出错了", "login"));
         else this.adopt(g).then(resolve, reject);
       };
       addEventListener("message", onMessage);
@@ -365,40 +410,46 @@ class Real implements Api {
     if (!m) return null;
     history.replaceState(history.state, "", location.pathname + location.search);
     if (!m[1]) return this.me();
-    const g = (await this.call("/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: decodeURIComponent(m[1]) }) })) as Grant;
+    const g = await this.call("/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: decodeURIComponent(m[1]) }) });
+    if (!isGrant(g)) throw new ApiError("评论服务出错了", "login");
     return this.adopt(g);
   }
 
-  likes(post: string): Promise<LikeSet> {
+  async likes(post: string): Promise<LikeSet> {
     const reader = readerId(false);
-    return this.call(`/likes?post=${encodeURIComponent(post)}${reader ? `&reader=${encodeURIComponent(reader)}` : ""}`);
+    return served(await this.call(`/likes?post=${encodeURIComponent(post)}${reader ? `&reader=${encodeURIComponent(reader)}` : ""}`), isLikeSet);
   }
 
   async ensure(ref: ThreadRef): Promise<Thread> {
     const t = await this.token();
-    const r = await this.call("/threads", {
+    const r = (await this.call("/threads", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${t}` },
       body: JSON.stringify(ref),
-    });
-    return emptyThread(r.key, ref, r);
+    })) as { key?: unknown; id?: unknown; number?: unknown; url?: unknown } | null;
+    if (typeof r?.key !== "string" || typeof r.id !== "string" || typeof r.number !== "number" || typeof r.url !== "string") throw new ApiError("评论服务出错了", "network");
+    return emptyThread(r.key, ref, { id: r.id, number: r.number, url: r.url });
   }
 
   async comment(threadId: string, body: string, replyTo?: string): Promise<Comment> {
-    const data = await this.gql(
+    const data = (await this.gql(
       `mutation($d: ID!, $b: String!, $r: ID) { addDiscussionComment(input: { discussionId: $d, body: $b, replyToId: $r }) { comment { ${COMMENT_FIELDS} } } }`,
       { d: threadId, b: body, r: replyTo ?? null },
-    );
-    return toComment(data.addDiscussionComment.comment);
+    )) as { addDiscussionComment?: { comment?: unknown } | null } | null;
+    const c = data?.addDiscussionComment?.comment;
+    if (!isGitHubComment(c)) throw new ApiError("GitHub 那边出错了", "network");
+    return toComment(c);
   }
 
   async like(post: string, key: string, on: boolean, ref?: QuoteThread): Promise<number> {
-    const r = await this.call("/likes", {
+    const r = (await this.call("/likes", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ post, key, on, reader: readerId(true), ref }),
-    });
-    return Number(r?.n ?? 0);
+    })) as { n?: unknown } | null;
+    const n = r?.n;
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0) throw new ApiError("评论服务出错了", "network");
+    return n;
   }
 }
 

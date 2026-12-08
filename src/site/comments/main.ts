@@ -10,7 +10,9 @@ import { ApiError, makeApi, type Api } from "./api.ts";
 import { makeBar } from "./bar.ts";
 import type { Composer } from "./compose.ts";
 import { makeMarks } from "./marks.ts";
-import { anchorAll, changed, takeKept, takeLikes, type Kept, type Page } from "./page.ts";
+import { takeKept, type Kept } from "./drafts.ts";
+import { takeLikes } from "./likes.ts";
+import { anchorAll, changed, type Page } from "./page.ts";
 import { makePop } from "./pop.ts";
 import { makeSection } from "./section.ts";
 import { buildMap } from "./text.ts";
@@ -33,12 +35,8 @@ function init(): void {
   if (!article || !body || !prose || !sectionEl) return;
 
   // 后退回来的页面可能是离开那一刻的一份拷贝（src/nav/router.ts 存的），上一回加的东西还在里面：
-  // 线和气泡那一层、小条、浮层、句尾的插槽（插槽把文本节点切开了，拿掉以后合回去）、文末填进去的。先清掉。
-  for (const el of body.querySelectorAll("[data-comments-ui]")) {
-    const parent = el.parentNode;
-    el.remove();
-    parent?.normalize();
-  }
+  // 线和气泡那一层、小条、浮层、文末填进去的。先清掉。
+  for (const el of body.querySelectorAll("[data-comments-ui]")) el.remove();
   for (const el of sectionEl.querySelectorAll(":scope > :not(.comments-title, .comments-nojs), .comments-count")) el.remove();
   delete sectionEl.dataset.ready;
 
@@ -86,7 +84,7 @@ function init(): void {
 
   /**
    * 去读喜欢。先接住结果（成或败）：评论还没回来时它要是先失败了，不算没人管的失败。从这一刻起读者动过的心记在 touched
-   * 里，读回来的那份不盖掉它们（page.ts 的 takeLikes）。
+   * 里，读回来的那份不盖掉它们（likes.ts 的 takeLikes）。
    */
   const readLikes = () => {
     // 还在对的那几样留着：它们的回应可能比这一次读更晚到（服务先处理读、后处理喜欢）。

@@ -16,7 +16,8 @@ import { run } from "../../motion/loop.ts";
 import { pressable } from "../../motion/press.ts";
 import { Spring } from "../../motion/spring.ts";
 import { bubble, h } from "./dom.ts";
-import { likeCount, type Anchor, type Page } from "./page.ts";
+import { likeCount } from "./likes.ts";
+import type { Anchor, Page } from "./page.ts";
 import { rangeOf } from "./text.ts";
 
 interface Line {

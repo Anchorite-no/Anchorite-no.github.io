@@ -52,7 +52,6 @@ const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: Str
       pageInfo { hasNextPage endCursor }
       nodes {
         id number url body
-        reactionGroups { content reactors { totalCount } }
         comments(first: 30) {
           totalCount
           nodes { ${COMMENT_FIELDS} replies(first: 10) { totalCount nodes { ${COMMENT_FIELDS} } } }
@@ -61,8 +60,6 @@ const LIST = `query($owner: String!, $repo: String!, $category: ID!, $after: Str
     }
   }
 }`;
-
-const hearts = (groups: any[] | undefined) => groups?.find((g) => g.content === "HEART")?.reactors?.totalCount ?? 0;
 
 export class GitHub {
   private readonly cfg: Config;
@@ -196,7 +193,6 @@ export class GitHub {
             url: d.url,
             key,
             ref: plain as ThreadRef,
-            hearts: hearts(d.reactionGroups),
             commentCount: d.comments.totalCount,
             comments: d.comments.nodes.map(toComment),
           });

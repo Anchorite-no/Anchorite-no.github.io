@@ -159,7 +159,6 @@ export interface Comment {
   createdAt: string;
   /** GitHub 渲染好的正文（它已经过滤过，能直接放进页面）。 */
   html: string;
-  hearts: number;
   /** 被博主折叠了（垃圾、跑题）。 */
   minimized: boolean;
   replyCount: number;
@@ -172,8 +171,6 @@ export interface Thread {
   url: string;
   key: string;
   ref: ThreadRef;
-  /** 帖子本身收到的喜欢：文章帖是喜欢这一篇，一句话的帖是喜欢这一句。 */
-  hearts: number;
   commentCount: number;
   comments: Comment[];
 }
@@ -189,15 +186,14 @@ export interface PostThreads {
  * 正要发第一条评论），id 是空的。
  */
 export function emptyThread(key: string, ref: ThreadRef, at: { id: string; number: number; url: string } = { id: "", number: 0, url: "" }): Thread {
-  return { id: at.id, number: at.number, url: at.url, key, ref, hearts: 0, commentCount: 0, comments: [] };
+  return { id: at.id, number: at.number, url: at.url, key, ref, commentCount: 0, comments: [] };
 }
 
 // ---- GitHub 上的一条评论怎么读：登录服务读列表、浏览器发完评论读回来，用同一份 ----
 
 /** GraphQL 里一条评论要的字段。 */
 export const COMMENT_FIELDS = `id url createdAt isMinimized bodyHTML authorAssociation
-  author { login avatarUrl url }
-  reactionGroups { content reactors { totalCount } }`;
+  author { login avatarUrl url }`;
 
 /** GitHub 回来的一条评论（COMMENT_FIELDS 那些字段；读列表时还带着它的回复）。 */
 export interface GitHubComment {
@@ -208,7 +204,6 @@ export interface GitHubComment {
   bodyHTML: string;
   authorAssociation: string;
   author: { login: string; avatarUrl: string; url: string } | null;
-  reactionGroups?: { content: string; reactors?: { totalCount?: number } }[];
   replies?: { totalCount?: number; nodes?: GitHubComment[] };
 }
 
@@ -220,7 +215,6 @@ export function toComment(c: GitHubComment): Comment {
     owner: c.authorAssociation === "OWNER",
     createdAt: c.createdAt,
     html: c.bodyHTML,
-    hearts: c.reactionGroups?.find((g) => g.content === "HEART")?.reactors?.totalCount ?? 0,
     minimized: c.isMinimized,
     replyCount: c.replies?.totalCount ?? 0,
     replies: (c.replies?.nodes ?? []).map(toComment),
@@ -301,4 +295,83 @@ export function checkLike(x: unknown): LikeAsk | string {
   if (typeof ref === "string") return ref;
   if (ref.kind !== "quote" || ref.post !== post.post || threadKey(ref) !== key) return "喜欢的那一句对不上";
   return { ...base, ref };
+}
+
+// ---- 外面来的东西用之前先看形状：登录服务的回答、GitHub 的回答、浏览器里存着的 ----
+//
+// 只看用得到的字段是不是那个类型，多出来的不管。形状不对的整份不要：调用的那一处当成出错（读评论）或者当成没有（本机存的）。
+
+type Fields = Record<string, unknown>;
+const isFields = (x: unknown): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x);
+const isText = (x: unknown): x is string => typeof x === "string";
+const isNumber = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const isListOf = <T>(x: unknown, each: (v: unknown) => v is T): x is T[] => Array.isArray(x) && x.every(each);
+
+export function isAuthor(x: unknown): x is Author {
+  return isFields(x) && isText(x.login) && isText(x.avatar) && isText(x.url);
+}
+
+export function isComment(x: unknown): x is Comment {
+  return (
+    isFields(x) &&
+    isText(x.id) &&
+    isText(x.url) &&
+    (x.author === null || isAuthor(x.author)) &&
+    typeof x.owner === "boolean" &&
+    isText(x.createdAt) &&
+    isText(x.html) &&
+    typeof x.minimized === "boolean" &&
+    isNumber(x.replyCount) &&
+    isListOf(x.replies, isComment)
+  );
+}
+
+/** 帖子描述：和 checkRef 收的是同一种（它认得出来就行）。 */
+function isRef(x: unknown): x is ThreadRef {
+  return typeof checkRef(x) !== "string";
+}
+
+function isQuoteRef(x: unknown): x is QuoteThread {
+  return isFields(x) && x.kind === "quote" && isRef(x);
+}
+
+export function isThread(x: unknown): x is Thread {
+  return (
+    isFields(x) &&
+    isText(x.id) &&
+    isNumber(x.number) &&
+    isText(x.url) &&
+    isText(x.key) &&
+    isRef(x.ref) &&
+    isNumber(x.commentCount) &&
+    isListOf(x.comments, isComment)
+  );
+}
+
+export function isPostThreads(x: unknown): x is PostThreads {
+  return isFields(x) && (x.post === null || isThread(x.post)) && isListOf(x.quotes, isThread);
+}
+
+export function isLikeSet(x: unknown): x is LikeSet {
+  return isFields(x) && isFields(x.counts) && Object.values(x.counts).every(isNumber) && isListOf(x.quotes, isQuoteRef) && isListOf(x.mine, isText);
+}
+
+export function isGrant(x: unknown): x is Grant {
+  return isFields(x) && isText(x.token) && isNumber(x.expiresAt) && isText(x.refresh) && isNumber(x.refreshExpiresAt);
+}
+
+export function isGitHubComment(x: unknown): x is GitHubComment {
+  if (!isFields(x)) return false;
+  const a = x.author;
+  const r = x.replies;
+  return (
+    isText(x.id) &&
+    isText(x.url) &&
+    isText(x.createdAt) &&
+    typeof x.isMinimized === "boolean" &&
+    isText(x.bodyHTML) &&
+    isText(x.authorAssociation) &&
+    (a === null || (isFields(a) && isText(a.login) && isText(a.avatarUrl) && isText(a.url))) &&
+    (r === undefined || (isFields(r) && (r.totalCount === undefined || isNumber(r.totalCount)) && (r.nodes === undefined || isListOf(r.nodes, isGitHubComment))))
+  );
 }

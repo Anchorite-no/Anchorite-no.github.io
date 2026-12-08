@@ -28,7 +28,9 @@ import { bubble, checkIcon, copyIcon, h, heart, searchIcon } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { authFor, changed, flipHeart, keepFailed, post, putDraft, saveKept, sentence, shownCount, takeDraft, wantedOn, type Change, type Page } from "./page.ts";
+import { keepFailed, putDraft, saveKept, takeDraft } from "./drafts.ts";
+import { flipHeart, shownCount, wantedOn } from "./likes.ts";
+import { authFor, changed, post, sentence, type Change, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
 import { blockSpan, rangeOf, selectionSpan } from "./text.ts";
 
@@ -535,7 +537,7 @@ export function makeBar(p: Page, marks: Marks): Bar {
   });
 
   /**
-   * 喜欢：和别处的心是同一份（page.ts 的 flipHeart），点一下读者要的那一头翻过来、同一帧照它画，等网络时反悔再点就是
+   * 喜欢：和别处的心是同一份（likes.ts 的 flipHeart），点一下读者要的那一头翻过来、同一帧照它画，等网络时反悔再点就是
    * 不要了（随时可打断）；每一句各对各的，连着喜欢几句哪一句都不丢。对上了、小条还是这一句才收起。没点上：小条还在这一句
    * 就在小条里说；已经换到别的句子了，记下来，再选中这一句时说（失败在原地说清楚）。
    */

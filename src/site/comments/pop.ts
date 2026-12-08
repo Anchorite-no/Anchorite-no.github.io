@@ -20,7 +20,8 @@ import { h } from "./dom.ts";
 import { grow } from "./grow.ts";
 import { appendMissing, renderComment, renderList } from "./list.ts";
 import type { Marks } from "./marks.ts";
-import { authFor, changed, keepFailed, post, putDraft, saveKept, takeDraft, type Change, type Page } from "./page.ts";
+import { keepFailed, putDraft, saveKept, takeDraft } from "./drafts.ts";
+import { authFor, changed, post, type Change, type Page } from "./page.ts";
 
 interface Rect {
   x: number;

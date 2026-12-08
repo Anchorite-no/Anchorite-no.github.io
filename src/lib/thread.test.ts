@@ -6,7 +6,14 @@ import {
   commentLikeKey,
   emptyThread,
   hash,
+  isAuthor,
+  isComment,
+  isGitHubComment,
+  isGrant,
+  isLikeSet,
+  isPostThreads,
   isReader,
+  isThread,
   normalize,
   parseThreadBody,
   QUOTE,
@@ -99,10 +106,6 @@ test("GitHub 的一条评论：读列表时带着回复；发完读回来的没�
     bodyHTML: "<p>好</p>",
     authorAssociation: "OWNER",
     author: { login: "a", avatarUrl: "https://avatars.example/a", url: "https://github.com/a" },
-    reactionGroups: [
-      { content: "THUMBS_UP", reactors: { totalCount: 2 } },
-      { content: "HEART", reactors: { totalCount: 3 } },
-    ],
   };
   assert.deepEqual(toComment(raw), {
     id: "DC_1",
@@ -111,26 +114,25 @@ test("GitHub 的一条评论：读列表时带着回复；发完读回来的没�
     owner: true,
     createdAt: raw.createdAt,
     html: "<p>好</p>",
-    hearts: 3,
     minimized: false,
     replyCount: 0,
     replies: [],
   });
-  // 回复：账号注销了的没有作者；没有人点过心的没有那一组。一共 12 条、这一页只取到 1 条。
-  const reply = { ...raw, id: "DC_2", author: null, authorAssociation: "NONE", reactionGroups: undefined };
+  // 回复：账号注销了的没有作者。一共 12 条、这一页只取到 1 条。
+  const reply = { ...raw, id: "DC_2", author: null, authorAssociation: "NONE" };
   const top = toComment({ ...raw, replies: { totalCount: 12, nodes: [reply] } });
   assert.equal(top.replyCount, 12);
   assert.deepEqual(
-    top.replies.map((r) => [r.id, r.author, r.owner, r.hearts, r.replies.length]),
-    [["DC_2", null, false, 0, 0]],
+    top.replies.map((r) => [r.id, r.author, r.owner, r.replies.length]),
+    [["DC_2", null, false, 0]],
   );
 });
 
 test("还没有评论的帖子：没开的 id 是空的；刚开的带着 GitHub 上的 id、编号、网址，多带的字段不进去", () => {
   const key = threadKey(q);
-  assert.deepEqual(emptyThread(key, q), { id: "", number: 0, url: "", key, ref: q, hearts: 0, commentCount: 0, comments: [] });
+  assert.deepEqual(emptyThread(key, q), { id: "", number: 0, url: "", key, ref: q, commentCount: 0, comments: [] });
   const fromService = { id: "D_1", number: 7, url: "https://github.com/x/y/discussions/7", key: "别的名字" };
-  assert.deepEqual(emptyThread(key, q, fromService), { id: "D_1", number: 7, url: fromService.url, key, ref: q, hearts: 0, commentCount: 0, comments: [] });
+  assert.deepEqual(emptyThread(key, q, fromService), { id: "D_1", number: 7, url: fromService.url, key, ref: q, commentCount: 0, comments: [] });
 });
 
 test("喜欢：整篇、一句话、一条评论的键；一句话要带着对得上的原文", () => {
@@ -150,4 +152,62 @@ test("喜欢：整篇、一句话、一条评论的键；一句话要带着对�
   assert.equal(checkLike({ post: "how-it-moves", key: "how-it-moves", on: true, reader: "x" }), "记号不对");
   assert.equal(checkLike({ post: "how-it-moves", key: "how-it-moves", on: "yes", reader }), "不知道是喜欢还是取消");
   assert.equal(typeof checkLike({ post: "../etc", key: "../etc", on: true, reader }), "string");
+});
+
+test("登录服务回来的帖子：形状对才收；缺字段、类型不对、里面有一条坏评论，整份不收", () => {
+  const author = { login: "a", avatar: "https://avatars.example/a", url: "https://github.com/a" };
+  const reply = { id: "DC_2", url: "u", author: null, owner: false, createdAt: "t", html: "<p>回</p>", minimized: false, replyCount: 0, replies: [] };
+  const comment = { ...reply, id: "DC_1", author, owner: true, replyCount: 1, replies: [reply] };
+  const thread = { ...emptyThread(threadKey(q), q, { id: "D_1", number: 1, url: "u" }), commentCount: 1, comments: [comment] };
+  assert.ok(isAuthor(author));
+  assert.ok(isComment(comment));
+  assert.ok(isThread(thread));
+  assert.ok(isPostThreads({ post: null, quotes: [thread] }));
+  assert.ok(isPostThreads({ post: { ...thread, ref: { kind: "post", post: q.post } }, quotes: [] }));
+  // 多出来的字段不管。
+  assert.ok(isThread({ ...thread, extra: 1 }));
+
+  for (const bad of [null, undefined, "x", [], {}, { post: null }, { quotes: [] }, { post: null, quotes: {} }, { post: 1, quotes: [] }]) assert.ok(!isPostThreads(bad), JSON.stringify(bad));
+  assert.ok(!isPostThreads({ post: null, quotes: [{ ...thread, id: 1 }] }));
+  assert.ok(!isThread({ ...thread, ref: { kind: "quote", post: q.post } }));
+  assert.ok(!isThread({ ...thread, number: "1" }));
+  assert.ok(!isThread({ ...thread, commentCount: Number.NaN }));
+  assert.ok(!isThread({ ...thread, comments: [{ ...comment, replies: [{ ...reply, html: null }] }] }));
+  assert.ok(!isComment({ ...comment, author: { login: "a" } }));
+  assert.ok(!isComment({ ...comment, owner: "yes" }));
+  assert.ok(!isComment({ ...comment, replies: undefined }));
+  assert.ok(!isAuthor([]));
+});
+
+test("登录服务回来的喜欢：数是数、句子认得出来、我喜欢过的是一串字", () => {
+  assert.ok(isLikeSet({ counts: {}, quotes: [], mine: [] }));
+  assert.ok(isLikeSet({ counts: { [threadKey(q)]: 2, "c:DC_1": 1 }, quotes: [q], mine: ["c:DC_1"] }));
+  for (const bad of [
+    null,
+    [],
+    { counts: {}, quotes: [] },
+    { counts: [], quotes: [], mine: [] },
+    { counts: { a: "2" }, quotes: [], mine: [] },
+    { counts: { a: Number.POSITIVE_INFINITY }, quotes: [], mine: [] },
+    { counts: {}, quotes: [{ kind: "post", post: q.post }], mine: [] },
+    { counts: {}, quotes: [{ ...q, quote: "" }], mine: [] },
+    { counts: {}, quotes: [], mine: [1] },
+  ])
+    assert.ok(!isLikeSet(bad), JSON.stringify(bad));
+});
+
+test("登录换来的令牌：四样都在、类型对才收", () => {
+  const g = { token: "t", expiresAt: 0, refresh: "", refreshExpiresAt: 0 };
+  assert.ok(isGrant(g));
+  assert.ok(isGrant({ ...g, me: { login: "a" } }));
+  for (const bad of [null, "t", {}, { ...g, token: undefined }, { ...g, expiresAt: "0" }, { ...g, refresh: null }, { error: "没登录上" }]) assert.ok(!isGrant(bad), JSON.stringify(bad));
+});
+
+test("GitHub 回来的一条评论：toComment 要的字段都在才收；回复那一段可以没有", () => {
+  const raw = { id: "DC_1", url: "u", createdAt: "t", isMinimized: false, bodyHTML: "<p>好</p>", authorAssociation: "NONE", author: null };
+  assert.ok(isGitHubComment(raw));
+  assert.ok(isGitHubComment({ ...raw, author: { login: "a", avatarUrl: "x", url: "y" }, replies: { totalCount: 1, nodes: [raw] } }));
+  assert.ok(isGitHubComment({ ...raw, replies: {} }));
+  for (const bad of [null, {}, { ...raw, bodyHTML: undefined }, { ...raw, author: undefined }, { ...raw, author: { login: "a" } }, { ...raw, isMinimized: 0 }, { ...raw, replies: { nodes: [{}] } }, { ...raw, replies: { totalCount: "1" } }])
+    assert.ok(!isGitHubComment(bad), JSON.stringify(bad));
 });

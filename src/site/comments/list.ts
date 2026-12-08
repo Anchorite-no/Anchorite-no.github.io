@@ -9,7 +9,9 @@ import { ApiError } from "./api.ts";
 import { makeComposer, type Composer } from "./compose.ts";
 import { avatarSrc, h, heart } from "./dom.ts";
 import { grow } from "./grow.ts";
-import { authFor, flipHeart, post, saveKept, shownCount, wantedOn, type Page } from "./page.ts";
+import { saveKept } from "./drafts.ts";
+import { flipHeart, shownCount, wantedOn } from "./likes.ts";
+import { authFor, post, type Page } from "./page.ts";
 import { splash, type Splash } from "./splash.ts";
 
 /**
@@ -28,7 +30,7 @@ export function heartButton(p: Page, key: () => string, label: string, words?: s
   const splashes = new Set<Splash>();
   const err = h("span", { class: "cm-error", role: "status", "aria-live": "polite" });
   const wrap = h("span", { class: "cm-heart-wrap" }, [btn, err]);
-  // 读者要的那一头各处共用一份（page.ts 的 flipHeart）：小条上点了，这里同一帧也变。
+  // 读者要的那一头各处共用一份（likes.ts 的 flipHeart）：小条上点了，这里同一帧也变。
   const paint = () => {
     const c = shownCount(p, key());
     n.textContent = c > 0 ? String(c) : "";

@@ -2,13 +2,13 @@
 // 每个字记着它在哪个文本节点、节点里第几个字，属于哪一块（一段、一项、一格）。选区和这一串里的位置靠它来回换；
 // 整句、找回那一句都在这一串上算（src/lib/anchor.ts）。
 //
-// 代码块、公式块、脚本，以及评论自己加进正文的东西（句尾的气泡，data-comments-ui）不算：它们不能挂评论，
-// 气泡插进去把文本节点切开以后重建一次，位置不变。行内公式的字（读屏的和看的两份）照页面上的顺序算，
+// 代码块、公式块、脚本不算：它们不能挂评论。评论自己的东西（线、气泡、小条、浮层）放在 .prose 外面，不会被算进来。
+// 行内公式的字（读屏的和看的两份）照页面上的顺序算，
 // 和浏览器选中的字、登录服务查原文时用的字（server/comments/logic.ts 的 pageText）对得上。
 
 /** 能挂评论的块：一段、一项、引用、定义、表格的一格、图注、小标题。 */
 const BLOCKS = "p, li, blockquote, dd, dt, td, th, figcaption, h2, h3, h4, h5, h6";
-const SKIP = "pre, script, style, template, .katex-display, [data-comments-ui]";
+const SKIP = "pre, script, style, template, .katex-display";
 
 export interface TextMap {
   root: Element;
@@ -90,7 +90,7 @@ export function buildMap(root: Element): TextMap {
   };
 }
 
-/** DOM 里的一个边界点（选区的一头）→ 这一串里的位置。落在不算的东西里（代码块、气泡）时，算在它后面第一个字前面。 */
+/** DOM 里的一个边界点（选区的一头）→ 这一串里的位置。落在不算的东西里（代码块、公式块）时，算在它后面第一个字前面。 */
 function flatAt(m: TextMap, container: Node, offset: number): number {
   if (container instanceof Text) {
     const i = m.index.get(container);

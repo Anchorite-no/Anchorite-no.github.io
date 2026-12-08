@@ -95,7 +95,7 @@ export interface ComposeOptions {
   open?: boolean;
   /**
    * 编辑器没加载出来、读者点了「刷新」：刷新之前把写着的字（Markdown）交给外面记下来。外面知道这是哪一块，
-   * 刷新回来重新打开它、字放回去（page.ts 的 saveKept）。
+   * 刷新回来重新打开它、字放回去（drafts.ts 的 saveKept）。
    */
   keep(text: string): void;
   /**
