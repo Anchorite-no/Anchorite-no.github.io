@@ -231,18 +231,39 @@ function reveal(g: HTMLElement): void {
   }
 }
 
-/**
- * 把 oldMain 换成新页面（`make` 造一个；要去的那一页如果还在淡出，就拿回它）。
- * 两页里 data-morph 相同的元素：旧的那个节点挪进新页面占位的地方（属性照新页面的来），从此刻的样子变过去；
- * 它原来的位置留一个看不见的替身，旧页面剩下的内容不会因为少了它而重排。两头有一头不在画面上的不挪（见文件开头）。
- * 旧页面原地淡掉；新页面里标了 data-enter 的东西升上来（拿回来的页面从此刻的透明度接着变回来）。
- * 换栏目（`side`）而且没有东西变过去：两页整页按顶栏的方向一起横着挪一小段，同时淡出、淡入。
- * 返回挪过去的那些元素。
- */
-export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: SwapOptions): HTMLElement[] {
-  const oldX = scrollX;
-  const oldY = scrollY;
+/** 这一程要飞的一段：它的弹簧，和换页那一刻它是不是停着。 */
+type Flight = { mover: Mover; resting: boolean };
 
+/** 留在离开的那一页上、贴着同伴走的一段（终点看不见被拆开的，或者旧页面上没配上对的）。 */
+type Leaver = { part: HTMLElement; key: string; mate: Mover; whole: string | undefined };
+
+/** 这一程换页的账：morphSwap 的各步之间传的就是它。 */
+interface Trip {
+  oldMain: HTMLElement;
+  newMain: HTMLElement;
+  /** 要去的那一页还在淡出、被拿回来的：它那一层。新造的页面没有。 */
+  back: Leaving | undefined;
+  /** 此刻看得见：露在顶栏下面、屏幕里面，不在收着的 <details> 里。 */
+  seen: (el: HTMLElement) => boolean;
+  pairs: Pair[];
+  /** 挪进新页面的那些元素。 */
+  moved: HTMLElement[];
+  /** 这一程要飞的每一段。 */
+  moving: Flight[];
+  /** 这一程要量目标、要画的弹簧。 */
+  list: Mover[];
+  /** 新页面里没配上对的：到最后升上来。 */
+  lone: HTMLElement[];
+  /** 挪进新页面的那些：第一帧照此刻的颜色、箭头的样子画，下一帧交给新页面的样式。 */
+  arriving: { el: HTMLElement; parts: HTMLElement[] }[];
+  /** 新页面上同一个东西的另外几处：第一处不在画面上时换过去。 */
+  spare: Map<string, HTMLElement[]>;
+  /** 旧页面上一个整体里没配上对、看得见的那部分。 */
+  unmatched: HTMLElement[];
+}
+
+/** 要去的那一页：还在淡出就拿回来（连同它此刻在屏幕上的位置），不然造一个、摆成这一程该有的样子。 */
+function incoming(oldMain: HTMLElement, make: () => HTMLElement, opts: SwapOptions): { newMain: HTMLElement; back: Leaving | undefined; backTop: number } {
   // 0. 要去的那一页还在淡出：拿回来。
   const back = leavingPages.get(opts.coming);
   let backTop = 0;
@@ -259,7 +280,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     newMain = make();
     for (const fn of arrivals) fn(newMain, { leaving: opts.leaving, old: oldMain });
   }
+  return { newMain, back, backTop };
+}
 
+/** 配对：两页里同一个东西，旧的那个节点挪进新页面占位的地方，原处留替身。 */
+function pairUp(oldMain: HTMLElement, newMain: HTMLElement, opts: SwapOptions): Pick<Trip, "seen" | "pairs" | "moved" | "moving" | "lone" | "arriving" | "spare" | "unmatched"> {
   // 1. 记下同一个东西此刻的样子（每一段），节点挪进新页面占位的地方，原处留一个看不见的替身。
   //    停着的东西此刻不在画面上（读到一半回列表，标题早滚出屏幕了）就不飞，当没配上对：旧的随旧页面淡掉，新的随新页面
   //    升上来。用户没看见它，它就不是「已经显示着的」；从屏幕外飞进来，看到的是凭空冒出来的东西。正在飞的接着飞（正看着它）。
@@ -387,10 +412,13 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   const unmatched = [...oldMain.querySelectorAll<HTMLElement>("[data-morph][data-whole]:not([data-ghost])")].filter(seen);
   // 拿回来的页面里没被换掉的替身（它的真身不在这一页）：让它重新看得见，不能有标题一直隐着。
   for (const g of newMain.querySelectorAll<HTMLElement>("[data-ghost]")) reveal(g);
+  return { seen, pairs, moved, moving, lone, arriving, spare, unmatched };
+}
 
+/** 旧页面留在屏幕上原来的地方淡掉。`side`：换栏目时它往哪边让开（0 不让）。 */
+function leaveOld(oldMain: HTMLElement, newMain: HTMLElement, back: Leaving | undefined, opts: SwapOptions, side: number): void {
   // 2. 旧页面整块留在屏幕上原来的地方，原地淡掉。换栏目时它同时往要去的反方向让开。
   //    量到的位置带着它此刻横着挪的那一点（还在挪进来的一页又要离开）：放的时候扣掉，挪的那一点照旧由它的弹簧画。
-  const side = moved.length ? 0 : Math.sign(opts.side ?? 0);
   const rect = oldMain.getBoundingClientRect();
   oldMain.replaceWith(newMain);
   back?.layer.remove();
@@ -418,17 +446,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   leavingPages.set(opts.leaving, gone);
   leave(gone, opts.leaving);
   if (side) slideTo(oldMain, -side * SIDE);
+}
 
-  // 3. 量好挪过来的东西最后排在哪、锁住它们所在的块（这样文档已经是最后的高度），再滚到新位置。
-  //    拿回来的页面滚到让它留在屏幕上原来的地方。
-  let list = moving.map((m) => m.mover);
-  measureTargets(list);
-  if (back) window.scrollTo(0, newMain.getBoundingClientRect().top + scrollY - backTop);
-  else window.scrollTo(0, opts.scroll());
-
-  // 4. 换坐标系：所有正在动的东西（包括留在离开的那一页里还在飞的）都跟着滚动换算，屏幕上看到的位置不变。
-  const dx = scrollX - oldX;
-  const dy = scrollY - oldY;
+/** 换坐标系：页面滚了 dx、dy，所有正在动的东西跟着换算，屏幕上看到的位置不变。 */
+function rebase(dx: number, dy: number): void {
   if (dx || dy) {
     for (const m of movers.values()) {
       m.x.shift(dx);
@@ -437,7 +458,12 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       m.ly += dy;
     }
   }
-  measureTargets(list);
+}
+
+/** 终点也要看得见：落定时不在画面上的换一处落脚，没有别处就拆开。返回拆开的那几对，和留在旧页面上贴着同伴走的那几段。 */
+function checkEnds(t: Trip): { undone: Set<Pair>; leavers: Leaver[] } {
+  const { pairs, seen, spare, lone, unmatched } = t;
+  let { moving, moved, list } = t;
   // 4½. 终点也要看得见：落定时不在画面上的（浏览器前进，回到读到一半的文章，标题的家在屏幕上面），也不飞，
   //     和读到一半回列表是同一件事倒过来（来去同路）。拆开这一对：节点放回旧页面原处，新页面放回它自己的那一个，
   //     和第 1 步没配上对一样。一个整体（日期）和起点一样按每一部分算：只有一部分看不见（列表里年份标题滚出了屏幕，
@@ -485,10 +511,13 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     moved = moved.filter((el) => ![...undone].some((p) => p.el === el));
     list = moving.map((m) => m.mover);
   }
-  // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了；
-  // 标题不在画面上），卷开的原因不在屏幕上，正文就和标题一起升上来。
-  const titled =
-    moved.some((m) => newMain.contains(m) && m.closest("[data-unroll-from]")) || !!oldMain.querySelector("[data-unroll-from] [data-ghost]");
+  Object.assign(t, { moving, moved, list });
+  return { undone, leavers };
+}
+
+/** 上一程跟着同伴出现的那部分：同伴被这一程接走了，它跟着同伴走。 */
+function followMates(t: Trip): void {
+  const { oldMain, newMain, back, moving, list } = t;
   // 上一程跟着同伴一起出现的那部分（见下面），还在要离开的那一页上，同伴却被这一程接走了（飞到一半后退，或者又点了
   // 同一年的另一篇）：跟着同伴一起掉头，去同伴新目标旁边它该在的地方，一边随那一页淡掉（和它出现时的叠化对称）。
   // 不然同伴掉头了，它还自己朝原来的方向飞，一串日期在半空分成两半。
@@ -515,6 +544,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     m.ly = c.mate.ly + c.ry;
     moving.push({ mover: m, resting: false });
   }
+}
+
+/** 这一程拆开的那部分：留在离开的那一页上，贴着同伴走。 */
+function leaveBeside(t: Trip, leavers: Leaver[]): void {
+  const { moving, list } = t;
   // 这一程拆开的那部分（4½）：留在离开的那一页上，按此刻和同伴的相对位置贴着同伴走，随那一页淡掉。
   // 之后被打断（同伴又被接走）就走上面那段，跟着同伴一起掉头。
   for (const { part, key, mate, whole } of leavers) {
@@ -532,6 +566,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
     moving.push({ mover: m, resting: true });
     list.push(m);
   }
+}
+
+/** 一个整体里这一页新有的那部分：在同伴旁边出现、和同伴一起到。拿回来的页面不这样。 */
+function arriveBeside(t: Trip): void {
+  const { back, lone, moving, list } = t;
   // 一个整体里没配上对、这一页新有的那部分（去同一年的另一篇：年份配上了、飞过去，月日是新的）：也当一个飞的东西，
   // 起点按同伴此刻离它目标的位移倒推（在同伴旁边它该在的地方），连同速度，和同伴一个整体一起到，一边淡入（第 5 步）。
   // 这样一串日期不会一半飞过来、一半原地出现；之后被打断、掉头、拿回来，都和别的飞的东西一样处理。
@@ -572,6 +611,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       list.push(...fresh.map((g) => g.mover));
     }
   }
+}
+
+/** 定每一段这一程怎么走：从静止起步还是半路接手；一个整体的各部分对齐动起来、停住的那两刻。 */
+function timeWholes(moving: Flight[]): void {
   const fr = flyFreq();
   // 一个整体的各部分对齐「看着动起来」和「看着停住」的那两刻。整个整体都从静止起步时两刻都对齐（matchPart）；
   // 有部分半路被接手（掉头，或者年份正在回列表又点开了同一年的另一篇）：各部分按平常的手感从此刻往下推，
@@ -617,10 +660,10 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
   }
   // 频率倍数都定下来了：半路被接手、接着走的那几根按最后的倍数摆瞄准点，接手那一刻的加速度接得上。
   for (const { mover } of moving) keep(mover, fr * mover.pace);
-  // 标题换行的走法（见 engine.ts 开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
-  for (const p of pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
-  paint(list);
-  run(tick);
+}
+
+/** 挪进新页面的东西：这一帧照原来的样子画过了，下一帧交给新页面的样式。 */
+function handOverLook(arriving: Trip["arriving"]): void {
   // 照原来的样子画过这一帧了（paint 量位置时浏览器已经按它算过样式）：下一帧交给新页面的样式，有过渡的从这里渐变过去。
   if (arriving.length) {
     run(() => {
@@ -634,7 +677,11 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       return false;
     });
   }
+}
 
+/** 新页面的内容出来：升上来、整页挪进来，或者（拿回来的页面）从此刻的透明度接着变回来。 */
+function bringIn(t: Trip, side: number, titled: boolean): void {
+  const { newMain, back, moved, lone } = t;
   // 5. 新页面的内容升上来；拿回来的页面从此刻的透明度接着变回来。挪过去的东西（和包着它的）不算。
   //    换栏目：整页一起从那一边挪进来、淡进来（方向只有一个，不再各自从下面升上来）；拿回来的从此刻接着回到原处。
   if (side && !back) {
@@ -670,11 +717,55 @@ export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: S
       enter(el);
     }
   }
+}
+
+/**
+ * 把 oldMain 换成新页面（`make` 造一个；要去的那一页如果还在淡出，就拿回它）。
+ * 两页里 data-morph 相同的元素：旧的那个节点挪进新页面占位的地方（属性照新页面的来），从此刻的样子变过去；
+ * 它原来的位置留一个看不见的替身，旧页面剩下的内容不会因为少了它而重排。两头有一头不在画面上的不挪（见文件开头）。
+ * 旧页面原地淡掉；新页面里标了 data-enter 的东西升上来（拿回来的页面从此刻的透明度接着变回来）。
+ * 换栏目（`side`）而且没有东西变过去：两页整页按顶栏的方向一起横着挪一小段，同时淡出、淡入。
+ * 返回挪过去的那些元素。
+ */
+export function morphSwap(oldMain: HTMLElement, make: () => HTMLElement, opts: SwapOptions): HTMLElement[] {
+  const oldX = scrollX;
+  const oldY = scrollY;
+
+  const { newMain, back, backTop } = incoming(oldMain, make, opts);
+  const t: Trip = { oldMain, newMain, back, list: [], ...pairUp(oldMain, newMain, opts) };
+  const side = t.moved.length ? 0 : Math.sign(opts.side ?? 0);
+  leaveOld(oldMain, newMain, back, opts, side);
+
+  // 3. 量好挪过来的东西最后排在哪、锁住它们所在的块（这样文档已经是最后的高度），再滚到新位置。
+  //    拿回来的页面滚到让它留在屏幕上原来的地方。
+  t.list = t.moving.map((m) => m.mover);
+  measureTargets(t.list);
+  if (back) window.scrollTo(0, newMain.getBoundingClientRect().top + scrollY - backTop);
+  else window.scrollTo(0, opts.scroll());
+
+  // 4. 换坐标系：所有正在动的东西（包括留在离开的那一页里还在飞的）都跟着滚动换算，屏幕上看到的位置不变。
+  rebase(scrollX - oldX, scrollY - oldY);
+  measureTargets(t.list);
+  const { undone, leavers } = checkEnds(t);
+  // 正文从标题底下卷开，只在标题变过去时（从列表那一行飞来、飞回去）：标题没变过去（去同一年的另一篇，只有年份配上了；
+  // 标题不在画面上），卷开的原因不在屏幕上，正文就和标题一起升上来。
+  const titled =
+    t.moved.some((m) => newMain.contains(m) && m.closest("[data-unroll-from]")) || !!oldMain.querySelector("[data-unroll-from] [data-ghost]");
+  followMates(t);
+  leaveBeside(t, leavers);
+  arriveBeside(t);
+  timeWholes(t.moving);
+  // 标题换行的走法（见 engine.ts 开头）：一个标题的各段一起规划。这一程拆开了的不管（它们已经放回去了）。
+  for (const p of t.pairs) if (!undone.has(p) && p.movers.length > 1) replan(p.movers, p.resting);
+  paint(t.list);
+  run(tick);
+  handOverLook(t.arriving);
+  bringIn(t, side, titled);
   // 卷开：标题变过去（从那一行飞来、飞回）时，正文跟着标题从它底下卷开，回去时卷回去。
   // 去文章页：标题慢半拍，卷开也跟着慢半拍（同一个手感，进度和标题一样）；回列表：标题先走，正文跟着先卷回去。
   if (titled) {
     roll(oldMain, 0, false);
     roll(newMain, 1, true);
   }
-  return moved;
+  return t.moved;
 }
