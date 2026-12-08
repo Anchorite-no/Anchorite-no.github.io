@@ -42,6 +42,8 @@
   --page-end: 120px;
   /* 站点那一条栏最宽多少：顶栏和每一页的内容都在这条栏里，文章的左右边和站名、顶栏最后一项对齐。 */
   --column: 800px;
+  /* 这条栏此刻多宽：屏幕窄时两边各留 20。百分比按用它的那个元素的容器算（顶栏、内容、读到哪了的线都铺满屏幕宽）。 */
+  --column-w: min(100% - 40px, var(--column));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -108,7 +110,7 @@ html {
   right: 0;
   bottom: 0;
   left: 0;
-  width: min(100% - 40px, var(--column));
+  width: var(--column-w);
   height: 2px;
   margin: 0 auto;
   background: color-mix(in srgb, var(--ink) 28%, transparent);
@@ -130,7 +132,7 @@ html {
   left: 0;
   display: flex;
   gap: 4px;
-  width: min(100% - 40px, var(--column));
+  width: var(--column-w);
   height: 18px;
   margin: 0 auto;
   transition: opacity var(--ms-calm) var(--ease-calm);

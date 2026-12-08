@@ -1,7 +1,7 @@
 /*
  * 日期舞台（src/demos/date-stage.ts）的样子。文章里写 ```stage 代码块，构建时换成 <figure class="date-demo">
  * （src/markdown/stage.ts），所以这里是全站样式，全都限定在 .date-demo 里面；比正文的 .prose p 之类的规则具体，
- * 不会被正文的段落、图注样式盖掉。
+ * 不会被正文的段落样式盖掉。图注的样子用正文的（prose.css 的 .prose figcaption）。
  */
 
 /* isolation：舞台里分的那几层（两页、飞着的字、轨迹）只在舞台里比高低，不漏到页面上去盖住手机上展开的目录。 */
@@ -331,11 +331,4 @@
 
 .date-demo .say[data-stale] {
   opacity: 0.4;
-}
-
-.date-demo figcaption {
-  margin-top: 0.7em;
-  color: var(--muted);
-  font-size: 0.875rem;
-  text-align: center;
 }
