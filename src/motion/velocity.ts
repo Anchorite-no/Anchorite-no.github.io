@@ -60,6 +60,6 @@ function slope(ts: number[], vs: number[]): number {
  * 悬停跟手：指针在屏幕上划得多快，时间轴就压短几倍。慢于 `from`（像素每秒）不压；最多压 `max` 倍。
  * 划得快就跟得紧，慢慢挪时和平常一样柔。
  */
-export function paceFor(speed: number, from = 140, max = 24): number {
+export function paceFor(speed: number, from: number, max: number): number {
   return Math.min(Math.max(speed / from, 1), max);
 }

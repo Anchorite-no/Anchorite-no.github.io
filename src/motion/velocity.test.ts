@@ -25,9 +25,9 @@ test("只有一个点：速度是 0", () => {
 });
 
 test("跟手加速：慢于起点不加速，最多加到上限，中间连续", () => {
-  assert.equal(paceFor(0), 1);
-  assert.equal(paceFor(140), 1);
-  assert.equal(paceFor(280), 2);
-  assert.equal(paceFor(1e6), 24);
+  assert.equal(paceFor(0, 140, 24), 1);
+  assert.equal(paceFor(140, 140, 24), 1);
+  assert.equal(paceFor(280, 140, 24), 2);
+  assert.equal(paceFor(1e6, 140, 24), 24);
   assert.equal(paceFor(500, 100, 3), 3);
 });
